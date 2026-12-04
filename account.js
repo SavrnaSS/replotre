@@ -63,7 +63,10 @@ function route(){const a=S.account;if(!a)return ensureEditor();if(!a.profile?.on
  if(!a.subscribed){showPaywall();return}ungate()}
 function showPaywall(note){if(note)E()?.notify?E().notify(note):null;if(S.ob&&document.querySelector('.ob')){S.ob.step=STEPS.findIndex(x=>x.id==='plan');S.ob.anim=true;renderOb()}else startOnboarding(STEPS.findIndex(x=>x.id==='plan'))}
 /* Account gate: the studio is for signed-in creators. Step 0 of the same flow is sign up / sign in. */
-function startGate(){try{const e=localStorage.getItem('replotre_last_email'),m=localStorage.getItem('replotre_last_method');if(m==='google')S.authMode='login';else if(e&&!S.authEmail){S.authEmail=e;S.authMode='login'}}catch{}S.ob={step:0,data:{},dir:1,gate:true};ensureOb();renderOb();document.documentElement.classList.remove('rp-gate')}// the full-screen sign-up covers the page; no editor needed
+function startGate(){try{const e=localStorage.getItem('replotre_last_email'),m=localStorage.getItem('replotre_last_method');if(m==='google')S.authMode='login';else if(e&&!S.authEmail){S.authEmail=e;S.authMode='login'}}catch{}
+ // The landing page's email bar hands its address over here (sessionStorage, not the URL): fill it in and go to the right tab.
+ try{const h=JSON.parse(sessionStorage.getItem('replotre_signup')||'null');sessionStorage.removeItem('replotre_signup');if(h&&typeof h.email==='string'&&Date.now()-(h.at||0)<1800000){S.authEmail=h.email.slice(0,254);S.authMode=h.mode==='login'?'login':'register'}}catch{}
+ S.ob={step:0,data:{},dir:1,gate:true};ensureOb();renderOb();document.documentElement.classList.remove('rp-gate')}// the full-screen sign-up covers the page; no editor needed
 /* The editor (7 stylesheets, 8 scripts) is preloaded by the page but only applied/executed here, when it's needed:
    signed-in users get it right away; people on the sign-up screen never pay for it (it's cached for after they sign in). */
 let editorP=null;

@@ -433,34 +433,81 @@ let runPack=()=>{},packFor=()=>null;
   if(pack===pk.dataset.pack&&applied){runDemo('a');return}
   runPack(pk.dataset.pack);pk.scrollIntoView({block:'nearest',inline:'nearest',behavior:reduce?'auto':'smooth'})});
 }
-$('#tryChips').addEventListener('click',e=>{const c=e.target.closest('.chip');if(!c)return;if(reduce)showFinished(c.dataset.sc);else{setPlaying(true);runDemo(c.dataset.sc)}});
-/* Hero prompt bar: your words drive the demo (mapped to its closest scripted edit) */
-{const form=$('#heroPrompt'),input=$('#heroPromptInput');
- const KEYS={a:/vertical|portrait|9[:x]16|tiktok|reel|short|story|title|crossfade|transition|dissolve|launch|pop/i,
-             d:/caption|subtitle|words?|transcri|karaoke|highlight|speech|talking|say/i,
-             e:/ramp|beat|flash|punch|fast|speed up|hype|energy|music|sync/i,
-             f:/split|side by side|both|duet|stack|top and bottom|two takes|compare|grid/i,
-             b:/slow|half|0?\.5|fade|black|vlog|morning|landscape|16[:x]9|youtube|gentle|calm/i,
-             c:/cinema|film|movie|look|warm|grade|square|instagram|feed|1:1|letterbox|widescreen|push|zoom|trailer|moody|dramatic/i};
- const classify=t=>{let best='a',score=0;for(const k of ORDER){const m=(t.match(new RegExp(KEYS[k].source,'gi'))||[]).length;if(m>score){score=m;best=k}}return best};
- const EXAMPLES=['Describe an edit…','Add captions word by word and highlight the key words','Make it vertical for TikTok with a big title','Speed ramp into the second shot with a flash cut','Slow down the first clip and fade in','Give it a warm, movie-like look','Add a smooth transition between the clips'];
- let ex=1,typing=0;
- const cycle=async()=>{if(reduce)return;const me=++typing;while(me===typing){for(const text of [EXAMPLES[ex]]){for(let i=1;i<=text.length;i++){if(me!==typing||input.value||document.activeElement===input)return;input.placeholder=text.slice(0,i);await new Promise(r=>setTimeout(r,38))}
-   await new Promise(r=>setTimeout(r,2200));if(me!==typing)return}
-  ex=(ex+1)%EXAMPLES.length}};
- input.addEventListener('focus',()=>{typing++;input.placeholder='Try: make it vertical with a big title'});
- input.addEventListener('blur',()=>{if(!input.value){input.placeholder=EXAMPLES[0];ex=1;setTimeout(cycle,1200)}});
- setTimeout(cycle,3600);
- form.addEventListener('submit',e=>{e.preventDefault();typing++;
-  const text=input.value.trim()||(input.placeholder.endsWith('…')?SC.a.prompt:input.placeholder);const pk=packFor(text);
-  if(pk){runPack(pk,text.slice(0,140));studio.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'});const ann=$('#demoAnnounce');if(ann)ann.textContent=`Building a ${pk} style edit on the sample video`;return}
-  const k=classify(text);
-  custom={k,text:text.slice(0,140)};
-  if(reduce){showFinished(k);promptEl.textContent=custom.text;custom=null}else{setPlaying(true);runDemo(k)}
-  studio.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'});
-  const ann=$('#demoAnnounce');if(ann)ann.textContent=`Showing “${text.slice(0,80)}” on the sample video`;
- });
-}
+/* Hero sign-up: type an email, land on the studio's sign-up with it filled in (handed over in sessionStorage, never in the URL).
+   Live avatar, inline domain completion (Tab), domain chips, typo fixes, a 3-step progress strip, and a one-tap "Continue as" for returning visitors. */
+{const form=$('#heroSignup'),input=$('#heroEmail');
+ if(form&&input){
+ const msg=$('#heroSignupMsg'),under=$('.su-under'),doms=$('#suDoms'),ghost=$('#suGhost'),gTyped=$('i',ghost),gRest=$('em',ghost),
+  av=$('#suAv'),avL=$('.su-av-l',av),go=$('.su-go-l',form),google=$('#heroGoogle'),seg=$('#suSeg'),me=$('#suMe'),alt=$('#heroAlt');
+ const RX=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/,DOMAINS=['gmail.com','outlook.com','icloud.com','yahoo.com','hotmail.com','proton.me','live.com','protonmail.com','aol.com','yahoo.in','rediffmail.com','me.com','msn.com','googlemail.com'];
+ const dist=(a,b)=>{const m=a.length,n=b.length,d=Array.from({length:m+1},(_,i)=>[i,...Array(n).fill(0)]);for(let j=1;j<=n;j++)d[0][j]=j;for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1),i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]?d[i-2][j-2]+1:99);return d[m][n]};
+ const suggest=v=>{const m=/^([^\s@]+)@([^\s@]+)$/.exec(v.trim().toLowerCase());if(!m||DOMAINS.includes(m[2]))return '';let best='',bd=3;for(const x of DOMAINS){const k=dist(m[2],x);if(k<bd){bd=k;best=x}}return best&&bd<=2?`${m[1]}@${best}`:''};
+ const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const hue=t=>{let h=0;for(const c of t)h=(h*31+c.charCodeAt(0))%360;return h};
+ // avatar colours come from the hero palette (copper, sky, rose sand, honey), picked steadily from the name
+ const TONES=['copper','sky','rose','honey'],tone=(el,name)=>{el.dataset.tone=TONES[hue(name)%TONES.length]};
+ const split=v=>{const i=v.indexOf('@');return i<0?[v,null]:[v.slice(0,i),v.slice(i+1)]};
+ let last='',lastMethod='',status={},t=0,prefetched=false,show='';
+ try{last=(localStorage.getItem('replotre_last_email')||'').toLowerCase();lastMethod=localStorage.getItem('replotre_last_method')||''}catch{}
+ const isReturning=v=>!!last&&v.trim().toLowerCase()===last;
+ const handoff=(email,mode)=>{try{sessionStorage.setItem('replotre_signup',JSON.stringify({email,mode,at:Date.now()}))}catch{}};
+ // The helper under the bar (a message, else domain chips) fades in over the Google / sign-in row, so the hero's height never changes.
+ const setUnder=k=>{show=k;under.dataset.show=k};
+ const say=(html,tone='')=>{msg.innerHTML=html;msg.dataset.tone=tone};
+ const paintAvatar=v=>{const [u]=split(v.trim());const ch=(u.match(/[a-z0-9]/i)||[''])[0].toUpperCase();
+  av.classList.toggle('has-l',!!ch);if(ch&&avL.textContent!==ch){avL.textContent=ch;tone(av,u.toLowerCase());av.classList.remove('pop');void av.offsetWidth;av.classList.add('pop')}};
+ // Inline completion: "maya@gm" shows a faded "ail.com"; Tab or → accepts. Hidden if the text would scroll.
+ const completion=()=>{const v=input.value,[,d]=split(v);if(d==null||!d||d.includes('@')||document.activeElement!==input||input.selectionStart!==v.length)return '';
+  const hit=DOMAINS.find(x=>x.startsWith(d.toLowerCase())&&x!==d.toLowerCase());return hit?hit.slice(d.length):''};
+ const paintGhost=()=>{const rest=completion();gTyped.textContent=input.value;gRest.textContent=rest;
+  ghost.classList.toggle('is-on',!!rest&&input.scrollWidth<=input.clientWidth+1)};
+ const acceptGhost=()=>{const rest=completion();if(!rest)return false;input.value+=rest;update(false);return true};
+ const paintDoms=v=>{const [u,d]=split(v.trim());if(d==null||!u||d.includes('.')){doms.innerHTML='';return false}
+  const list=DOMAINS.filter(x=>x.startsWith(d.toLowerCase())&&x!=='googlemail.com').slice(0,4);if(!list.length){doms.innerHTML='';return false}
+  doms.innerHTML=list.map(x=>`<button type="button" data-d="${x}"><span>@</span>${x}</button>`).join('');return true};
+ const update=final=>{const v=input.value.trim();paintAvatar(v);paintGhost();
+  go.textContent=status.signup===false&&!isReturning(v)?'Sign in':isReturning(v)?'Sign in':'Get started';
+  google.classList.toggle('is-hint',!!status.google&&!isReturning(v)&&/@(gmail|googlemail)\.com$/i.test(v));
+    if(!v){form.dataset.state='idle';say('');setUnder('');return false}
+  if(!RX.test(v)){form.dataset.state=final?'bad':'typing';
+   if(final){say('Enter a full email, like name@example.com','bad');setUnder('msg');return false}
+   say('');setUnder(paintDoms(v)?'doms':'');return false}
+  form.dataset.state='ok';doms.innerHTML='';const fix=suggest(v);
+  if(fix){form.dataset.state='warn';const [u,d]=fix.split('@');say(`Did you mean <button type="button" class="su-fix" data-v="${esc(fix)}"><span>${esc(u)}@<b>${esc(d)}</b></span><kbd>Fix</kbd></button>`,'tip');setUnder('msg');return true}
+  if(status.signup===false&&!isReturning(v)){say('New sign-ups are paused right now. If you already have an account, sign in.','bad');setUnder('msg');return true}
+  if(isReturning(v)){say('Welcome back. We’ll take you straight to sign in.','ok');setUnder('msg');return true}
+  say('');setUnder('');return true};
+ const prefetch=()=>{if(prefetched)return;prefetched=true;const l=document.createElement('link');l.rel='prefetch';l.href='/studio';document.head.append(l)};
+ input.addEventListener('focus',()=>{prefetch();update(false)});
+ input.addEventListener('input',()=>{paintAvatar(input.value);paintGhost();clearTimeout(t);if(form.dataset.state==='bad')form.dataset.state='typing';t=setTimeout(()=>update(false),180)});
+ input.addEventListener('keydown',e=>{if((e.key==='Tab'&&!e.shiftKey||e.key==='ArrowRight')&&acceptGhost())e.preventDefault()});
+ input.addEventListener('keyup',e=>{if(e.key.startsWith('Arrow')||e.key==='Home'||e.key==='End')paintGhost()});
+ input.addEventListener('blur',()=>{ghost.classList.remove('is-on');setTimeout(()=>{if(document.activeElement===input||under.contains(document.activeElement))return;input.value.trim()?update(true):update(false)},120)});
+ under.addEventListener('pointerdown',e=>{if(e.target.closest('button'))e.preventDefault()});// keep focus in the field
+ under.addEventListener('click',e=>{const f=e.target.closest('.su-fix'),d=e.target.closest('[data-d]');
+  if(f)input.value=f.dataset.v;else if(d)input.value=split(input.value.trim())[0]+'@'+d.dataset.d;else return;
+  input.focus();const n=input.value.length;try{input.setSelectionRange(n,n)}catch{}update(false)});
+ form.addEventListener('submit',e=>{e.preventDefault();clearTimeout(t);if(form.dataset.state==='in'){location.href='/studio';return}
+  const v=input.value.trim();if(!v){input.focus();form.classList.remove('nudge');void form.offsetWidth;form.classList.add('nudge');return}
+  if(!update(true)){input.focus();form.classList.remove('shake');void form.offsetWidth;form.classList.add('shake');return}
+  const mode=isReturning(v)||status.signup===false?'login':'register';handoff(v,mode);
+  form.dataset.state='busy';form.setAttribute('aria-busy','true');go.textContent=mode==='login'?'Signing you in…':'Setting up…';say('');setUnder('');
+  setTimeout(()=>{location.href='/studio'},reduce?0:320)});
+ // Returning visitor on this device: one tap to sign in, like an account chooser.
+ if(last&&lastMethod!=='google'){const u=last.split('@')[0];
+  $('#suMeName').textContent='Continue as '+u;$('#suMeMail').textContent=last;const a=$('#suMeAv');a.textContent=(u.match(/[a-z0-9]/i)||['?'])[0].toUpperCase();tone(a,u);
+  seg.hidden=true;me.hidden=false;
+  $('#suMeGo').addEventListener('click',()=>handoff(last,'login'));
+  $('#suNotMe').addEventListener('click',()=>{try{localStorage.removeItem('replotre_last_email')}catch{}last='';me.hidden=true;seg.hidden=false;input.focus()})}
+ $('#heroSignin').addEventListener('click',()=>{const v=input.value.trim();if(RX.test(v))handoff(v,'login')});
+ // Server capabilities (Google sign-in, sign-ups open) and whether they're already signed in.
+ fetch('/api/status',{credentials:'same-origin'}).then(r=>r.ok?r.json():{}).then(s=>{status=s||{};
+  if(status.google){google.href='/api/auth/google/start?mode=register';google.addEventListener('click',()=>{try{localStorage.setItem('replotre_last_method','google')}catch{}});google.hidden=false;seg.classList.add('has-g');if(lastMethod==='google')google.classList.add('is-last')}
+  if(status.authenticated)return fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.json()).then(({user})=>{if(!user)return;
+   form.dataset.state='in';input.value=user.email||'';input.readOnly=true;paintAvatar(input.value);go.textContent='Open your studio';alt.style.visibility='hidden';
+   say('You’re signed in. Pick up where you left off.','ok');setUnder('msg')});
+  if(input.value.trim())update(false)}).catch(()=>{});
+}}
 /* Hero light leak: soft colour fields drifting like a film light leak, drawn small and scaled up.
    Theme-aware (cross-fades on toggle), leans toward the pointer, pauses off screen, one still frame for reduced motion. */
 {const cv=$('#leakCanvas'),stageEl=$('#stage');
