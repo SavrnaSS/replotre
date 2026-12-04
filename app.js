@@ -493,28 +493,35 @@ function overlayBitmap(item,w,h){
  previewMetrics.textRasterizations++;bitmap=document.createElement('canvas');bitmap.width=w;bitmap.height=h;const context=bitmap.getContext('2d');drawTextOverlay(context,{...item,duration:10},1,w,h);
  overlayCache.set(key,bitmap);if(overlayCache.size>8)overlayCache.delete(overlayCache.keys().next().value);return bitmap;
 }
-/* Preview loading state: while the clip under the playhead has no picture yet (first load, a jump into an unbuffered part) the frame
-   shows a shimmer over the clip's poster with a spinner (#previewFrame[data-wait=load]); a stall mid-playback shows just the spinner
-   (data-wait=buffer). Waits 120ms before showing, so quick seeks never flash it. Styles in studio-boot.css. */
-let frameWaitClip=null,frameWaitT=0;
-const previewFrameEl=$('#previewFrame');
-/* Thumbnails (media cards, templates) shimmer until their image arrives, then fade in (studio-boot.css). */
+/* Preview loading state, with real numbers rather than a spinner: while the clip under the playhead has no picture yet the frame shows
+   the clip's poster (dimmed), a hairline along its top edge filling with the download, and "Loading <clip> · 42%"; the Preview badge
+   says the same. A stall mid-playback says "Buffering" over the last frame. Waits 120ms, so quick seeks never flash it. (studio-boot.css) */
+const previewFrameEl=$('#previewFrame'),previewBadgeEl=$('#previewBadge');
+const frameWaitEl=previewFrameEl?(()=>{const w=document.createElement('span');w.className='frame-wait';w.setAttribute('aria-hidden','true');w.innerHTML='<i class="fw-poster"></i><i class="fw-bar"></i><span class="fw-label"></span>';previewFrameEl.append(w);return w})():null;
+/* Thumbnails (media cards, templates) keep a quiet placeholder until their image arrives, then fade in. */
 const markThumb=e=>{const t=e.target;if(t?.tagName==='IMG'&&t.matches('.asset-thumb img.poster,.tpl-thumb .tpl-poster,.mt-thumb>img'))t.closest('.asset-thumb,.tpl-thumb,.mt-thumb')?.classList.add('is-loaded')};
 document.addEventListener('load',markThumb,true);document.addEventListener('error',markThumb,true);
 new MutationObserver(muts=>{if(!muts.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&(n.tagName==='IMG'||n.querySelector('img')))))return;for(const im of document.querySelectorAll('.asset-thumb:not(.is-loaded) img.poster,.tpl-thumb:not(.is-loaded) .tpl-poster,.mt-thumb:not(.is-loaded)>img'))if(im.complete&&im.naturalWidth)im.closest('.asset-thumb,.tpl-thumb,.mt-thumb').classList.add('is-loaded')}).observe(document.body,{childList:true,subtree:true});
-if(previewFrameEl){const w=document.createElement('span');w.className='frame-wait';w.setAttribute('aria-hidden','true');w.innerHTML='<i class="fw-poster"></i><i class="fw-sheen"></i><i class="fw-spin"></i>';previewFrameEl.append(w)}
-function markFrame(clip=frameWaitClip){frameWaitClip=clip;const f=previewFrameEl;if(!f)return;let wait='';
- if(clip?.kind==='video'){const v=playback.displayed?.el||videoEl;if(!v||v.readyState<2)wait='load';else if(state.playing&&v.__stalled)wait='buffer'}
+let frameWaitClip=null,frameWaitT=0,frameWaitText='';
+function bufferedShare(v){if(!v||!(v.duration>0)||!isFinite(v.duration)||!v.buffered?.length)return null;let end=0;for(let i=0;i<v.buffered.length;i++)end=Math.max(end,v.buffered.end(i));return clamp(end/v.duration,0,1)}
+function markFrame(clip=frameWaitClip){frameWaitClip=clip;const f=previewFrameEl;if(!f||!frameWaitEl)return;let wait='',v=null;
+ if(clip?.kind==='video'){v=playback.displayed?.el||videoEl;if(!v||v.readyState<2)wait='load';else if(state.playing&&v.__stalled)wait='buffer'}
  else if(clip?.kind==='image'){const im=imageCache.get(clip.mediaId);if(!(im?.complete&&im.naturalWidth))wait='load'}
  if(state.exporting)wait='';
- const m=wait==='load'?getMedia(clip.mediaId):null,poster=m?(m.kind==='image'?m.url:m.analysis?.thumbnail||posterCache.get(m.id)||''):'';
- if(wait==='load'&&f.dataset.poster!==poster){f.dataset.poster=poster;f.style.setProperty('--frame-poster',poster?`url("${poster.replace(/["\\]/g,'')}")`:'none')}
+ if(wait){const m=getMedia(clip.mediaId),share=clip.kind==='video'?bufferedShare(v):null,pct=share==null?'':` · ${Math.floor(share*100)}%`,name=(m?.name||clip.name||'clip').replace(/\.[a-z0-9]{2,4}$/i,'');
+  const text=wait==='buffer'?`Buffering${pct}`:`Loading ${name.length>28?name.slice(0,27)+'…':name}${pct}`;
+  if(text!==frameWaitText){frameWaitText=text;frameWaitEl.lastChild.textContent=text;if(previewBadgeEl)previewBadgeEl.dataset.load=(wait==='buffer'?'Buffering':'Loading')+(share==null?'':` ${Math.floor(share*100)}%`)}
+  frameWaitEl.style.setProperty('--fw-p',share==null?0:share.toFixed(3));frameWaitEl.classList.toggle('is-measured',share!=null);
+  const poster=wait==='load'&&m?(m.kind==='image'?'':m.analysis?.thumbnail||posterCache.get(m.id)||''):'';
+  if(f.dataset.poster!==poster){f.dataset.poster=poster;frameWaitEl.style.setProperty('--frame-poster',poster?`url("${poster.replace(/["\\]/g,'')}")`:'none')}}
  if(wait===(f.dataset.waitNext||''))return;f.dataset.waitNext=wait;clearTimeout(frameWaitT);
- if(!wait){delete f.dataset.wait;return}frameWaitT=setTimeout(()=>{if(f.dataset.waitNext===wait)f.dataset.wait=wait},120)}
+ if(!wait){delete f.dataset.wait;if(previewBadgeEl)delete previewBadgeEl.dataset.load;frameWaitText='';return}
+ frameWaitT=setTimeout(()=>{if(f.dataset.waitNext===wait)f.dataset.wait=wait},120)}
 for(const v of videoElements){if(!v)continue;
  v.addEventListener('waiting',()=>{v.__stalled=true;markFrame()});v.addEventListener('stalled',()=>{if(v.readyState<3){v.__stalled=true;markFrame()}});
  for(const type of ['loadeddata','canplay','playing','seeked'])v.addEventListener(type,()=>{v.__stalled=false;markFrame()});
- v.addEventListener('timeupdate',()=>{if(v.__stalled){v.__stalled=false;markFrame()}});v.addEventListener('emptied',()=>markFrame())}
+ v.addEventListener('timeupdate',()=>{if(v.__stalled){v.__stalled=false;markFrame()}});
+ for(const type of ['progress','loadedmetadata','emptied'])v.addEventListener(type,()=>{if(previewFrameEl?.dataset.waitNext)markFrame()})}
 function drawPreview(force=true){
  const w=canvas.width,h=canvas.height,hit=playback.entry?{clip:playback.entry.clip,local:playback.entry.clip.in+(state.playhead-playback.entry.start)*(playback.entry.clip.speed||1)}:timelineAt(),clip=hit?.clip;markFrame(clip||null);
  const nativeVideo=clip?.kind==='video'&&!state.exporting&&!!playback.displayed;updateFxOverlay(clip);

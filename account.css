@@ -295,15 +295,13 @@ button.acct-chip.is-paid{border-color:#e2ab7755;background:linear-gradient(120de
 html.rp-gate body>*:not(.ob):not(.ck){visibility:hidden}
 /* Until the editor's styles load, its (unstyled) markup takes no space, so phones never zoom out to fit it */
 html.rp-bare body>*:not(.ob):not(.ck){display:none!important}
-/* Signed in and the studio is still downloading (slow connections): the spark mark and a thin sweeping line instead of a blank screen.
+/* Signed in and the studio is still downloading (slow connections): the spark mark, turning a quarter now and then, instead of a blank screen.
    Waits 350ms before showing, so a normal load never flashes it. */
-html.rp-gate:is(.rp-restoring,.rp-resuming)::before,html.rp-gate:is(.rp-restoring,.rp-resuming)::after{content:'';position:fixed;left:50%;z-index:2147483000;pointer-events:none;opacity:0;animation:rp-boot-in .4s ease .35s forwards}
-html.rp-gate:is(.rp-restoring,.rp-resuming)::before{top:calc(50% - 30px);width:40px;height:40px;margin-left:-20px;background:url(/assets/brand/replotre-mark.svg) center/contain no-repeat;animation:rp-boot-in .4s ease .35s forwards,rp-boot-spin 2.4s cubic-bezier(.65,0,.35,1) .35s infinite}
-html.rp-gate:is(.rp-restoring,.rp-resuming)::after{top:calc(50% + 26px);width:120px;height:2px;margin-left:-60px;border-radius:2px;background:linear-gradient(90deg,transparent,#f0b981,transparent) 0 0/50% 100% no-repeat,rgba(240,185,129,.16);animation:rp-boot-in .4s ease .35s forwards,rp-boot-line 1.1s ease-in-out .35s infinite}
+html.rp-gate:is(.rp-restoring,.rp-resuming)::before{content:'';position:fixed;left:50%;z-index:2147483000;pointer-events:none;opacity:0;animation:rp-boot-in .4s ease .35s forwards}
+html.rp-gate:is(.rp-restoring,.rp-resuming)::before{top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;background:url(/assets/brand/replotre-mark.svg) center/contain no-repeat;animation:rp-boot-in .4s ease .35s forwards,rp-boot-spin 2.4s cubic-bezier(.65,0,.35,1) .35s infinite}
 @keyframes rp-boot-in{to{opacity:1}}
 @keyframes rp-boot-spin{0%,30%{transform:rotate(0)}70%,100%{transform:rotate(90deg)}}
-@keyframes rp-boot-line{0%{background-position:-100% 0,0 0}100%{background-position:200% 0,0 0}}
-@media (prefers-reduced-motion:reduce){html.rp-gate:is(.rp-restoring,.rp-resuming)::before,html.rp-gate:is(.rp-restoring,.rp-resuming)::after{animation:rp-boot-in .4s ease .35s forwards}}
+@media (prefers-reduced-motion:reduce){html.rp-gate:is(.rp-restoring,.rp-resuming)::before{animation:rp-boot-in .4s ease .35s forwards}}
 .ob-auth{display:flex;flex-direction:column;gap:18px;max-width:420px}
 .ob-pw{position:relative;display:flex}
 .ob-pw input{flex:1;padding-right:48px}
