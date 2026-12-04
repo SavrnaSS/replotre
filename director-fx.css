@@ -1,31 +1,41 @@
 /* Director FX: what the preview and timeline do while the AI Director works.
-   Driven by html[data-director] = read | plan | analyze | apply | done (set in app.js → directorFx).
-   Loaded after theme.css and not a light-theme generator source. Only transform/opacity animate, so it stays smooth. */
-:root{--dfx:#f0b981;--dfx-hi:#ffe2bf;--dfx-cool:#8fb2d3;--dfx-ok:#7fc4a0}
+   app.js reads the prompt first and sets, on <html>:
+     data-director   = read | plan | analyze | apply | done   (the real stages)
+     data-dfx        = the kinds of edit it understood: text caption color speed xfade cut zoom canvas audio general
+     data-dfx-rows   = the timeline tracks those edits touch: text video audio
+     data-dfx-landed = what actually changed, once the edit lands
+   Loaded after theme.css and not a light-theme generator source. Only transform/opacity animate (clip-path on one tiny element). */
+:root{--dfx:#f0b981;--dfx-hi:#ffe2bf;--dfx-cool:#8fb2d3;--dfx-ok:#7fc4a0;--dfx-ease:cubic-bezier(.2,.8,.2,1)}
 
-/* ---------- Preview frame overlay ---------- */
+/* ======================= Preview frame ======================= */
 .dfx-frame{position:absolute;inset:0;z-index:6;overflow:hidden;container-type:size;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .22s ease}
 :root[data-director] .dfx-frame{opacity:1}
-:where(.dfx-frame>i,.dfx-frame>span){position:absolute;display:block}
-/* warm vignette + slight dim, so the scan reads on any footage */
+:root[data-director="done"] .dfx-frame{transition:opacity .5s ease .8s}
+:where(.dfx-frame>i,.dfx-frame>span,.dfx-frame>div){position:absolute;display:block}
+
+/* base: warm vignette, slight dim, dot mesh */
 .dfx-tint{inset:0;background:radial-gradient(120% 85% at 50% 50%,transparent 45%,rgba(226,171,119,.34) 100%),linear-gradient(rgba(10,9,8,.24),rgba(10,9,8,.24))}
-/* dot mesh: fades in from the centre */
+:root[data-director="done"] .dfx-tint{opacity:0;transition:opacity .4s}
 .dfx-grid{inset:0;background-image:radial-gradient(rgba(255,226,191,.75) 1px,transparent 1.6px);background-size:16px 16px;-webkit-mask-image:radial-gradient(ellipse 70% 60% at 50% 50%,#000 20%,transparent 75%);mask-image:radial-gradient(ellipse 70% 60% at 50% 50%,#000 20%,transparent 75%);opacity:0;transition:opacity .4s ease}
 :root[data-director="read"] .dfx-grid{opacity:.3}
-:root[data-director="plan"] .dfx-grid{opacity:.45}
+:root[data-director="plan"] .dfx-grid{opacity:.4}
 :root[data-director="analyze"] .dfx-grid{opacity:.65}
-:root[data-director="apply"] .dfx-grid{opacity:.35}
-/* scan beam: a bright line with a soft trail, sweeping top → bottom */
+:root[data-director="apply"] .dfx-grid{opacity:.25}
+
+/* scan beam: top → bottom; cool while analyzing, quick while applying */
 .dfx-scan{left:0;right:0;top:0;height:100%;background:linear-gradient(180deg,transparent 0,transparent 55%,rgba(240,185,129,.12) 72%,rgba(240,185,129,.45) 97.5%,var(--dfx-hi) 99%,#fff 99.6%,transparent 100%);transform:translate3d(0,-100%,0);opacity:0;will-change:transform}
 :root[data-director]:not([data-director="done"]) .dfx-scan{opacity:1;animation:dfx-scan 1.7s cubic-bezier(.45,0,.3,1) infinite}
+:root[data-director="read"] .dfx-scan{animation-duration:1.25s}
 :root[data-director="analyze"] .dfx-scan{animation-duration:1.15s;background:linear-gradient(180deg,transparent 0,transparent 55%,rgba(143,178,211,.14) 72%,rgba(143,178,211,.5) 97.5%,#e3f0ff 99%,#fff 99.6%,transparent 100%)}
-:root[data-director="apply"] .dfx-scan{animation-duration:.9s}
+:root[data-director="apply"] .dfx-scan{animation-duration:.9s;opacity:.7}
 @keyframes dfx-scan{0%{transform:translate3d(0,-100%,0)}100%{transform:translate3d(0,100%,0)}}
-/* breathing amber ring on the frame edge */
+
+/* breathing amber edge */
 .dfx-ring{inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px rgba(240,185,129,.9),inset 0 0 44px rgba(240,185,129,.32);opacity:0}
 :root[data-director]:not([data-director="done"]) .dfx-ring{animation:dfx-breathe 1.6s ease-in-out infinite}
 @keyframes dfx-breathe{0%,100%{opacity:.55}50%{opacity:1}}
-/* viewfinder corners: snap in ("focus lock"), then pulse */
+
+/* viewfinder corners: snap in, tighten while applying, fade green on landing */
 .dfx-c{width:16px;height:16px;border:2px solid var(--dfx);opacity:0;transform:scale(1.7);transition:opacity .2s,transform .35s cubic-bezier(.2,.9,.3,1.3),border-color .3s}
 .dfx-c.tl{left:10px;top:10px;border-right:0;border-bottom:0;border-top-left-radius:4px;transform-origin:0 0}
 .dfx-c.tr{right:10px;top:10px;border-left:0;border-bottom:0;border-top-right-radius:4px;transform-origin:100% 0}
@@ -34,28 +44,117 @@
 :root[data-director] .dfx-c{opacity:1;transform:none}
 :root[data-director="apply"] .dfx-c{transform:scale(.82)}
 :root[data-director="analyze"] .dfx-c{border-color:var(--dfx-cool)}
-:root[data-director="done"] .dfx-c{border-color:var(--dfx-ok);transform:scale(1.15);opacity:0;transition:opacity .5s .35s,transform .5s ease,border-color .2s}
-/* HUD chip: stage + live timer */
-.dfx-hud{left:50%;top:12px;display:flex;align-items:center;gap:7px;max-width:calc(100% - 64px);padding:5px 10px 5px 8px;border-radius:999px;background:rgba(12,11,10,.62);border:1px solid rgba(240,185,129,.3);color:#f6dcbd;font:600 10px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transform:translate3d(-50%,-6px,0);opacity:0;transition:opacity .2s,transform .3s cubic-bezier(.2,.8,.2,1),border-color .3s,color .3s}
+:root[data-director="done"] .dfx-c{border-color:var(--dfx-ok);transform:scale(1.15);opacity:0;transition:opacity .5s .4s,transform .5s ease,border-color .2s}
+
+/* HUD: stage, live timer, real progress */
+.dfx-hud{left:50%;top:12px;display:flex;align-items:center;gap:7px;max-width:calc(100% - 64px);padding:5px 10px 7px 8px;border-radius:999px;background:rgba(12,11,10,.66);border:1px solid rgba(240,185,129,.3);color:#f6dcbd;font:600 10px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;overflow:hidden;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transform:translate3d(-50%,-6px,0);opacity:0;transition:opacity .2s,transform .3s var(--dfx-ease),border-color .3s,color .3s}
 :root[data-director] .dfx-hud{opacity:1;transform:translate3d(-50%,0,0)}
-.dfx-hud b{flex:none;width:6px;height:6px;border-radius:50%;background:var(--dfx);box-shadow:0 0 8px var(--dfx)}
-:root[data-director]:not([data-director="done"]) .dfx-hud b{animation:dfx-blink 1s steps(2,jump-none) infinite}
+.dfx-hud>b{flex:none;width:6px;height:6px;border-radius:50%;background:var(--dfx);box-shadow:0 0 8px var(--dfx)}
+:root[data-director]:not([data-director="done"]) .dfx-hud>b{animation:dfx-blink 1s steps(2,jump-none) infinite}
 .dfx-hud-l{overflow:hidden;text-overflow:ellipsis}
 .dfx-hud-t{flex:none;color:rgba(246,220,189,.6);font-variant-numeric:tabular-nums}
+.dfx-prog{position:absolute;left:10px;right:10px;bottom:2px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--dfx),var(--dfx-hi));transform-origin:0 50%;transform:scaleX(var(--dfx-p,0));transition:transform 1.1s var(--dfx-ease),background .3s}
 :root[data-director="analyze"] .dfx-hud{border-color:rgba(143,178,211,.4)}
-:root[data-director="analyze"] .dfx-hud b{background:var(--dfx-cool);box-shadow:0 0 8px var(--dfx-cool)}
+:root[data-director="analyze"] .dfx-hud>b{background:var(--dfx-cool);box-shadow:0 0 8px var(--dfx-cool)}
 :root[data-director="done"] .dfx-hud{border-color:rgba(127,196,160,.5);color:#cdeedb}
-:root[data-director="done"] .dfx-hud b{background:var(--dfx-ok);box-shadow:0 0 8px var(--dfx-ok)}
+:root[data-director="done"] .dfx-hud>b{background:var(--dfx-ok);box-shadow:0 0 8px var(--dfx-ok)}
+:root[data-director="done"] .dfx-prog{background:var(--dfx-ok);transition-duration:.3s}
 @keyframes dfx-blink{0%{opacity:1}100%{opacity:.25}}
-/* narrow frames (9:16 on a laptop, phones): drop the timer so the stage label fits */
-@container (max-width:300px){.dfx-hud-t{display:none}.dfx-hud{max-width:calc(100% - 44px)}}
+
+/* intent tray: what the Director understood, popping in as it reads */
+.dfx-tray{left:8px;right:8px;top:44px;display:flex;flex-wrap:wrap;justify-content:center;gap:5px}
+.dfx-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 9px 4px 4px;border-radius:999px;background:rgba(12,11,10,.68);border:1px solid rgba(240,185,129,.35);color:#f6dcbd;font:600 10.5px/1.1 ui-sans-serif,-apple-system,"SF Pro Text",Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;transform:translate3d(0,8px,0) scale(.9)}
+.dfx-chip>b{position:relative;flex:none;display:grid;place-items:center;min-width:18px;height:18px;padding:0 3px;border-radius:999px;background:rgba(240,185,129,.2);color:var(--dfx-hi);font:700 9.5px/1 ui-sans-serif,-apple-system,sans-serif;transition:background .25s,color .25s}
+:root[data-director] .dfx-chip{animation:dfx-chip .42s var(--dfx-ease) both;animation-delay:calc(var(--i,0) * 110ms + 60ms)}
+@keyframes dfx-chip{0%{opacity:0;transform:translate3d(0,8px,0) scale(.9)}60%{opacity:1;transform:translate3d(0,-1px,0) scale(1.03)}100%{opacity:1;transform:none}}
+:root[data-director="done"] .dfx-chip{border-color:rgba(127,196,160,.55);color:#dff3e7}
+:root[data-director="done"] .dfx-chip>b{background:var(--dfx-ok);color:transparent}
+:root[data-director="done"] .dfx-chip>b::after{content:'✓';position:absolute;inset:0;display:grid;place-items:center;color:#0d1f15;font-size:10px}
+
 /* landing flash */
 .dfx-flash{inset:-10%;background:radial-gradient(closest-side,rgba(255,226,191,.38),rgba(240,185,129,.12) 55%,transparent 75%);opacity:0;transform:scale(.6)}
-:root[data-director="done"] .dfx-flash{animation:dfx-flash .75s cubic-bezier(.2,.8,.2,1) both}
+:root[data-director="done"] .dfx-flash{animation:dfx-flash .75s var(--dfx-ease) both}
 @keyframes dfx-flash{0%{opacity:0;transform:scale(.6)}25%{opacity:1}100%{opacity:0;transform:scale(1.25)}}
-:root[data-director="done"] .dfx-frame{opacity:1;transition:opacity .45s ease .55s}
 
-/* ---------- Preview badge: shows the stage instead of "Paused" ---------- */
+/* ---------- per-edit previews on the frame (from planning on) ---------- */
+.dfx-k{opacity:0;transition:opacity .3s ease}
+:root:is([data-director="plan"],[data-director="analyze"],[data-director="apply"])[data-dfx~="text"] .dfx-k-text,
+:root:is([data-director="plan"],[data-director="analyze"],[data-director="apply"])[data-dfx~="caption"] .dfx-k-caption,
+:root:is([data-director="plan"],[data-director="analyze"],[data-director="apply"])[data-dfx~="color"] .dfx-k-color,
+:root:is([data-director="plan"],[data-director="analyze"],[data-director="apply"])[data-dfx~="speed"] .dfx-k-speed,
+:root:is([data-director="plan"],[data-director="analyze"],[data-director="apply"])[data-dfx~="xfade"] .dfx-k-xfade,
+:root:is([data-director="plan"],[data-director="analyze"],[data-director="apply"])[data-dfx~="zoom"] .dfx-k-zoom,
+:root:is([data-director="plan"],[data-director="analyze"],[data-director="apply"])[data-dfx~="cut"] .dfx-k-cut,
+:root:is([data-director="plan"],[data-director="analyze"],[data-director="apply"])[data-dfx~="canvas"] .dfx-k-canvas,
+:root:is([data-director="plan"],[data-director="analyze"],[data-director="apply"])[data-dfx~="audio"] .dfx-k-audio{opacity:1}
+/* the target canvas holds for a beat after landing, in green; the ghost title hands over to the real one */
+:root[data-director="done"][data-dfx~="canvas"] .dfx-k-canvas{opacity:1;transition:opacity .35s ease .45s}
+:root[data-director="done"] .dfx-k-text{transition:opacity .18s ease}
+
+/* title: a ghost box where it lands, text typing in */
+.dfx-k-text{left:10%;right:10%;top:50%;min-height:15%;display:flex;align-items:center;justify-content:center;gap:2px;padding:8px 10px;border:1.5px dashed rgba(255,226,191,.85);border-radius:9px;background:rgba(12,10,8,.3);overflow:hidden;transform:translate3d(0,-50%,0) scale(.94);transition:opacity .3s ease,transform .45s var(--dfx-ease),border-color .3s}
+:root[data-dfx~="text"]:not([data-director="read"]) .dfx-k-text{transform:translate3d(0,-50%,0)}
+.dfx-k-text::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 35%,rgba(255,226,191,.22) 50%,transparent 65%);transform:translate3d(-100%,0,0);animation:dfx-band 1.4s cubic-bezier(.45,0,.3,1) infinite}
+.dfx-type{position:relative;min-width:0;color:#fff;font:700 clamp(14px,9cqw,34px)/1.1 Georgia,"Times New Roman",serif;letter-spacing:-.01em;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dfx-caret{position:relative;flex:none;width:2px;height:clamp(14px,8cqw,30px);background:var(--dfx-hi);box-shadow:0 0 8px var(--dfx);animation:dfx-blink .8s steps(2,jump-none) infinite}
+:root[data-director="done"] .dfx-k-text{border-color:rgba(127,196,160,.8)}
+:root[data-director="done"] .dfx-caret,:root[data-director="done"] .dfx-k-text::after{display:none}
+@keyframes dfx-band{0%{transform:translate3d(-100%,0,0)}100%{transform:translate3d(100%,0,0)}}
+
+/* captions: a lower-third band, words lighting up in turn */
+.dfx-k-caption{left:12%;right:12%;bottom:22%;display:flex;justify-content:center;gap:5px;padding:7px 9px;border-radius:8px;background:rgba(12,10,8,.5)}
+.dfx-k-caption i{height:clamp(7px,3.2cqw,12px);border-radius:3px;background:rgba(255,255,255,.35);animation:dfx-word 1.5s ease-in-out infinite}
+.dfx-k-caption i:nth-child(1){width:16%}.dfx-k-caption i:nth-child(2){width:24%;animation-delay:.2s}.dfx-k-caption i:nth-child(3){width:12%;animation-delay:.4s}.dfx-k-caption i:nth-child(4){width:20%;animation-delay:.6s}.dfx-k-caption i:nth-child(5){width:14%;animation-delay:.8s}
+@keyframes dfx-word{0%,100%{opacity:.45;transform:none}18%{opacity:1;transform:scale(1.08);background:var(--dfx-hi)}36%{opacity:.8}}
+
+/* colour: the new grade washes across the frame */
+.dfx-k-color{inset:0;background:linear-gradient(rgba(var(--dfx-wash,240,185,129),.16),rgba(var(--dfx-wash,240,185,129),.16))}
+.dfx-k-color i{position:absolute;top:0;bottom:0;left:0;width:65%;background:linear-gradient(90deg,transparent,rgba(var(--dfx-wash,240,185,129),.42),transparent);transform:translate3d(-100%,0,0);animation:dfx-wash 1.6s cubic-bezier(.45,0,.3,1) infinite}
+@keyframes dfx-wash{0%{transform:translate3d(-100%,0,0)}100%{transform:translate3d(160%,0,0)}}
+
+/* speed: motion streaks */
+.dfx-k-speed{inset:0}
+.dfx-k-speed i{position:absolute;left:0;height:2px;width:46%;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(255,236,214,.9));transform:translate3d(-110%,0,0);animation:dfx-streak .75s cubic-bezier(.5,0,.6,1) infinite}
+.dfx-k-speed i:nth-child(1){top:22%}.dfx-k-speed i:nth-child(2){top:38%;width:34%;animation-delay:.18s;animation-duration:.6s}.dfx-k-speed i:nth-child(3){top:52%;animation-delay:.36s}.dfx-k-speed i:nth-child(4){top:67%;width:30%;animation-delay:.1s;animation-duration:.68s}.dfx-k-speed i:nth-child(5){top:80%;width:40%;animation-delay:.45s}
+@keyframes dfx-streak{0%{transform:translate3d(-110%,0,0);opacity:0}20%{opacity:1}100%{transform:translate3d(260%,0,0);opacity:0}}
+
+/* transitions: a soft dissolve band crossing the frame */
+.dfx-k-xfade{inset:0}
+.dfx-k-xfade i{position:absolute;top:0;bottom:0;left:0;width:55%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.2) 40%,rgba(255,226,191,.3) 50%,rgba(255,255,255,.2) 60%,transparent);transform:translate3d(-100%,0,0) skewX(-12deg);animation:dfx-xfade 1.5s cubic-bezier(.45,0,.3,1) infinite}
+@keyframes dfx-xfade{0%{transform:translate3d(-100%,0,0) skewX(-12deg)}100%{transform:translate3d(200%,0,0) skewX(-12deg)}}
+
+/* zoom: framing rectangles pushing in */
+.dfx-k-zoom{inset:0}
+.dfx-k-zoom i{position:absolute;inset:8%;border:1.5px solid rgba(255,226,191,.8);border-radius:6px;animation:dfx-zoom 1.4s cubic-bezier(.45,0,.3,1) infinite}
+.dfx-k-zoom i+i{animation-delay:.7s}
+@keyframes dfx-zoom{0%{transform:scale(1);opacity:0}25%{opacity:1}100%{transform:scale(.62);opacity:0}}
+
+/* cuts: slice lines drop through the frame */
+.dfx-k-cut{inset:0}
+.dfx-k-cut i{position:absolute;top:6%;bottom:6%;width:2px;border-radius:2px;background:linear-gradient(180deg,transparent,var(--dfx-hi) 15%,var(--dfx) 85%,transparent);box-shadow:0 0 10px rgba(240,185,129,.8);transform-origin:50% 0;animation:dfx-slice 1.2s var(--dfx-ease) infinite}
+.dfx-k-cut i:nth-child(1){left:36%}.dfx-k-cut i:nth-child(2){left:64%;animation-delay:.35s}
+@keyframes dfx-slice{0%{transform:scaleY(0);opacity:1}45%{transform:scaleY(1);opacity:1}100%{transform:scaleY(1);opacity:0}}
+
+/* canvas: the target shape, with everything outside it dimmed */
+.dfx-k-canvas{inset:0}
+.dfx-k-canvas b{position:absolute;left:50%;top:50%;width:min(88cqw,calc(88cqh * var(--dfx-ar,1)));aspect-ratio:var(--dfx-ar,1);padding:6px 8px;border:2px dashed var(--dfx-hi);border-radius:6px;box-shadow:0 0 0 200vmax rgba(8,7,6,.4),0 0 24px rgba(240,185,129,.35);color:var(--dfx-hi);font:700 11px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.08em;transform:translate3d(-50%,-50%,0) scale(1.12);transition:transform .55s var(--dfx-ease),border-color .3s,color .3s}
+:root[data-dfx~="canvas"]:not([data-director="read"]) .dfx-k-canvas b{transform:translate3d(-50%,-50%,0)}
+:root[data-director="done"] .dfx-k-canvas b{border-color:var(--dfx-ok);color:#cdeedb}
+
+/* audio: an equaliser */
+.dfx-k-audio{left:14px;bottom:44px;display:flex;align-items:flex-end;gap:3px;height:28px}
+.dfx-k-audio i{position:relative;width:4px;height:100%;border-radius:2px;background:linear-gradient(0deg,var(--dfx),var(--dfx-hi));transform-origin:50% 100%;animation:dfx-eq .9s ease-in-out infinite}
+.dfx-k-audio i:nth-child(2){animation-delay:.15s}.dfx-k-audio i:nth-child(3){animation-delay:.3s}.dfx-k-audio i:nth-child(4){animation-delay:.05s}.dfx-k-audio i:nth-child(5){animation-delay:.22s}.dfx-k-audio i:nth-child(6){animation-delay:.4s}
+@keyframes dfx-eq{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
+
+/* narrow frames (9:16 on a laptop, phones) */
+@container (max-width:300px){
+  .dfx-hud-t{display:none}.dfx-hud{max-width:calc(100% - 44px)}
+  .dfx-chip{font-size:9.5px;padding:3px 7px 3px 3px}.dfx-chip>b{min-width:16px;height:16px}
+  .dfx-chip:nth-child(n+3){display:none}
+}
+
+/* ======================= Preview badge ======================= */
 :root[data-director] #previewBadge #playbackStatus{display:none}
 :root[data-director] #previewBadge::after{content:attr(data-ai);background:linear-gradient(90deg,#d9b48d 0%,#fff1dd 45%,#d9b48d 70%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:dfx-text 1.4s linear infinite}
 :root[data-director] #previewBadge .preview-dot{background:var(--dfx);box-shadow:0 0 0 3px rgba(240,185,129,.18),0 0 8px var(--dfx)}
@@ -63,38 +162,78 @@
 :root[data-director="done"] #previewBadge .preview-dot{background:var(--dfx-ok);box-shadow:0 0 0 3px rgba(127,196,160,.2)}
 @keyframes dfx-text{0%{background-position:100% 0}100%{background-position:-120% 0}}
 
-/* ---------- Timeline ---------- */
-/* sheen across every clip while the Director reads and plans */
-:root[data-director]:not([data-director="done"]) .track-area .clip-block::before{content:'';position:absolute;top:0;bottom:0;left:0;z-index:4;width:55%;pointer-events:none;background:linear-gradient(100deg,transparent 0,rgba(255,226,191,.1) 30%,rgba(255,226,191,.42) 50%,rgba(255,226,191,.1) 70%,transparent 100%);transform:translate3d(-110%,0,0);animation:dfx-sheen 1.5s cubic-bezier(.45,0,.3,1) infinite;will-change:transform}
-:root[data-director="analyze"] .track-area .clip-block::before{background:linear-gradient(100deg,transparent 0,rgba(143,178,211,.08) 30%,rgba(190,215,240,.3) 50%,rgba(143,178,211,.08) 70%,transparent 100%);animation-duration:1.1s}
-:root[data-director]:not([data-director="done"]) .track-area .clip-block{border-color:rgba(240,185,129,.6);box-shadow:0 0 0 1px rgba(240,185,129,.18),0 0 14px rgba(240,185,129,.12)}
-@keyframes dfx-sheen{0%{transform:translate3d(-110%,0,0)}100%{transform:translate3d(200%,0,0)}}
-/* playhead charges up */
-:root[data-director] .playhead-line{background:var(--dfx-hi);box-shadow:0 0 10px 1px rgba(240,185,129,.75)}
-/* beam that sweeps across the tracks while edits are written */
+/* ======================= Timeline ======================= */
 .dfx-tl{position:fixed;z-index:30;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .2s}
-:root[data-director="apply"] .dfx-tl{opacity:1}
-.dfx-sweep{position:absolute;top:0;bottom:0;left:0;width:100%;background:linear-gradient(90deg,transparent 0,transparent 78%,rgba(240,185,129,.08) 82%,rgba(240,185,129,.3) 98.4%,#fff 99.6%,transparent 100%);transform:translate3d(-100%,0,0);will-change:transform}
-:root[data-director="apply"] .dfx-sweep{animation:dfx-sweep 1s cubic-bezier(.5,0,.25,1) infinite}
+:root[data-director]:not([data-director="done"]) .dfx-tl{opacity:1}
+:root[data-director="done"] .dfx-tl{transition:opacity .35s}
+/* beam across the tracks while edits are written */
+.dfx-sweep{position:absolute;top:0;bottom:0;left:0;width:100%;background:linear-gradient(90deg,transparent 0,transparent 78%,rgba(240,185,129,.08) 82%,rgba(240,185,129,.3) 98.4%,#fff 99.6%,transparent 100%);transform:translate3d(-100%,0,0);opacity:0;will-change:transform}
+:root[data-director="apply"] .dfx-sweep{opacity:1;animation:dfx-sweep 1s cubic-bezier(.5,0,.25,1) infinite}
 @keyframes dfx-sweep{0%{transform:translate3d(-100%,0,0)}100%{transform:translate3d(100%,0,0)}}
-/* clips pulse once when the edit lands */
-:root[data-director="done"] .track-area .clip-block{animation:dfx-land .9s cubic-bezier(.2,.8,.2,1)}
-@keyframes dfx-land{0%{box-shadow:0 0 0 0 rgba(240,185,129,.75),inset 0 0 0 1px rgba(255,226,191,.8)}100%{box-shadow:0 0 0 10px rgba(240,185,129,0),inset 0 0 0 1px rgba(255,226,191,0)}}
 
-/* ---------- Small screens ---------- */
+/* one band per track; only the tracks this edit touches light up */
+.dfx-row{position:absolute;opacity:0;transform:scaleY(.6);transition:opacity .25s ease,transform .35s var(--dfx-ease)}
+:root[data-director]:not([data-director="done"])[data-dfx-rows~="text"] .dfx-row[data-row="text"],
+:root[data-director]:not([data-director="done"])[data-dfx-rows~="video"] .dfx-row[data-row="video"],
+:root[data-director]:not([data-director="done"])[data-dfx-rows~="audio"] .dfx-row[data-row="audio"]{opacity:1;transform:none}
+.dfx-row-glow{position:absolute;inset:3px 0;border-radius:7px;background:linear-gradient(90deg,rgba(240,185,129,.18),rgba(240,185,129,.05) 55%,transparent);box-shadow:inset 0 0 0 1px rgba(240,185,129,.35);overflow:hidden}
+.dfx-row-glow::after{content:'';position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,226,191,.16),transparent);transform:translate3d(-100%,0,0);animation:dfx-band 1.6s cubic-bezier(.45,0,.3,1) infinite}
+:root[data-director="analyze"] .dfx-row-glow{background:linear-gradient(90deg,rgba(143,178,211,.2),rgba(143,178,211,.05) 55%,transparent);box-shadow:inset 0 0 0 1px rgba(143,178,211,.4)}
+/* cuts: slice marks appear along V1 */
+.dfx-ticks{position:absolute;inset:6px 0;display:none;background:repeating-linear-gradient(90deg,transparent 0 58px,rgba(255,226,191,.95) 58px 60px);transform-origin:50% 50%;animation:dfx-ticks 1.2s var(--dfx-ease) infinite}
+:root[data-dfx~="cut"] .dfx-row[data-row="video"] .dfx-ticks{display:block}
+@keyframes dfx-ticks{0%{transform:scaleY(0);opacity:1}35%{transform:scaleY(1);opacity:1}100%{transform:scaleY(1);opacity:.15}}
+/* speed: chevrons flowing along V1 */
+.dfx-chev{position:absolute;inset:4px 0;display:none;overflow:hidden;border-radius:7px}
+.dfx-chev i{position:absolute;top:0;bottom:0;left:0;width:200%;background:linear-gradient(60deg,transparent 46%,rgba(255,226,191,.24) 47% 53%,transparent 54%) 0 0/28px 50%,linear-gradient(120deg,transparent 46%,rgba(255,226,191,.24) 47% 53%,transparent 54%) 0 100%/28px 50%;background-repeat:repeat-x;transform:translate3d(-50%,0,0);animation:dfx-chev .7s linear infinite}
+:root[data-dfx~="speed"] .dfx-row[data-row="video"] .dfx-chev{display:block}
+@keyframes dfx-chev{0%{transform:translate3d(-50%,0,0)}100%{transform:translate3d(calc(-50% + 28px),0,0)}}
+/* titles / captions: a ghost clip grows at the playhead with the text typing in */
+.dfx-ghost{position:absolute;left:0;top:5px;bottom:5px;display:none;width:132px;transition:transform .2s var(--dfx-ease)}
+.dfx-ghost::before{content:'';position:absolute;inset:0;border:1.5px dashed var(--dfx-hi);border-radius:6px;background:repeating-linear-gradient(-45deg,rgba(240,185,129,.22) 0 6px,rgba(240,185,129,.07) 6px 12px);box-shadow:0 0 14px rgba(240,185,129,.35);clip-path:inset(0 100% 0 0 round 6px);animation:dfx-ghost .6s var(--dfx-ease) .15s forwards}
+.dfx-ghost-l{position:absolute;left:9px;right:6px;top:50%;transform:translateY(-50%);color:#ffe9cf;font:600 11px/1 ui-sans-serif,-apple-system,Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:root:is([data-dfx~="text"],[data-dfx~="caption"]):is([data-director="plan"],[data-director="analyze"],[data-director="apply"]) .dfx-ghost{display:block}
+@keyframes dfx-ghost{to{clip-path:inset(0 0 0 0 round 6px)}}
+
+/* sheen across the clips on the touched tracks */
+:root[data-director]:not([data-director="done"])[data-dfx-rows~="video"] .track-row:not(.text-row):not(.audio-row) .clip-block::before,
+:root[data-director]:not([data-director="done"])[data-dfx-rows~="text"] .track-row.text-row .clip-block::before,
+:root[data-director]:not([data-director="done"])[data-dfx-rows~="audio"] .track-row.audio-row .clip-block::before{content:'';position:absolute;top:0;bottom:0;left:0;z-index:4;width:55%;pointer-events:none;background:linear-gradient(100deg,transparent 0,rgba(255,226,191,.1) 30%,rgba(255,226,191,.42) 50%,rgba(255,226,191,.1) 70%,transparent 100%);transform:translate3d(-110%,0,0);animation:dfx-sheen 1.5s cubic-bezier(.45,0,.3,1) infinite;will-change:transform}
+:root[data-director]:not([data-director="done"])[data-dfx-rows~="video"] .track-row:not(.text-row):not(.audio-row) .clip-block,
+:root[data-director]:not([data-director="done"])[data-dfx-rows~="text"] .track-row.text-row .clip-block,
+:root[data-director]:not([data-director="done"])[data-dfx-rows~="audio"] .track-row.audio-row .clip-block{border-color:rgba(240,185,129,.6);box-shadow:0 0 0 1px rgba(240,185,129,.18),0 0 14px rgba(240,185,129,.12)}
+:root[data-director="analyze"] .track-area .clip-block::before{background:linear-gradient(100deg,transparent 0,rgba(143,178,211,.08) 30%,rgba(190,215,240,.3) 50%,rgba(143,178,211,.08) 70%,transparent 100%);animation-duration:1.1s}
+@keyframes dfx-sheen{0%{transform:translate3d(-110%,0,0)}100%{transform:translate3d(200%,0,0)}}
+/* transitions: the joins between clips glow */
+:root:is([data-director="plan"],[data-director="apply"])[data-dfx~="xfade"] .track-row:not(.text-row):not(.audio-row) .clip-block+.clip-block{box-shadow:-3px 0 0 0 var(--dfx-hi),-10px 0 18px -4px rgba(240,185,129,.75)}
+/* playhead charges up */
+:root[data-director]:not([data-director="done"]) .playhead-line{background:var(--dfx-hi);box-shadow:0 0 10px 1px rgba(240,185,129,.75)}
+
+/* landing: the touched tracks pulse once; new clips grow in from their start */
+:root[data-director="done"][data-dfx-landed~="text"] .track-row.text-row .clip-block,
+:root[data-director="done"][data-dfx-landed~="clip"] .track-row:not(.text-row):not(.audio-row) .clip-block,
+:root[data-director="done"][data-dfx-landed~="audio"] .track-row.audio-row .clip-block{animation:dfx-land .9s var(--dfx-ease)}
+.track-area .clip-block.dfx-new{transform-origin:0 50%;animation:dfx-born .7s var(--dfx-ease) both!important}
+@keyframes dfx-land{0%{box-shadow:0 0 0 0 rgba(240,185,129,.75),inset 0 0 0 1px rgba(255,226,191,.8)}100%{box-shadow:0 0 0 10px rgba(240,185,129,0),inset 0 0 0 1px rgba(255,226,191,0)}}
+@keyframes dfx-born{0%{transform:scaleX(.2);opacity:.2;box-shadow:0 0 0 0 rgba(240,185,129,.9)}55%{transform:scaleX(1.03);opacity:1}100%{transform:none;box-shadow:0 0 0 9px rgba(240,185,129,0)}}
+
+/* ======================= Small screens ======================= */
 @media (max-width:700px){
-  .dfx-hud{top:8px;padding:4px 8px 4px 7px;font-size:9px;letter-spacing:.08em;gap:6px}
+  .dfx-hud{top:8px;padding:4px 8px 6px 7px;font-size:9px;letter-spacing:.08em;gap:6px}
   .dfx-hud-t{display:none}
   .dfx-c{width:12px;height:12px}
   .dfx-c.tl,.dfx-c.bl{left:7px}.dfx-c.tr,.dfx-c.br{right:7px}
   .dfx-c.tl,.dfx-c.tr{top:7px}.dfx-c.bl,.dfx-c.br{bottom:7px}
   .dfx-grid{background-size:12px 12px}
+  .dfx-tray{top:34px}
 }
 
-/* ---------- Reduced motion: a calm, static "working" state ---------- */
+/* ======================= Reduced motion: calm and static ======================= */
 @media (prefers-reduced-motion:reduce){
-  .dfx-scan,.dfx-sweep,.dfx-flash,:root[data-director] .track-area .clip-block::before{display:none!important}
-  .dfx-ring,.dfx-hud b,:root[data-director] #previewBadge::after,:root[data-director="done"] .track-area .clip-block{animation:none!important}
+  .dfx-scan,.dfx-sweep,.dfx-flash,.dfx-k-speed,.dfx-k-xfade,.dfx-k-zoom,.dfx-k-color i,.dfx-k-text::after,.dfx-row-glow::after,.dfx-chev,.dfx-ticks,:root[data-director] .track-area .clip-block::before{display:none!important}
+  .dfx-ring,.dfx-hud>b,.dfx-caret,.dfx-k-caption i,.dfx-k-audio i,.dfx-k-cut i,.dfx-ghost::before,:root[data-director] #previewBadge::after,:root[data-director] .dfx-chip,:root[data-director="done"] .track-area .clip-block,.track-area .clip-block.dfx-new{animation:none!important}
+  :root[data-director] .dfx-chip{opacity:1;transform:none}
+  .dfx-ghost::before{clip-path:none}
   :root[data-director]:not([data-director="done"]) .dfx-ring{opacity:.8}
-  .dfx-c,.dfx-hud{transition:opacity .2s}
+  .dfx-c,.dfx-hud,.dfx-k,.dfx-row,.dfx-prog{transition:opacity .2s}
 }

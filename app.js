@@ -1101,23 +1101,86 @@ function splitSteps(prompt){const quoted=[];let t=prompt.replace(/["“‘][^"�
  const parts=t.split(new RegExp(`\\s*(?:;|\\n+|,?\\s+(?:and\\s+)?then\\s+|,?\\s+after that\\s+|,?\\s+also\\s+|,?\\s+and\\s+(?=(?:${verbs})\\b)|,\\s+(?=(?:${verbs})\\b))\\s*`,'i')).map(x=>x.replace(/\u0000(\d+)\u0000/g,(m,i)=>quoted[+i]).trim()).filter(Boolean);
  return parts.length>1&&parts.length<=6?parts:[prompt]}
 /* Director FX: while the AI Director works, the preview and timeline show what it's doing (styles in director-fx.css).
-   html[data-director] = read | plan | analyze | apply, then "done" for a moment when an edit lands. Overlays are built once, lazily. */
+   It reads the prompt first (dfxStart): intent chips appear on the frame, the frame previews that kind of edit (title box, caption band,
+   colour wash, speed streaks, target canvas…) and the timeline lights the track it will touch. dfxSet follows the real stages
+   (html[data-director] = read | plan | analyze | apply) with a progress bar; dfxEnd lands on what actually changed. */
 const DFX_LABEL={read:'Reading prompt',plan:'Planning edit',analyze:'Analyzing frames',apply:'Applying to timeline',done:'Edit applied'};
-const dfx={frame:null,tl:null,timer:0,doneT:0,t0:0};
+const DFX_PROG={read:.18,plan:.44,analyze:.64,apply:.86,done:1};
+const DFX_KINDS=[
+ ['canvas',/\b(?:16\s*[:x]\s*9|9\s*[:x]\s*16|1\s*[:x]\s*1|4\s*[:x]\s*5|landscape|portrait|vertical|square|widescreen|aspect ratio|canvas)\b/i],
+ ['caption',/\b(?:captions?|subtitles?|transcri\w*|karaoke)\b/i],
+ ['text',/\b(?:titles?|text|headings?|labels?|lower third|saying|says)\b/i],
+ ['color',/\b(?:warm\w*|cool\w*|colou?r\w*|grade|look|vivid|film|cinematic|black and white|b&w|mono\w*|sepia|saturat\w*|contrast|brighter|darker|moody|vintage)\b/i],
+ ['speed',/\b(?:speed|slow\w*|faster|quicker|\d+(?:\.\d+)?\s*x\b|ramp|time ?lapse)/i],
+ ['xfade',/\b(?:transitions?|crossfades?|cross-fades?|fades?|dissolves?|wipes?)\b/i],
+ ['cut',/\b(?:trim|cut|silences?|split|shorten|tighten|jump ?cuts?|pauses?|scenes?|dead air)\b/i],
+ ['zoom',/\b(?:zoom\w*|punch in|push in|ken burns|crop|reframe)\b/i],
+ ['audio',/\b(?:music|audio|volume|sound|mute|louder|quieter|beat)\b/i]];
+const DFX_ROWS={canvas:['text','video','audio'],caption:['text'],text:['text'],audio:['audio'],color:['video'],speed:['video'],xfade:['video'],cut:['video'],zoom:['video'],general:['video','text']};
+const DFX_WASH={warm:'255,158,82',cool:'110,162,255',mono:'205,205,205',vivid:'255,92,168',sepia:'214,160,96',film:'240,185,129'};
+const dfx={frame:null,tl:null,timer:0,typeT:0,doneT:0,t0:0,raf:0,info:null};
 function dfxPhase(t){return /read/i.test(t)?'read':/analy|prepar|transcrib|footage/i.test(t)?'analyze':/apply/i.test(t)?'apply':'plan'}
-function dfxPlace(){const sc=$('#timelineScroll');if(!dfx.tl||!sc)return;const r=sc.getBoundingClientRect();Object.assign(dfx.tl.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'})}
-function directorFx(phase,ok){const root=document.documentElement;clearTimeout(dfx.doneT);
- if(!dfx.frame){const f=$('#previewFrame');if(f){dfx.frame=document.createElement('div');dfx.frame.className='dfx-frame';dfx.frame.setAttribute('aria-hidden','true');
-   dfx.frame.innerHTML='<i class="dfx-tint"></i><i class="dfx-grid"></i><i class="dfx-scan"></i><i class="dfx-ring"></i><i class="dfx-flash"></i><span class="dfx-c tl"></span><span class="dfx-c tr"></span><span class="dfx-c bl"></span><span class="dfx-c br"></span><span class="dfx-hud"><b></b><span class="dfx-hud-l"></span><span class="dfx-hud-t"></span></span>';f.append(dfx.frame)}
-  dfx.tl=document.createElement('div');dfx.tl.className='dfx-tl';dfx.tl.setAttribute('aria-hidden','true');dfx.tl.innerHTML='<i class="dfx-sweep"></i>';document.body.append(dfx.tl);addEventListener('resize',()=>{if(root.dataset.director)dfxPlace()},{passive:true})}
- const badge=$('#previewBadge');
- const off=()=>{delete root.dataset.director;clearInterval(dfx.timer);dfx.timer=0;if(badge)delete badge.dataset.ai};
- if(!phase){if(ok){phase='done'}else{off();return}}
- if(!root.dataset.director||root.dataset.director==='done'){dfx.t0=performance.now();dfxPlace()}
- root.dataset.director=phase;const label=DFX_LABEL[phase];if(badge)badge.dataset.ai=phase==='done'?'Edit applied':`AI · ${label}`;
- const l=dfx.frame?.querySelector('.dfx-hud-l'),t=dfx.frame?.querySelector('.dfx-hud-t');if(l)l.textContent=label;
- if(phase==='done'){clearInterval(dfx.timer);dfx.timer=0;if(t)t.textContent=`${((performance.now()-dfx.t0)/1000).toFixed(2)}s`;dfx.doneT=setTimeout(off,1100);return}
- if(!dfx.timer&&t)dfx.timer=setInterval(()=>{t.textContent=`T+${((performance.now()-dfx.t0)/1000).toFixed(2)}s`},70)}
+function dfxIntent(prompt){const p=String(prompt||'');
+ const hits=DFX_KINDS.map(([k,re])=>{const m=re.exec(p);return m?{k,at:m.index,word:m[0]}:null}).filter(Boolean).sort((a,b)=>a.at-b.at);
+ const kinds=[...new Set(hits.map(h=>h.k))].slice(0,3);if(!kinds.length)kinds.push('general');
+ const quoted=(/[“"‘']([^”"’']{1,40})[”"’']/.exec(p)||/\b(?:saying|says|that says|reads?)\s+(.{1,32}?)(?=\s*(?:,|\.|$|\band\b|\bthen\b|\bin\b|\bon\b|\bat\b))/i.exec(p)||[])[1]||'';
+ const ar=(()=>{const m=/(16|9|1|4)\s*[:x]\s*(9|16|1|5)/.exec(p);if(m)return `${m[1]}:${m[2]}`;if(/landscape|widescreen/i.test(p))return '16:9';if(/vertical|portrait/i.test(p))return '9:16';if(/square/i.test(p))return '1:1';return ''})();
+ const colorWord=(hits.find(h=>h.k==='color')?.word||'').toLowerCase();
+ const tone=/warm/.test(colorWord)?'warm':/cool/.test(colorWord)?'cool':/mono|black|b&w/.test(colorWord)?'mono':/vivid|saturat|punch/.test(colorWord)?'vivid':/sepia|vintage/.test(colorWord)?'sepia':'film';
+ const sp=/(\d+(?:\.\d+)?)\s*x\b/i.exec(p),speed=sp?`${+sp[1]}×`:/half/i.test(p)?'0.5×':/slow/i.test(p)?'Slow-mo':/double/i.test(p)?'2×':'Faster';
+ const cutWord=(hits.find(h=>h.k==='cut')?.word||'').toLowerCase();
+ const chip=k=>({canvas:['▭',`${ar||'New'} canvas`],caption:['CC','Captions'],text:['T',quoted?`Title “${quoted.length>18?quoted.slice(0,17)+'…':quoted}”`:'Title'],
+  color:['◐',`${tone==='film'?(colorWord?colorWord[0].toUpperCase()+colorWord.slice(1):'Color'):tone[0].toUpperCase()+tone.slice(1)} look`],speed:['⇢',`${speed} speed`],xfade:['⧉','Transitions'],
+  cut:['✂',/silen|pause|dead/.test(cutWord)?'Remove pauses':/split/.test(cutWord)?'Split':/scene/.test(cutWord)?'Scene cuts':/trim|shorten/.test(cutWord)?'Trim':'Tighten cuts'],zoom:['⤢','Zoom'],audio:['♪','Audio'],general:['✦','Edit']}[k]);
+ const ratio={'16:9':16/9,'9:16':9/16,'1:1':1,'4:5':.8}[ar]||0;
+ return {kinds,chips:kinds.map(chip),text:quoted||(kinds.includes('caption')?'word by word':''),ratio,ar,tone,rows:[...new Set(kinds.flatMap(k=>DFX_ROWS[k]))]}}
+function dfxBuild(){if(dfx.tl)return;const root=document.documentElement,f=$('#previewFrame');
+ if(f){dfx.frame=document.createElement('div');dfx.frame.className='dfx-frame';dfx.frame.setAttribute('aria-hidden','true');
+  dfx.frame.innerHTML='<i class="dfx-tint"></i><i class="dfx-grid"></i>'+
+   '<div class="dfx-k dfx-k-color"><i></i></div><div class="dfx-k dfx-k-speed"><i></i><i></i><i></i><i></i><i></i></div><div class="dfx-k dfx-k-xfade"><i></i></div>'+
+   '<div class="dfx-k dfx-k-zoom"><i></i><i></i></div><div class="dfx-k dfx-k-cut"><i></i><i></i></div><div class="dfx-k dfx-k-canvas"><b></b></div>'+
+   '<div class="dfx-k dfx-k-caption"><i></i><i></i><i></i><i></i><i></i></div><div class="dfx-k dfx-k-text"><span class="dfx-type"></span><i class="dfx-caret"></i></div>'+
+   '<div class="dfx-k dfx-k-audio"><i></i><i></i><i></i><i></i><i></i><i></i></div>'+
+   '<i class="dfx-scan"></i><i class="dfx-ring"></i><i class="dfx-flash"></i><span class="dfx-c tl"></span><span class="dfx-c tr"></span><span class="dfx-c bl"></span><span class="dfx-c br"></span>'+
+   '<span class="dfx-hud"><b></b><span class="dfx-hud-l"></span><span class="dfx-hud-t"></span><i class="dfx-prog"></i></span><div class="dfx-tray"></div>';f.append(dfx.frame)}
+ dfx.tl=document.createElement('div');dfx.tl.className='dfx-tl';dfx.tl.setAttribute('aria-hidden','true');
+ dfx.tl.innerHTML='<i class="dfx-sweep"></i>'+['text','video','audio'].map(r=>`<div class="dfx-row" data-row="${r}"><i class="dfx-row-glow"></i><i class="dfx-ticks"></i><span class="dfx-chev"><i></i></span>${r==='text'?'<span class="dfx-ghost"><span class="dfx-ghost-l"></span></span>':''}</div>`).join('');document.body.append(dfx.tl);
+ const queue=()=>{if(root.dataset.director&&!dfx.raf)dfx.raf=requestAnimationFrame(()=>{dfx.raf=0;dfxPlace()})};
+ addEventListener('resize',queue,{passive:true});$('#timelineScroll')?.addEventListener('scroll',queue,{passive:true})}
+/* Keep the timeline overlay on the visible tracks: one band per track row, the ghost clip at the playhead. */
+function dfxPlace(){const sc=$('#timelineScroll');if(!dfx.tl||!sc)return;const r=sc.getBoundingClientRect();
+ /* hide it when the timeline is covered (the phone Director sheet) or off screen: the overlay ignores the pointer, so this hits what's really on top */
+ const hit=r.width>0&&r.height>0&&document.elementFromPoint(r.left+r.width/2,Math.min(innerHeight-1,r.top+Math.min(24,r.height/2)));dfx.tl.style.visibility=hit&&sc.contains(hit)?'':'hidden';Object.assign(dfx.tl.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
+ const rows=$$('#tracks .track-row'),ph=$('#playheadLine')?.getBoundingClientRect();
+ for(const band of dfx.tl.querySelectorAll('.dfx-row')){const kind=band.dataset.row,row=rows.find(x=>kind==='text'?x.classList.contains('text-row'):kind==='audio'?x.classList.contains('audio-row'):!x.classList.contains('text-row')&&!x.classList.contains('audio-row'));
+  if(!row){band.style.display='none';continue}const rr=row.getBoundingClientRect(),lab=row.querySelector('.track-label')?.getBoundingClientRect(),left=Math.max(r.left,lab?lab.right:rr.left);
+  Object.assign(band.style,{display:'',left:(left-r.left)+'px',top:(rr.top-r.top)+'px',width:Math.max(0,r.right-left)+'px',height:rr.height+'px'});
+  const g=band.querySelector('.dfx-ghost');if(g&&ph)g.style.transform=`translate3d(${Math.max(4,Math.round(ph.left-left+2))}px,0,0)`}}
+function dfxTypeText(){const txt=dfx.info?.text||'';const els=[dfx.frame?.querySelector('.dfx-type'),dfx.tl?.querySelector('.dfx-ghost-l')].filter(Boolean);if(!txt||dfx.typeT||!els.length)return;
+ let i=0;dfx.typeT=setInterval(()=>{i++;els.forEach(e=>e.textContent=txt.slice(0,i));if(i>=txt.length){clearInterval(dfx.typeT);dfx.typeT=-1}},Math.max(22,Math.min(55,520/txt.length)))}
+function dfxClear(){const root=document.documentElement;['director','dfx','dfxRows','dfxLanded'].forEach(k=>delete root.dataset[k]);clearInterval(dfx.timer);clearInterval(dfx.typeT);dfx.timer=0;dfx.typeT=0;
+ const badge=$('#previewBadge');if(badge)delete badge.dataset.ai;$$('.dfx-new').forEach(e=>e.classList.remove('dfx-new'));
+ dfx.frame?.querySelectorAll('.dfx-type').forEach(e=>e.textContent='');dfx.tl?.querySelectorAll('.dfx-ghost-l').forEach(e=>e.textContent='')}
+function dfxStart(prompt){dfxBuild();clearTimeout(dfx.doneT);dfxClear();const root=document.documentElement,info=dfx.info=dfxIntent(prompt);
+ root.dataset.dfx=info.kinds.join(' ');root.dataset.dfxRows=info.rows.join(' ');
+ if(dfx.frame){dfx.frame.style.setProperty('--dfx-wash',DFX_WASH[info.tone]);dfx.frame.style.setProperty('--dfx-ar',info.ratio||1);dfx.frame.querySelector('.dfx-k-canvas b').textContent=info.ar||'';
+  dfx.frame.querySelector('.dfx-tray').innerHTML=info.chips.map(([g,l],i)=>`<span class="dfx-chip" style="--i:${i}"><b>${escapeHTML(g)}</b>${escapeHTML(l)}</span>`).join('')}
+ dfx.t0=performance.now();dfxPlace();dfxSet('read')}
+function dfxSet(phase,status=''){const root=document.documentElement;if(!dfx.info)return;root.dataset.director=phase;
+ const n=/(\d+)\s+steps/.exec(status)?.[1],label=phase==='plan'&&n?`Planning ${n} steps`:DFX_LABEL[phase];
+ const badge=$('#previewBadge');if(badge)badge.dataset.ai=phase==='done'?'Edit applied':`AI · ${label}`;
+ if(dfx.frame){dfx.frame.style.setProperty('--dfx-p',DFX_PROG[phase]);const l=dfx.frame.querySelector('.dfx-hud-l');if(l)l.textContent=label}
+ if(phase==='plan'||phase==='apply')dfxTypeText();
+ const t=dfx.frame?.querySelector('.dfx-hud-t');if(phase!=='done'&&!dfx.timer&&t)dfx.timer=setInterval(()=>{t.textContent=`T+${((performance.now()-dfx.t0)/1000).toFixed(2)}s`},70)}
+/* Land on what changed: the touched track rows pulse, newly created clips grow in, intent chips tick off. */
+function dfxEnd(newMsgs){if(!dfx.info)return;const root=document.documentElement,ops=newMsgs.filter(m=>m.ops?.length&&!m.error).flatMap(m=>m.ops);
+ if(!ops.length){dfxClear();dfx.info=null;return}
+ const cat=o=>{const t=String(o.type||'');return /text|caption|title/.test(t)?'text':/music|volume|audio/.test(t)?'audio':/aspect/.test(t)?'canvas':'clip'};
+ root.dataset.dfxLanded=[...new Set(ops.map(cat))].join(' ');
+ for(const id of newMsgs.flatMap(m=>m.created||[]))$$(`[data-clip="${CSS.escape(String(id))}"],[data-text="${CSS.escape(String(id))}"]`).forEach(e=>e.classList.add('dfx-new'));
+ clearInterval(dfx.timer);dfx.timer=0;clearInterval(dfx.typeT);dfx.typeT=-1;if(dfx.info.text){dfx.frame?.querySelectorAll('.dfx-type').forEach(e=>e.textContent=dfx.info.text)}
+ dfxSet('done');const t=dfx.frame?.querySelector('.dfx-hud-t');if(t)t.textContent=`${((performance.now()-dfx.t0)/1000).toFixed(2)}s`;
+ dfx.doneT=setTimeout(()=>{dfxClear();dfx.info=null},1400)}
 const FOOTAGE_INTENT=/\b(?:remove|cut|delete|trim|drop|skip|get rid of)\b[^.]{0,30}\b(?:silences?|silent parts?|quiet (?:parts?|bits?|gaps?)|pauses?|dead air|gaps?|ums?)\b|\b(?:tighten (?:the|my) edit|jump ?cuts?|scene (?:cuts?|changes?|detection)|split (?:it )?(?:at|on|by|into) (?:the )?scenes?|cut (?:it )?(?:at|on) (?:the )?scenes?|highlights?(?: reel)?|best (?:moments|parts|bits)|recap|beat (?:cuts?|sync)|cut (?:to|on) the (?:beat|music)|sync (?:to|with) the (?:beat|music)|transcri\w*|auto[- ]?captions?|automatic captions?|captions? (?:from|for) (?:the )?(?:speech|audio|voice|dialogue|what (?:i|they) say)|caption (?:the|my) (?:video|speech|voice)|generate (?:the )?captions?|subtitles? (?:from|for) (?:the )?(?:speech|audio)|analy[sz]e (?:the |my )?(?:footage|video|clips?))\b/i;
 async function sendPrompt(message){
  const prompt=(message??$('#chatInput')?.value??'').trim();if(!prompt||state.aiBusy||state.serverBusy)return;
@@ -1128,8 +1191,8 @@ async function sendPrompt(message){
  {const ans=answerQuestion(prompt);if(ans){state.messages.push({role:'agent',text:ans.text,suggest:ans.suggest||null,info:true});renderRightPanel();return}}
  const fu=followUpPrompt(prompt);
  if(fu?.undo){const labels=stepHistory('undo',1);state.messages.push({role:'agent',text:labels.length?`Undid “${labels[0]}”. Want a gentler version?`:'There’s nothing to tone down yet.',suggest:labels.length&&state.lastDirectorPrompt?[`slightly ${state.lastDirectorPrompt}`]:null});renderRightPanel();return}
- state.aiBusy=true;state.aiStatus='Reading your prompt…';renderRightPanel();directorFx('read');const msgsBefore=state.messages.length;
- const setStatus=t=>{state.aiStatus=t;const el=$('.dr-think-text');if(el)el.textContent=t;directorFx(dfxPhase(t))};
+ state.aiBusy=true;state.aiStatus='Reading your prompt…';renderRightPanel();dfxStart(prompt);const msgsBefore=state.messages.length;
+ const setStatus=t=>{state.aiStatus=t;const el=$('.dr-think-text');if(el)el.textContent=t;dfxSet(dfxPhase(t),t)};
  {const stepsN=splitSteps(prompt).length,wait=Math.min(950,420+prompt.length*6+(stepsN-1)*160);setTimeout(()=>{if(state.aiBusy)setStatus(stepsN>1?`Planning ${stepsN} steps…`:'Planning your edit…')},Math.round(wait*.35));setTimeout(()=>{if(state.aiBusy)setStatus('Applying to your timeline…')},Math.round(wait*.7));await new Promise(r=>setTimeout(r,wait))}
  try{
   /* Routing: the local Director handles everyday edits in both modes (instant, undoable, works offline).
@@ -1149,7 +1212,7 @@ async function sendPrompt(message){
    else if(cloud){await runCloud()}
    else state.messages.push({role:'agent',text:plan.message,hint:true,suggest:plan.suggest});
   }
- }catch(e){state.messages.push({role:'agent',text:e.message||'Something went wrong applying that edit.',error:true})}finally{state.aiBusy=false;state.aiStatus='';renderRightPanel();directorFx(null,state.messages.slice(msgsBefore).some(m=>m.ops?.length&&!m.error))}
+ }catch(e){state.messages.push({role:'agent',text:e.message||'Something went wrong applying that edit.',error:true})}finally{state.aiBusy=false;state.aiStatus='';renderRightPanel();dfxEnd(state.messages.slice(msgsBefore))}
 }
 function openModal(title,content,foot=''){const root=$('#modalRoot');root.innerHTML=`<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal" role="dialog" aria-modal="true" aria-label="${escapeHTML(title)}"><div class="modal-header"><h2>${escapeHTML(title)}</h2><button class="icon-button" data-action="close-modal" title="Close">${ico('x')}</button></div><div class="modal-content">${content}</div>${foot}</div></div>`}
 function closeModal(){if(state.exporting)return;$('#modalRoot').innerHTML=''}
