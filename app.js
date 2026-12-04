@@ -1100,6 +1100,24 @@ function splitSteps(prompt){const quoted=[];let t=prompt.replace(/["“‘][^"�
  const verbs='add|make|remove|delete|change|set|mute|unmute|speed|slow|trim|cut|zoom|fade|crop|flip|mirror|duplicate|move|put|turn|replace|rename|apply|give|use|keep';
  const parts=t.split(new RegExp(`\\s*(?:;|\\n+|,?\\s+(?:and\\s+)?then\\s+|,?\\s+after that\\s+|,?\\s+also\\s+|,?\\s+and\\s+(?=(?:${verbs})\\b)|,\\s+(?=(?:${verbs})\\b))\\s*`,'i')).map(x=>x.replace(/\u0000(\d+)\u0000/g,(m,i)=>quoted[+i]).trim()).filter(Boolean);
  return parts.length>1&&parts.length<=6?parts:[prompt]}
+/* Director FX: while the AI Director works, the preview and timeline show what it's doing (styles in director-fx.css).
+   html[data-director] = read | plan | analyze | apply, then "done" for a moment when an edit lands. Overlays are built once, lazily. */
+const DFX_LABEL={read:'Reading prompt',plan:'Planning edit',analyze:'Analyzing frames',apply:'Applying to timeline',done:'Edit applied'};
+const dfx={frame:null,tl:null,timer:0,doneT:0,t0:0};
+function dfxPhase(t){return /read/i.test(t)?'read':/analy|prepar|transcrib|footage/i.test(t)?'analyze':/apply/i.test(t)?'apply':'plan'}
+function dfxPlace(){const sc=$('#timelineScroll');if(!dfx.tl||!sc)return;const r=sc.getBoundingClientRect();Object.assign(dfx.tl.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'})}
+function directorFx(phase,ok){const root=document.documentElement;clearTimeout(dfx.doneT);
+ if(!dfx.frame){const f=$('#previewFrame');if(f){dfx.frame=document.createElement('div');dfx.frame.className='dfx-frame';dfx.frame.setAttribute('aria-hidden','true');
+   dfx.frame.innerHTML='<i class="dfx-tint"></i><i class="dfx-grid"></i><i class="dfx-scan"></i><i class="dfx-ring"></i><i class="dfx-flash"></i><span class="dfx-c tl"></span><span class="dfx-c tr"></span><span class="dfx-c bl"></span><span class="dfx-c br"></span><span class="dfx-hud"><b></b><span class="dfx-hud-l"></span><span class="dfx-hud-t"></span></span>';f.append(dfx.frame)}
+  dfx.tl=document.createElement('div');dfx.tl.className='dfx-tl';dfx.tl.setAttribute('aria-hidden','true');dfx.tl.innerHTML='<i class="dfx-sweep"></i>';document.body.append(dfx.tl);addEventListener('resize',()=>{if(root.dataset.director)dfxPlace()},{passive:true})}
+ const badge=$('#previewBadge');
+ const off=()=>{delete root.dataset.director;clearInterval(dfx.timer);dfx.timer=0;if(badge)delete badge.dataset.ai};
+ if(!phase){if(ok){phase='done'}else{off();return}}
+ if(!root.dataset.director||root.dataset.director==='done'){dfx.t0=performance.now();dfxPlace()}
+ root.dataset.director=phase;const label=DFX_LABEL[phase];if(badge)badge.dataset.ai=phase==='done'?'Edit applied':`AI · ${label}`;
+ const l=dfx.frame?.querySelector('.dfx-hud-l'),t=dfx.frame?.querySelector('.dfx-hud-t');if(l)l.textContent=label;
+ if(phase==='done'){clearInterval(dfx.timer);dfx.timer=0;if(t)t.textContent=`${((performance.now()-dfx.t0)/1000).toFixed(2)}s`;dfx.doneT=setTimeout(off,1100);return}
+ if(!dfx.timer&&t)dfx.timer=setInterval(()=>{t.textContent=`T+${((performance.now()-dfx.t0)/1000).toFixed(2)}s`},70)}
 const FOOTAGE_INTENT=/\b(?:remove|cut|delete|trim|drop|skip|get rid of)\b[^.]{0,30}\b(?:silences?|silent parts?|quiet (?:parts?|bits?|gaps?)|pauses?|dead air|gaps?|ums?)\b|\b(?:tighten (?:the|my) edit|jump ?cuts?|scene (?:cuts?|changes?|detection)|split (?:it )?(?:at|on|by|into) (?:the )?scenes?|cut (?:it )?(?:at|on) (?:the )?scenes?|highlights?(?: reel)?|best (?:moments|parts|bits)|recap|beat (?:cuts?|sync)|cut (?:to|on) the (?:beat|music)|sync (?:to|with) the (?:beat|music)|transcri\w*|auto[- ]?captions?|automatic captions?|captions? (?:from|for) (?:the )?(?:speech|audio|voice|dialogue|what (?:i|they) say)|caption (?:the|my) (?:video|speech|voice)|generate (?:the )?captions?|subtitles? (?:from|for) (?:the )?(?:speech|audio)|analy[sz]e (?:the |my )?(?:footage|video|clips?))\b/i;
 async function sendPrompt(message){
  const prompt=(message??$('#chatInput')?.value??'').trim();if(!prompt||state.aiBusy||state.serverBusy)return;
@@ -1110,8 +1128,8 @@ async function sendPrompt(message){
  {const ans=answerQuestion(prompt);if(ans){state.messages.push({role:'agent',text:ans.text,suggest:ans.suggest||null,info:true});renderRightPanel();return}}
  const fu=followUpPrompt(prompt);
  if(fu?.undo){const labels=stepHistory('undo',1);state.messages.push({role:'agent',text:labels.length?`Undid “${labels[0]}”. Want a gentler version?`:'There’s nothing to tone down yet.',suggest:labels.length&&state.lastDirectorPrompt?[`slightly ${state.lastDirectorPrompt}`]:null});renderRightPanel();return}
- state.aiBusy=true;state.aiStatus='Reading your prompt…';renderRightPanel();
- const setStatus=t=>{state.aiStatus=t;const el=$('.dr-think-text');if(el)el.textContent=t};
+ state.aiBusy=true;state.aiStatus='Reading your prompt…';renderRightPanel();directorFx('read');const msgsBefore=state.messages.length;
+ const setStatus=t=>{state.aiStatus=t;const el=$('.dr-think-text');if(el)el.textContent=t;directorFx(dfxPhase(t))};
  {const stepsN=splitSteps(prompt).length,wait=Math.min(950,420+prompt.length*6+(stepsN-1)*160);setTimeout(()=>{if(state.aiBusy)setStatus(stepsN>1?`Planning ${stepsN} steps…`:'Planning your edit…')},Math.round(wait*.35));setTimeout(()=>{if(state.aiBusy)setStatus('Applying to your timeline…')},Math.round(wait*.7));await new Promise(r=>setTimeout(r,wait))}
  try{
   /* Routing: the local Director handles everyday edits in both modes (instant, undoable, works offline).
@@ -1131,7 +1149,7 @@ async function sendPrompt(message){
    else if(cloud){await runCloud()}
    else state.messages.push({role:'agent',text:plan.message,hint:true,suggest:plan.suggest});
   }
- }catch(e){state.messages.push({role:'agent',text:e.message||'Something went wrong applying that edit.',error:true})}finally{state.aiBusy=false;state.aiStatus='';renderRightPanel()}
+ }catch(e){state.messages.push({role:'agent',text:e.message||'Something went wrong applying that edit.',error:true})}finally{state.aiBusy=false;state.aiStatus='';renderRightPanel();directorFx(null,state.messages.slice(msgsBefore).some(m=>m.ops?.length&&!m.error))}
 }
 function openModal(title,content,foot=''){const root=$('#modalRoot');root.innerHTML=`<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal" role="dialog" aria-modal="true" aria-label="${escapeHTML(title)}"><div class="modal-header"><h2>${escapeHTML(title)}</h2><button class="icon-button" data-action="close-modal" title="Close">${ico('x')}</button></div><div class="modal-content">${content}</div>${foot}</div></div>`}
 function closeModal(){if(state.exporting)return;$('#modalRoot').innerHTML=''}

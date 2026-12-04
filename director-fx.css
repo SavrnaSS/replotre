@@ -1,0 +1,100 @@
+/* Director FX: what the preview and timeline do while the AI Director works.
+   Driven by html[data-director] = read | plan | analyze | apply | done (set in app.js → directorFx).
+   Loaded after theme.css and not a light-theme generator source. Only transform/opacity animate, so it stays smooth. */
+:root{--dfx:#f0b981;--dfx-hi:#ffe2bf;--dfx-cool:#8fb2d3;--dfx-ok:#7fc4a0}
+
+/* ---------- Preview frame overlay ---------- */
+.dfx-frame{position:absolute;inset:0;z-index:6;overflow:hidden;container-type:size;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .22s ease}
+:root[data-director] .dfx-frame{opacity:1}
+:where(.dfx-frame>i,.dfx-frame>span){position:absolute;display:block}
+/* warm vignette + slight dim, so the scan reads on any footage */
+.dfx-tint{inset:0;background:radial-gradient(120% 85% at 50% 50%,transparent 45%,rgba(226,171,119,.34) 100%),linear-gradient(rgba(10,9,8,.24),rgba(10,9,8,.24))}
+/* dot mesh: fades in from the centre */
+.dfx-grid{inset:0;background-image:radial-gradient(rgba(255,226,191,.75) 1px,transparent 1.6px);background-size:16px 16px;-webkit-mask-image:radial-gradient(ellipse 70% 60% at 50% 50%,#000 20%,transparent 75%);mask-image:radial-gradient(ellipse 70% 60% at 50% 50%,#000 20%,transparent 75%);opacity:0;transition:opacity .4s ease}
+:root[data-director="read"] .dfx-grid{opacity:.3}
+:root[data-director="plan"] .dfx-grid{opacity:.45}
+:root[data-director="analyze"] .dfx-grid{opacity:.65}
+:root[data-director="apply"] .dfx-grid{opacity:.35}
+/* scan beam: a bright line with a soft trail, sweeping top → bottom */
+.dfx-scan{left:0;right:0;top:0;height:100%;background:linear-gradient(180deg,transparent 0,transparent 55%,rgba(240,185,129,.12) 72%,rgba(240,185,129,.45) 97.5%,var(--dfx-hi) 99%,#fff 99.6%,transparent 100%);transform:translate3d(0,-100%,0);opacity:0;will-change:transform}
+:root[data-director]:not([data-director="done"]) .dfx-scan{opacity:1;animation:dfx-scan 1.7s cubic-bezier(.45,0,.3,1) infinite}
+:root[data-director="analyze"] .dfx-scan{animation-duration:1.15s;background:linear-gradient(180deg,transparent 0,transparent 55%,rgba(143,178,211,.14) 72%,rgba(143,178,211,.5) 97.5%,#e3f0ff 99%,#fff 99.6%,transparent 100%)}
+:root[data-director="apply"] .dfx-scan{animation-duration:.9s}
+@keyframes dfx-scan{0%{transform:translate3d(0,-100%,0)}100%{transform:translate3d(0,100%,0)}}
+/* breathing amber ring on the frame edge */
+.dfx-ring{inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px rgba(240,185,129,.9),inset 0 0 44px rgba(240,185,129,.32);opacity:0}
+:root[data-director]:not([data-director="done"]) .dfx-ring{animation:dfx-breathe 1.6s ease-in-out infinite}
+@keyframes dfx-breathe{0%,100%{opacity:.55}50%{opacity:1}}
+/* viewfinder corners: snap in ("focus lock"), then pulse */
+.dfx-c{width:16px;height:16px;border:2px solid var(--dfx);opacity:0;transform:scale(1.7);transition:opacity .2s,transform .35s cubic-bezier(.2,.9,.3,1.3),border-color .3s}
+.dfx-c.tl{left:10px;top:10px;border-right:0;border-bottom:0;border-top-left-radius:4px;transform-origin:0 0}
+.dfx-c.tr{right:10px;top:10px;border-left:0;border-bottom:0;border-top-right-radius:4px;transform-origin:100% 0}
+.dfx-c.bl{left:10px;bottom:10px;border-right:0;border-top:0;border-bottom-left-radius:4px;transform-origin:0 100%}
+.dfx-c.br{right:10px;bottom:10px;border-left:0;border-top:0;border-bottom-right-radius:4px;transform-origin:100% 100%}
+:root[data-director] .dfx-c{opacity:1;transform:none}
+:root[data-director="apply"] .dfx-c{transform:scale(.82)}
+:root[data-director="analyze"] .dfx-c{border-color:var(--dfx-cool)}
+:root[data-director="done"] .dfx-c{border-color:var(--dfx-ok);transform:scale(1.15);opacity:0;transition:opacity .5s .35s,transform .5s ease,border-color .2s}
+/* HUD chip: stage + live timer */
+.dfx-hud{left:50%;top:12px;display:flex;align-items:center;gap:7px;max-width:calc(100% - 64px);padding:5px 10px 5px 8px;border-radius:999px;background:rgba(12,11,10,.62);border:1px solid rgba(240,185,129,.3);color:#f6dcbd;font:600 10px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transform:translate3d(-50%,-6px,0);opacity:0;transition:opacity .2s,transform .3s cubic-bezier(.2,.8,.2,1),border-color .3s,color .3s}
+:root[data-director] .dfx-hud{opacity:1;transform:translate3d(-50%,0,0)}
+.dfx-hud b{flex:none;width:6px;height:6px;border-radius:50%;background:var(--dfx);box-shadow:0 0 8px var(--dfx)}
+:root[data-director]:not([data-director="done"]) .dfx-hud b{animation:dfx-blink 1s steps(2,jump-none) infinite}
+.dfx-hud-l{overflow:hidden;text-overflow:ellipsis}
+.dfx-hud-t{flex:none;color:rgba(246,220,189,.6);font-variant-numeric:tabular-nums}
+:root[data-director="analyze"] .dfx-hud{border-color:rgba(143,178,211,.4)}
+:root[data-director="analyze"] .dfx-hud b{background:var(--dfx-cool);box-shadow:0 0 8px var(--dfx-cool)}
+:root[data-director="done"] .dfx-hud{border-color:rgba(127,196,160,.5);color:#cdeedb}
+:root[data-director="done"] .dfx-hud b{background:var(--dfx-ok);box-shadow:0 0 8px var(--dfx-ok)}
+@keyframes dfx-blink{0%{opacity:1}100%{opacity:.25}}
+/* narrow frames (9:16 on a laptop, phones): drop the timer so the stage label fits */
+@container (max-width:300px){.dfx-hud-t{display:none}.dfx-hud{max-width:calc(100% - 44px)}}
+/* landing flash */
+.dfx-flash{inset:-10%;background:radial-gradient(closest-side,rgba(255,226,191,.38),rgba(240,185,129,.12) 55%,transparent 75%);opacity:0;transform:scale(.6)}
+:root[data-director="done"] .dfx-flash{animation:dfx-flash .75s cubic-bezier(.2,.8,.2,1) both}
+@keyframes dfx-flash{0%{opacity:0;transform:scale(.6)}25%{opacity:1}100%{opacity:0;transform:scale(1.25)}}
+:root[data-director="done"] .dfx-frame{opacity:1;transition:opacity .45s ease .55s}
+
+/* ---------- Preview badge: shows the stage instead of "Paused" ---------- */
+:root[data-director] #previewBadge #playbackStatus{display:none}
+:root[data-director] #previewBadge::after{content:attr(data-ai);background:linear-gradient(90deg,#d9b48d 0%,#fff1dd 45%,#d9b48d 70%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:dfx-text 1.4s linear infinite}
+:root[data-director] #previewBadge .preview-dot{background:var(--dfx);box-shadow:0 0 0 3px rgba(240,185,129,.18),0 0 8px var(--dfx)}
+:root[data-director="done"] #previewBadge::after{animation:none;color:#bfe6cf;background:none}
+:root[data-director="done"] #previewBadge .preview-dot{background:var(--dfx-ok);box-shadow:0 0 0 3px rgba(127,196,160,.2)}
+@keyframes dfx-text{0%{background-position:100% 0}100%{background-position:-120% 0}}
+
+/* ---------- Timeline ---------- */
+/* sheen across every clip while the Director reads and plans */
+:root[data-director]:not([data-director="done"]) .track-area .clip-block::before{content:'';position:absolute;top:0;bottom:0;left:0;z-index:4;width:55%;pointer-events:none;background:linear-gradient(100deg,transparent 0,rgba(255,226,191,.1) 30%,rgba(255,226,191,.42) 50%,rgba(255,226,191,.1) 70%,transparent 100%);transform:translate3d(-110%,0,0);animation:dfx-sheen 1.5s cubic-bezier(.45,0,.3,1) infinite;will-change:transform}
+:root[data-director="analyze"] .track-area .clip-block::before{background:linear-gradient(100deg,transparent 0,rgba(143,178,211,.08) 30%,rgba(190,215,240,.3) 50%,rgba(143,178,211,.08) 70%,transparent 100%);animation-duration:1.1s}
+:root[data-director]:not([data-director="done"]) .track-area .clip-block{border-color:rgba(240,185,129,.6);box-shadow:0 0 0 1px rgba(240,185,129,.18),0 0 14px rgba(240,185,129,.12)}
+@keyframes dfx-sheen{0%{transform:translate3d(-110%,0,0)}100%{transform:translate3d(200%,0,0)}}
+/* playhead charges up */
+:root[data-director] .playhead-line{background:var(--dfx-hi);box-shadow:0 0 10px 1px rgba(240,185,129,.75)}
+/* beam that sweeps across the tracks while edits are written */
+.dfx-tl{position:fixed;z-index:30;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .2s}
+:root[data-director="apply"] .dfx-tl{opacity:1}
+.dfx-sweep{position:absolute;top:0;bottom:0;left:0;width:100%;background:linear-gradient(90deg,transparent 0,transparent 78%,rgba(240,185,129,.08) 82%,rgba(240,185,129,.3) 98.4%,#fff 99.6%,transparent 100%);transform:translate3d(-100%,0,0);will-change:transform}
+:root[data-director="apply"] .dfx-sweep{animation:dfx-sweep 1s cubic-bezier(.5,0,.25,1) infinite}
+@keyframes dfx-sweep{0%{transform:translate3d(-100%,0,0)}100%{transform:translate3d(100%,0,0)}}
+/* clips pulse once when the edit lands */
+:root[data-director="done"] .track-area .clip-block{animation:dfx-land .9s cubic-bezier(.2,.8,.2,1)}
+@keyframes dfx-land{0%{box-shadow:0 0 0 0 rgba(240,185,129,.75),inset 0 0 0 1px rgba(255,226,191,.8)}100%{box-shadow:0 0 0 10px rgba(240,185,129,0),inset 0 0 0 1px rgba(255,226,191,0)}}
+
+/* ---------- Small screens ---------- */
+@media (max-width:700px){
+  .dfx-hud{top:8px;padding:4px 8px 4px 7px;font-size:9px;letter-spacing:.08em;gap:6px}
+  .dfx-hud-t{display:none}
+  .dfx-c{width:12px;height:12px}
+  .dfx-c.tl,.dfx-c.bl{left:7px}.dfx-c.tr,.dfx-c.br{right:7px}
+  .dfx-c.tl,.dfx-c.tr{top:7px}.dfx-c.bl,.dfx-c.br{bottom:7px}
+  .dfx-grid{background-size:12px 12px}
+}
+
+/* ---------- Reduced motion: a calm, static "working" state ---------- */
+@media (prefers-reduced-motion:reduce){
+  .dfx-scan,.dfx-sweep,.dfx-flash,:root[data-director] .track-area .clip-block::before{display:none!important}
+  .dfx-ring,.dfx-hud b,:root[data-director] #previewBadge::after,:root[data-director="done"] .track-area .clip-block{animation:none!important}
+  :root[data-director]:not([data-director="done"]) .dfx-ring{opacity:.8}
+  .dfx-c,.dfx-hud{transition:opacity .2s}
+}
