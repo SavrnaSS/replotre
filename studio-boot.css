@@ -1,0 +1,22 @@
+/* Reopening the studio while signed in (classes set in landing-theme.js before first paint, cleared by cloud.js once the project is open):
+   rp-restoring = no saved copy on this device yet: placeholders shimmer where the project will appear, never an empty "add footage" studio.
+   rp-resuming  = the saved copy is already on screen: it just can't be edited for the moment the server takes to confirm it.
+   Status that isn't known yet (local/on-device wording, clip count) stays hidden instead of showing something wrong. Loaded after theme.css. */
+:root{--rb-a:rgba(255,255,255,.035);--rb-b:rgba(255,255,255,.085)}
+:root[data-theme="light"]{--rb-a:rgba(20,18,15,.04);--rb-b:rgba(20,18,15,.09)}
+.rp-restoring :is(.pe-card,.asset-placeholder,.track-row:not(.text-row):not(.audio-row) .track-area){position:relative;background:linear-gradient(100deg,var(--rb-a) 30%,var(--rb-b) 50%,var(--rb-a) 70%) 0 0/250% 100%!important;border-color:transparent!important;box-shadow:none!important;animation:rb-shimmer 1.3s linear infinite}
+.rp-restoring :is(.pe-card,.asset-placeholder)>*,.rp-restoring .asset-placeholder{color:transparent!important}
+.rp-restoring .pe-card>*{visibility:hidden}
+.rp-restoring .pe-card{border-radius:18px}
+.rp-restoring .pe-card::after{content:'Opening your project…';position:absolute;inset:auto 0 50%;transform:translateY(50%);text-align:center;font:500 13px/1 ui-sans-serif,-apple-system,"SF Pro Text",Inter,sans-serif;letter-spacing:.01em;color:var(--muted,#a8a29a);visibility:visible}
+.rp-restoring .track-row:not(.text-row):not(.audio-row) .track-area{margin:6px 0;border-radius:8px;max-width:58%}
+.rp-restoring .asset-placeholder{border-radius:12px}
+:is(.rp-restoring,.rp-resuming) :is(#clipCount,#engineChip,.dr-mode,.composer-hint){visibility:hidden}
+.rp-restoring :is(#previewEmpty button,.asset-panel [data-action="upload"]){pointer-events:none}
+/* the saved copy looks normal while it's being confirmed (no dimming), it just doesn't take edits yet */
+.rp-resuming .editing-pending :is(.asset-content,.property-scroll,.clip-block,#saveBtn,#splitBtn,#deleteBtn,#addTextQuick,#projectName){opacity:1}
+/* hand-over: what replaces the skeleton fades in rather than popping */
+.rp-handover :is(#previewFrame,.media-grid,.track-area .clip-block){animation:rb-in .32s ease both}
+@keyframes rb-shimmer{0%{background-position:120% 0}100%{background-position:-120% 0}}
+@keyframes rb-in{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.rp-restoring *,.rp-handover *{animation:none!important}}

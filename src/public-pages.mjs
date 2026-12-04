@@ -246,7 +246,7 @@ function shell(content) {
 <link rel="preload" href="/assets/fonts/inter-opsz.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="stylesheet" href="/typography.css?v=1.1.1" />
 <link rel="stylesheet" href="/learn.css?v=1.1.0" />
-<script src="/landing-theme.js?v=2.21.0"></script>
+<script src="/landing-theme.js?v=2.22.0"></script>
 </head>
 <body>
 <a class="learn-skip" href="#main">Skip to content</a>

@@ -1797,7 +1797,13 @@ window.ReplotreEditor={ready:false,
  }
 };
 window.ReplotreTemplates?.restoreWorkspace?.(bootWorkspace.templates);
-refreshAll();restore().then(()=>{loadChat();syncMedia(true);
+/* Signed in: never show the device's local project (or an empty studio) while the cloud project loads. The copy saved on the last
+   visit paints at once (cloud.js confirms or replaces it); with no copy, a loading skeleton shows until it arrives (rp-restoring). */
+const bootHint=(()=>{try{return JSON.parse(document.documentElement.dataset.boot||'null')}catch{return null}})();
+const cloudCopy=(()=>{if(!bootHint?.auth||!bootHint.uid)return null;try{const c=JSON.parse(localStorage.getItem('replotre_cloud_cache_v1')||'null');return c&&c.uid===bootHint.uid&&c.project?.id&&c.data&&Array.isArray(c.assets)?c:null}catch{return null}})();
+if(cloudCopy){try{window.ReplotreEditor.loadCloudProject(cloudCopy.data,cloudCopy.assets);window.ReplotreEditor.cloudCopy=cloudCopy;$('#savedLabel')&&($('#savedLabel').textContent='Syncing…')}catch(e){console.warn('Saved copy skipped',e);window.ReplotreEditor.cloudCopy=null}}
+else if(bootHint?.auth){document.documentElement.classList.add('rp-restoring');$('#savedLabel')&&($('#savedLabel').textContent='Opening your project…')}
+refreshAll();(bootHint?.auth?Promise.resolve():restore()).then(()=>{loadChat();syncMedia(true);
  // A prompt typed on the landing page (/studio?q=...) lands in the Director composer, ready to send.
  try{const u=new URL(location.href),q=(u.searchParams.get('q')||'').replace(/\s+/g,' ').trim().slice(0,140);if(u.searchParams.has('q')){u.searchParams.delete('q');history.replaceState(history.state,'',u.pathname+u.search+u.hash)}if(q){state.chatDraft=q;state.rightTab='ai';refreshAll();requestAnimationFrame(()=>{const ta=$('#chatInput');if(ta&&!ta.disabled){ta.focus();ta.setSelectionRange(q.length,q.length)}})}}catch(e){}
  window.ReplotreEditor.ready=true;checkAI();if(directorFirst&&innerWidth<=980&&!$('#rightPanel').classList.contains('is-open'))$('#mobileAI')?.click();window.dispatchEvent(new Event('replotre:ready'));queueDemoPosters()});

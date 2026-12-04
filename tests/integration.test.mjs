@@ -31,6 +31,11 @@ test('end-to-end: sessions, private projects, media range and actual MP4', {time
  const created=await fetchAPI(base,'/api/projects',{method:'POST',cookie:aliceCookie,body:{data:projectData}});assert.equal(created.status,201,JSON.stringify(created.json));const pid=created.json.project.id;testProjectId=pid;
  const second=await fetchAPI(base,'/api/auth/register',{method:'POST',body:{email:bobEmail,password:'Another-high-entropy-passphrase'}});assert.equal(second.status,200);fixtureUsers.push(second.json.user);const bobCookie=second.headers.get('set-cookie').split(';')[0];assert.equal((await fetchAPI(base,'/api/billing/checkout',{method:'POST',cookie:bobCookie,body:{plan:'creator',interval:'month'}})).status,200);
  const denied=await fetchAPI(base,`/api/projects/${pid}`,{cookie:bobCookie});assert.equal(denied.status,404);
+ // reopening the studio: resume returns the owner's project in one trip, never someone else's, and nothing for an account with no projects
+ const resumed=await fetchAPI(base,`/api/projects/resume?prefer=${pid}`,{cookie:aliceCookie});assert.equal(resumed.status,200);assert.equal(resumed.json.project.id,pid);assert.ok(resumed.json.project.data&&Array.isArray(resumed.json.assets));
+ assert.equal((await fetchAPI(base,'/api/projects/resume?prefer=../x',{cookie:aliceCookie})).json.project.id,pid);
+ const bobResume=await fetchAPI(base,`/api/projects/resume?prefer=${pid}`,{cookie:bobCookie});assert.equal(bobResume.status,200);assert.equal(bobResume.json.project,null);
+ assert.equal((await fetchAPI(base,'/api/projects/resume')).status,401);
  const badProject=await fetchAPI(base,`/api/projects/${pid}`,{method:'PUT',cookie:aliceCookie,body:{version:1,data:{...projectData,clips:[{id:'bad',kind:'video',mediaId:'cross-tenant',in:0,out:1,speed:1}]}}});assert.equal(badProject.status,400);
  const video=path.join(dir,'test-video.mp4');
  execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','testsrc2=size=320x180:rate=15','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','1.8','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest','-y',video],{timeout:30000});

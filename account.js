@@ -331,7 +331,7 @@ async function onObClick(e){const b=e.target.closest('button');if(!b)return;
  if(b.dataset.ob==='recheck'){b.disabled=true;b.textContent='Checking…';try{S.account=(await api('/api/billing/refresh',{method:'POST'})).account;renderChip()}catch{}if(S.account?.subscribed){await enterStudio();return}b.disabled=false;b.textContent='No active plan found yet. Check again';return}
  if(b.dataset.ob==='finish')return finishOnboarding(b.dataset.start);
  if(b.dataset.ob==='edit'){o.dir=-1;o.anim=true;o.step=Math.max(1,+b.dataset.step);renderOb();return}if(b.dataset.ob==='back')return go(-1);
- if(b.dataset.ob==='signout'){b.disabled=true;try{await Cloud()?.saveNow?.()}catch{}try{await api('/api/auth/logout',{method:'POST'})}catch{}sessionStorage.removeItem('replotre_new_account');location.reload();return}
+ if(b.dataset.ob==='signout'){b.disabled=true;try{await Cloud()?.saveNow?.()}catch{}try{(()=>{try{localStorage.removeItem('replotre_cloud_cache_v1')}catch{}})(),await api('/api/auth/logout',{method:'POST'})}catch{}sessionStorage.removeItem('replotre_new_account');location.reload();return}
  if(b.dataset.ob==='auth-mode'){const m=b.dataset.mode||(S.authMode==='register'?'login':'register');if(m===S.authMode)return;S.authEmail=document.querySelector('.ob-auth input[name=email]')?.value||S.authEmail;clearTimeout(S.resendT);S.authMode=m;renderOb();return}
  if(b.dataset.ob==='pw'){const inp=b.parentElement.querySelector('input');const show=inp.type==='password';inp.type=show?'text':'password';b.setAttribute('aria-label',show?'Hide password':'Show password');b.setAttribute('aria-pressed',String(show));b.classList.toggle('is-on',show);inp.focus();return}
  if(b.dataset.obPick){const k=b.dataset.obPick,v=b.dataset.value;if(b.dataset.multi==='true'){const set=new Set(o.data[k]||[]);set.has(v)?set.delete(v):set.add(v);o.data[k]=[...set];saveProfile({[k]:o.data[k]})}else{o.data[k]=v;saveProfile({[k]:v})}
@@ -520,7 +520,7 @@ async function onCenterClick(e){const b=e.target.closest('[data-ac],[data-ac-tab
  const act=b.dataset.ac;
  if(act==='close')return closeCenter();
  if(act==='setup'){closeCenter();return startOnboarding(1)}
- if(act==='signout'){try{await Cloud().saveNow?.();await api('/api/auth/logout',{method:'POST'})}catch{}location.reload();return}
+ if(act==='signout'){try{await Cloud().saveNow?.();(()=>{try{localStorage.removeItem('replotre_cloud_cache_v1')}catch{}})(),await api('/api/auth/logout',{method:'POST'})}catch{}location.reload();return}
  if(act==='portal'){b.disabled=true;try{const r=await api('/api/billing/portal',{method:'POST'});window.open(r.url,'_blank','noopener');sessionStorage.setItem('replotre_portal_open','1')}catch(err){E()?.notify(err.message)}b.disabled=false;return}
  if(act==='cancel'||act==='resume'){b.disabled=true;try{const r=await api('/api/billing/cancel',{method:'POST',body:{resume:act==='resume'}});S.account=r.account;renderChip();renderCenter();E()?.notify(act==='resume'?'Your plan will keep renewing':'Your plan stays active until the end of the period')}catch(err){E()?.notify(err.message);b.disabled=false}}}
 async function onCenterSubmit(e){e.preventDefault();const f=e.target,btn=f.querySelector('[type=submit]');btn.disabled=true;
