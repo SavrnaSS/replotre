@@ -3300,4 +3300,24 @@ html{overflow-x:clip}
   .hero-stage .hero-trust span:nth-of-type(2),.hero-stage .hero-trust i:nth-of-type(2){display:none}
 }
 @media (max-width:480px){.su-signin span{display:none}.su-google .su-tag{display:none!important}}
-@media (max-width:380px){@media (prefers-reduced-motion:reduce){.su.shake,.su.nudge,.su-av.pop .su-av-l,.su-under[data-show="doms"] .su-doms button{animation:none}}
+@media (prefers-reduced-motion:reduce){.su.shake,.su.nudge,.su-av.pop .su-av-l,.su-under[data-show="doms"] .su-doms button{animation:none}}
+/* Google + sign in: the same solid pill as the "Continue as" card (hero palette, ink arrow) */
+.su-seg{gap:10px}
+.su-google,.su-signin{height:48px;gap:11px;background:var(--prompt-bg);border-color:color-mix(in oklab,var(--text) 12%,transparent);color:var(--text);box-shadow:0 1px 2px rgba(40,24,10,.06),0 12px 28px -10px rgba(40,24,10,.22);backdrop-filter:none;-webkit-backdrop-filter:none}
+.su-google{padding:0 18px 0 7px}
+.su-google .g-logo{box-sizing:border-box;width:34px;height:34px;padding:8px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 1px rgba(40,24,10,.06),0 0 0 2px var(--prompt-bg),0 0 0 3.5px color-mix(in oklab,#a8652d 30%,transparent)}
+.su-signin{padding:0 6px 0 18px;gap:6px}
+.su-signin b{margin-right:5px}
+.su-ar{box-sizing:content-box;flex:none;width:15px;height:15px;padding:9px;border-radius:50%;background:var(--ink-pill);color:var(--ink-pill-fg);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s var(--ease),filter .2s}
+.su-google:hover,.su-signin:hover{border-color:var(--sel);transform:translateY(-1px);box-shadow:0 1px 2px rgba(40,24,10,.06),0 16px 32px -10px rgba(40,24,10,.28)}
+.su-signin:hover .su-ar{transform:translateX(2px);filter:brightness(1.12)}
+.su-google:focus-visible,.su-signin:focus-visible{outline:2px solid var(--sel);outline-offset:3px}
+.su-google.is-hint{border-color:var(--sel);box-shadow:0 0 0 3px var(--accent-soft),0 12px 28px -10px rgba(40,24,10,.22)}
+@media (max-width:640px){
+  .su-seg{gap:8px}
+  .su-google,.su-signin{height:44px;font-size:13.5px}
+  .su-google{padding:0 14px 0 6px;gap:9px}
+  .su-google .g-logo{width:30px;height:30px;padding:7px}
+  .su-signin{padding:0 5px 0 14px}
+  .su-ar{width:13px;height:13px;padding:8px}
+}
