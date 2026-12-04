@@ -75,7 +75,7 @@ const state = {
  projectName:'Untitled project',aspect:'9:16', zoom:bootWorkspace.zoom||1,playhead:0,playing:false,lastFrame:0,clips:[],
  texts:[],media:[],music:null,brandColor:'#e2ab77',brandFont:'Georgia',
  selectedClipId:null,selectedTextId:null,tab:bootWorkspace.tool||'media',rightTab:bootWorkspace.rightTab||'ai',messages:[],showGuides:false,
- aiConnected:false,aiBusy:false,serverBusy:false,markIn:null,markOut:null,loop:false,viewerZoom:'fit',overlays:false,exportScope:'range',markers:[],snap:true,clipboard:null,exporting:false,exportResolution:720,history:[],future:[],
+ aiConnected:false,aiBusy:false,serverBusy:false,markIn:null,markOut:null,loop:false,viewerZoom:'fit',exportScope:'range',markers:[],snap:true,clipboard:null,exporting:false,exportResolution:720,history:[],future:[],
  script:'',template:null,
  variantChoice:0,exportStart:0
 };
@@ -192,10 +192,10 @@ function timecode(t){const f=Math.floor((t%1)*30),s=Math.floor(t)%60,m=Math.floo
 const FRAME=1/30,VIEWER_ZOOMS=['fit',.25,.5,1,2];
 const zoomName=z=>z==='fit'?'Fit':`${Math.round(z*100)}%`;
 function updateMonitorStatic(){const total=totalDuration(),mi=state.markIn,mo=state.markOut;$('#previewDuration').textContent=timecode(total);$('#viewerZoomLabel').textContent=zoomName(state.viewerZoom);
- $('#loopBtn').setAttribute('aria-pressed',String(state.loop));$('#loopBtn').classList.toggle('is-on',state.loop);$('#overlaysBtn').setAttribute('aria-pressed',String(state.overlays));$('#overlaysBtn').classList.toggle('is-on',state.overlays);$('#viewerBurnin').classList.toggle('visible',state.overlays&&state.clips.length>0);
+ $('#loopBtn').setAttribute('aria-pressed',String(state.loop));$('#loopBtn').classList.toggle('is-on',state.loop);
  const has=mi!=null||mo!=null,a=mi??0,b=mo??total;$('#mbRange').hidden=!has;if(has){$('#mbRange .mb-range-text').textContent=`${(b-a).toFixed(2).replace(/\.?0+$/,'')}s`;$('#mbRange').title=`In ${mi!=null?timecode(mi):'start'} → Out ${mo!=null?timecode(mo):'end'} · ${timecode(Math.max(0,b-a))}`}
  const r=$('#poRange');if(r){r.style.display=has&&total?'block':'none';if(total){r.style.left=`${a/total*100}%`;r.style.width=`${Math.max(0,b-a)/total*100}%`}}
- const [w,h]=ratioDims[state.aspect]||ratioDims['9:16'];$('#burnRes').textContent=`${state.aspect} · ${w}×${h}`;
+ const [w,h]=ratioDims[state.aspect]||ratioDims['9:16'];
  $$('.mb-center .mb-btn,.mb-left .mb-btn').forEach(btn=>btn.disabled=!state.clips.length&&btn.id!=='viewerZoomBtn');if(typeof renderRuler==='function'&&$('#timelineScroll'))renderRuler()}
 function setMark(kind){if(!state.clips.length)return;const t=clamp(state.playhead,0,totalDuration());if(kind==='in'){state.markIn=t;if(state.markOut!=null&&state.markOut<=t+FRAME)state.markOut=null}else{state.markOut=t;if(state.markIn!=null&&state.markIn>=t-FRAME)state.markIn=null}updateMonitorStatic();toast(`${kind==='in'?'In':'Out'} point · ${timecode(t)}`)}
 function clearMarks(){if(state.markIn==null&&state.markOut==null)return;state.markIn=state.markOut=null;updateMonitorStatic()}
@@ -215,8 +215,8 @@ function trimSelectionToPlayhead(edge){const t=selectedText(),c=selectedClip(),p
   else{if(p<=t.start+.2)return toast('Move the playhead after the start of this text');applyMutation(()=>{t.duration=+(p-t.start).toFixed(3)},'End trimmed to playhead')}return}
  if(c)return handleAction(edge==='start'?'clip-set-in':'clip-set-out',document.body);toast('Select a clip or text layer first')}
 function updatePreviewChrome(){const total=totalDuration(),pct=total?clamp(state.playhead/total*100,0,100):0,fill=$('#poFill');if(!fill)return;fill.style.width=`${pct}%`;
- const t=`00:${fmt(state.playhead)}`.slice(-5),tc=timecode(state.playhead);if($('#poTime').textContent!==t)$('#poTime').textContent=t;if($('#previewTimecode').textContent!==tc)$('#previewTimecode').textContent=tc;if(state.overlays&&$('#burnTc').textContent!==tc)$('#burnTc').textContent=tc;
- const hit=timelineAt(),label=hit?`${hit.clip.id}|${hit.clip.name}`:'';if(label!==lastClipLabel){lastClipLabel=label;$('#previewClipLabel .pcl-name').textContent=hit?hit.clip.name:'No clip';$('#burnClip').textContent=hit?hit.clip.name:'';$('#previewClipLabel').classList.toggle('has-clip',!!hit)}}
+ const t=`00:${fmt(state.playhead)}`.slice(-5),tc=timecode(state.playhead);if($('#poTime').textContent!==t)$('#poTime').textContent=t;if($('#previewTimecode').textContent!==tc)$('#previewTimecode').textContent=tc;
+ const hit=timelineAt(),label=hit?`${hit.clip.id}|${hit.clip.name}`:'';if(label!==lastClipLabel){lastClipLabel=label;$('#previewClipLabel .pcl-name').textContent=hit?hit.clip.name:'No clip';$('#previewClipLabel').classList.toggle('has-clip',!!hit)}}
 function updatePreviewStatic(){const total=totalDuration(),empty=!state.clips.length;$('#poTotal').textContent=`00:${fmt(total)}`.slice(-5);$('#previewEmpty').classList.toggle('visible',empty);$('.preview-section').classList.toggle('is-empty',empty);$('#previewOverlay').classList.toggle('hidden',empty);
  const f=$('#previewFrame');f.dataset.aspect=state.aspect;$('#ratioGlyph').innerHTML=ratioGlyph(state.aspect);$('#gridBtn').setAttribute('aria-pressed',String(!!state.showGuides));$('#gridBtn').classList.toggle('is-on',!!state.showGuides);
  $('#poPlayIcon').innerHTML=ico(state.playing?'pause':'play');$('#previewOverlay').classList.toggle('is-playing',!!state.playing);lastClipLabel=null;$('#mbPlayIcon').innerHTML=ico(state.playing?'pause':'play');updateMonitorStatic();updatePreviewChrome()}
@@ -1376,7 +1376,7 @@ function handleAction(action,el,event){const id=el.dataset.id;switch(action){cas
  case 'mark-in':setMark('in');break;case 'mark-out':setMark('out');break;case 'clear-marks':clearMarks();break;
  case 'step-back':stepFrames(-1);break;case 'step-fwd':stepFrames(1);break;
  case 'toggle-loop':state.loop=!state.loop;updateMonitorStatic();toast(state.loop?(state.markIn!=null||state.markOut!=null?'Looping the in/out range':'Looping the whole timeline'):'Loop off');break;
- case 'toggle-overlays':state.overlays=!state.overlays;try{localStorage.setItem('replotre_ui_overlays',state.overlays?'1':'0')}catch(e){}lastClipLabel=null;updateMonitorStatic();updatePreviewChrome();break;
+
  case 'viewer-zoom-menu':openViewerZoomMenu();break;case 'set-viewer-zoom':setViewerZoom(el.dataset.value);break;
  case 'toggle-assets':setAssetsCollapsed(!assetsCollapsed);break;
  case 'set-ratio':{const r=el.dataset.value;openRatioMenu(false);if(r!==state.aspect&&ratioDims[r])applyMutation(()=>{state.aspect=r},`Canvas set to ${r} · ${(RATIO_INFO[r]||[''])[0]}`);break}
@@ -1614,7 +1614,7 @@ let trimDrag=null;
  document.addEventListener('keydown',e=>{if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)||document.activeElement.isContentEditable||e.metaKey||e.ctrlKey||e.altKey||state.serverBusy)return;
   if(/^[1-9]$/.test(e.key)){e.preventDefault();chooseTool(RAIL_TABS[+e.key-1])}else if(e.key==='['){e.preventDefault();setAssetsCollapsed(!assetsCollapsed)}else if(e.key==='?'){e.preventDefault();openHelp()}});
 }
-{try{state.overlays=localStorage.getItem('replotre_ui_overlays')==='1'}catch(e){}
+{try{localStorage.removeItem('replotre_ui_overlays')}catch(e){}
  document.addEventListener('pointerdown',e=>{if(!$('#viewerZoomMenu').hidden&&!e.target.closest('.mb-menu-wrap'))openViewerZoomMenu(false)});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#viewerZoomMenu').hidden){openViewerZoomMenu(false);return}
   if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)||document.activeElement.isContentEditable||e.metaKey||e.ctrlKey||state.serverBusy)return;
@@ -1623,7 +1623,7 @@ let trimDrag=null;
   else if(k==='ArrowLeft'){e.preventDefault();e.shiftKey?(state.playing&&pause(),seek(state.playhead-1)):stepFrames(-1)}else if(k==='ArrowRight'){e.preventDefault();e.shiftKey?(state.playing&&pause(),seek(state.playhead+1)):stepFrames(1)}
   else if(k==='Home'){e.preventDefault();seek(0)}else if(k==='End'){e.preventDefault();seek(totalDuration())}
   else if(k==='k'||k==='K'){e.preventDefault();pause()}else if(k==='l'){e.preventDefault();play()}else if(k==='L'){e.preventDefault();handleAction('toggle-loop',document.body)}else if(k==='j'||k==='J'){e.preventDefault();if(state.playing)pause();seek(state.playhead-1)}
-  else if(k==='t'||k==='T'){e.preventDefault();handleAction('toggle-overlays',document.body)}});
+});
 }
 {const empty=$('#previewEmpty');let depth=0;
  const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
