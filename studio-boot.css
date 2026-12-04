@@ -1,10 +1,10 @@
 /* Reopening the studio while signed in (classes set in landing-theme.js before first paint, cleared by cloud.js once the project is open):
-   rp-restoring = no saved copy on this device yet: quiet placeholders sit where the project will appear, never an empty "add footage" studio.
+   rp-restoring = no saved copy on this device yet: placeholders shimmer where the project will appear, never an empty "add footage" studio.
    rp-resuming  = the saved copy is already on screen: it just can't be edited for the moment the server takes to confirm it.
    Status that isn't known yet (local/on-device wording, clip count) stays hidden instead of showing something wrong. Loaded after theme.css. */
 :root{--rb-a:rgba(255,255,255,.035);--rb-b:rgba(255,255,255,.085)}
 :root[data-theme="light"]{--rb-a:rgba(20,18,15,.04);--rb-b:rgba(20,18,15,.09)}
-.rp-restoring :is(.pe-card,.asset-placeholder,.track-row:not(.text-row):not(.audio-row) .track-area){position:relative;background:var(--rb-b)!important;border-color:transparent!important;box-shadow:none!important}
+.rp-restoring :is(.pe-card,.asset-placeholder,.track-row:not(.text-row):not(.audio-row) .track-area){position:relative;background:linear-gradient(100deg,var(--rb-a) 30%,var(--rb-b) 50%,var(--rb-a) 70%) 0 0/250% 100%!important;border-color:transparent!important;box-shadow:none!important;animation:rb-shimmer 1.3s linear infinite}
 .rp-restoring :is(.pe-card,.asset-placeholder)>*,.rp-restoring .asset-placeholder{color:transparent!important}
 .rp-restoring .pe-card>*{visibility:hidden}
 .rp-restoring .pe-card{border-radius:18px}
@@ -17,28 +17,6 @@
 .rp-resuming .editing-pending :is(.asset-content,.property-scroll,.clip-block,#saveBtn,#splitBtn,#deleteBtn,#addTextQuick,#projectName){opacity:1}
 /* hand-over: what replaces the skeleton fades in rather than popping */
 .rp-handover :is(#previewFrame,.media-grid,.track-area .clip-block){animation:rb-in .32s ease both}
+@keyframes rb-shimmer{0%{background-position:120% 0}100%{background-position:-120% 0}}
 @keyframes rb-in{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.rp-restoring *,.rp-handover *{animation:none!important}}
-
-/* Preview loading (app.js markFrame): real progress, not a spinner. [data-wait=load] = no picture yet: the clip's poster dimmed, a hairline
-   along the top edge filling with the download and a quiet label; [data-wait=buffer] = playback stalled: hairline and label over the last frame.
-   The Preview badge in the header says the same ("Loading 42%"). */
-.frame-wait{position:absolute;inset:0;z-index:2;overflow:hidden;border-radius:inherit;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .2s ease,visibility 0s linear .2s}
-#previewFrame[data-wait] .frame-wait{opacity:1;visibility:visible;transition:opacity .16s ease,visibility 0s}
-.frame-wait>i{position:absolute;display:block}
-.fw-poster{inset:0;background:var(--frame-poster,none) center/cover no-repeat,#141516;opacity:.42}
-.fw-bar{left:0;right:0;top:0;height:2px;background:var(--accent,#e2ab77);transform-origin:0 50%;transform:scaleX(var(--fw-p,0));transition:transform .35s ease-out}
-.frame-wait::before{content:'';position:absolute;left:0;right:0;top:0;height:2px;background:rgba(255,255,255,.08);opacity:0;transition:opacity .2s}
-.frame-wait.is-measured::before{opacity:1}
-.fw-label{position:absolute;left:10px;top:10px;max-width:calc(100% - 20px);padding:6px 10px;border-radius:6px;background:rgba(12,12,13,.72);color:#c9c6bf;font:500 11px/1.2 var(--font-mono,ui-monospace,"SF Mono",Menlo,monospace);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-#previewFrame[data-wait="buffer"] .fw-poster{display:none}
-#previewFrame[data-wait] .po-play{opacity:0!important}
-:root:not([data-director]) #previewBadge[data-load] #playbackStatus{display:none}
-:root:not([data-director]) #previewBadge[data-load]::after{content:attr(data-load);font-variant-numeric:tabular-nums}
-:root:not([data-director]) #previewBadge[data-load] .preview-dot{background:var(--accent,#e2ab77)}
-:root[data-theme="light"] .fw-label{background:rgba(255,255,255,.86);color:#3b3934}
-/* thumbnails: a plain placeholder tone until the image arrives, then a short fade (no sweeping shimmer) */
-:is(.tpl-thumb,.mt-thumb):not(.is-loaded),.asset-card:is(.kind-video,.kind-image) .asset-thumb:not(.is-loaded){background:var(--panel-2,#18191b)}
-.asset-thumb img.poster,.tpl-thumb .tpl-poster,.mt-thumb>img{transition:opacity .3s ease}
-.asset-thumb:not(.is-loaded) img.poster,.tpl-thumb:not(.is-loaded) .tpl-poster,.mt-thumb:not(.is-loaded)>img{opacity:0}
-@media (prefers-reduced-motion:reduce){.fw-bar,.asset-thumb img.poster,.tpl-thumb .tpl-poster,.mt-thumb>img{transition:none}}

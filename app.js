@@ -493,37 +493,8 @@ function overlayBitmap(item,w,h){
  previewMetrics.textRasterizations++;bitmap=document.createElement('canvas');bitmap.width=w;bitmap.height=h;const context=bitmap.getContext('2d');drawTextOverlay(context,{...item,duration:10},1,w,h);
  overlayCache.set(key,bitmap);if(overlayCache.size>8)overlayCache.delete(overlayCache.keys().next().value);return bitmap;
 }
-/* Preview loading state, with real numbers rather than a spinner: while the clip under the playhead has no picture yet the frame shows
-   the clip's poster (dimmed), a hairline along its top edge filling with the download, and "Loading <clip> · 42%"; the Preview badge
-   says the same. A stall mid-playback says "Buffering" over the last frame. Waits 120ms, so quick seeks never flash it. (studio-boot.css) */
-const previewFrameEl=$('#previewFrame'),previewBadgeEl=$('#previewBadge');
-const frameWaitEl=previewFrameEl?(()=>{const w=document.createElement('span');w.className='frame-wait';w.setAttribute('aria-hidden','true');w.innerHTML='<i class="fw-poster"></i><i class="fw-bar"></i><span class="fw-label"></span>';previewFrameEl.append(w);return w})():null;
-/* Thumbnails (media cards, templates) keep a quiet placeholder until their image arrives, then fade in. */
-const markThumb=e=>{const t=e.target;if(t?.tagName==='IMG'&&t.matches('.asset-thumb img.poster,.tpl-thumb .tpl-poster,.mt-thumb>img'))t.closest('.asset-thumb,.tpl-thumb,.mt-thumb')?.classList.add('is-loaded')};
-document.addEventListener('load',markThumb,true);document.addEventListener('error',markThumb,true);
-new MutationObserver(muts=>{if(!muts.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&(n.tagName==='IMG'||n.querySelector('img')))))return;for(const im of document.querySelectorAll('.asset-thumb:not(.is-loaded) img.poster,.tpl-thumb:not(.is-loaded) .tpl-poster,.mt-thumb:not(.is-loaded)>img'))if(im.complete&&im.naturalWidth)im.closest('.asset-thumb,.tpl-thumb,.mt-thumb').classList.add('is-loaded')}).observe(document.body,{childList:true,subtree:true});
-let frameWaitClip=null,frameWaitT=0,frameWaitText='';
-function bufferedShare(v){if(!v||!(v.duration>0)||!isFinite(v.duration)||!v.buffered?.length)return null;let end=0;for(let i=0;i<v.buffered.length;i++)end=Math.max(end,v.buffered.end(i));return clamp(end/v.duration,0,1)}
-function markFrame(clip=frameWaitClip){frameWaitClip=clip;const f=previewFrameEl;if(!f||!frameWaitEl)return;let wait='',v=null;
- if(clip?.kind==='video'){v=playback.displayed?.el||videoEl;if(!v||v.readyState<2)wait='load';else if(state.playing&&v.__stalled)wait='buffer'}
- else if(clip?.kind==='image'){const im=imageCache.get(clip.mediaId);if(!(im?.complete&&im.naturalWidth))wait='load'}
- if(state.exporting)wait='';
- if(wait){const m=getMedia(clip.mediaId),share=clip.kind==='video'?bufferedShare(v):null,pct=share==null?'':` · ${Math.floor(share*100)}%`,name=(m?.name||clip.name||'clip').replace(/\.[a-z0-9]{2,4}$/i,'');
-  const text=wait==='buffer'?`Buffering${pct}`:`Loading ${name.length>28?name.slice(0,27)+'…':name}${pct}`;
-  if(text!==frameWaitText){frameWaitText=text;frameWaitEl.lastChild.textContent=text;if(previewBadgeEl)previewBadgeEl.dataset.load=(wait==='buffer'?'Buffering':'Loading')+(share==null?'':` ${Math.floor(share*100)}%`)}
-  frameWaitEl.style.setProperty('--fw-p',share==null?0:share.toFixed(3));frameWaitEl.classList.toggle('is-measured',share!=null);
-  const poster=wait==='load'&&m?(m.kind==='image'?'':m.analysis?.thumbnail||posterCache.get(m.id)||''):'';
-  if(f.dataset.poster!==poster){f.dataset.poster=poster;frameWaitEl.style.setProperty('--frame-poster',poster?`url("${poster.replace(/["\\]/g,'')}")`:'none')}}
- if(wait===(f.dataset.waitNext||''))return;f.dataset.waitNext=wait;clearTimeout(frameWaitT);
- if(!wait){delete f.dataset.wait;if(previewBadgeEl)delete previewBadgeEl.dataset.load;frameWaitText='';return}
- frameWaitT=setTimeout(()=>{if(f.dataset.waitNext===wait)f.dataset.wait=wait},120)}
-for(const v of videoElements){if(!v)continue;
- v.addEventListener('waiting',()=>{v.__stalled=true;markFrame()});v.addEventListener('stalled',()=>{if(v.readyState<3){v.__stalled=true;markFrame()}});
- for(const type of ['loadeddata','canplay','playing','seeked'])v.addEventListener(type,()=>{v.__stalled=false;markFrame()});
- v.addEventListener('timeupdate',()=>{if(v.__stalled){v.__stalled=false;markFrame()}});
- for(const type of ['progress','loadedmetadata','emptied'])v.addEventListener(type,()=>{if(previewFrameEl?.dataset.waitNext)markFrame()})}
 function drawPreview(force=true){
- const w=canvas.width,h=canvas.height,hit=playback.entry?{clip:playback.entry.clip,local:playback.entry.clip.in+(state.playhead-playback.entry.start)*(playback.entry.clip.speed||1)}:timelineAt(),clip=hit?.clip;markFrame(clip||null);
+ const w=canvas.width,h=canvas.height,hit=playback.entry?{clip:playback.entry.clip,local:playback.entry.clip.in+(state.playhead-playback.entry.start)*(playback.entry.clip.speed||1)}:timelineAt(),clip=hit?.clip;
  const nativeVideo=clip?.kind==='video'&&!state.exporting&&!!playback.displayed;updateFxOverlay(clip);
  const layers=textLayersAt(state.playhead).map(item=>{const anim=item.anim||'fade',since=state.playhead-item.start,editing=!state.playing&&!state.exporting&&item.id===state.selectedTextId;if(editing||(!state.playing&&!state.exporting&&since<.22))return {item,alpha:1,dy:0}; /* paused on a layer's first frame: show it; the fade-in is for playback */const alpha=anim==='none'?1:clamp(Math.min(1,item.cutIn?1:since/.22,item.cutOut?1:(item.start+item.duration-state.playhead)/.18),0,1);const dy=anim==='slide'&&!item.cutIn?Math.pow(1-clamp(since/.35,0,1),2)*h*.04:0;return {item,alpha,dy}});const fadeA=fadeAlphaAt();
  const effC=clip?.keys?.length?framingAt(clip,state.playhead-clipStartTime(clip.id)):clip,trNow=transitionAt(),TF=state.template&&clip?window.ReplotreTemplates:null,tInfo=TF?templateInfo(clip,effC,w,h,fadeA):null,key=`${TF?TF.frameKey(tInfo)+(tInfo.src?'v':'n')+'|':''}${effC!==clip?`${Math.round(effC.zoom*800)}:${Math.round(effC.panX*800)}:${Math.round(effC.panY*800)}:`:''}${previewRevision}:${w}:${h}:${clip?.id}:${nativeVideo}:${Math.round(fadeA*90)}:${trNow?Math.round(trNow.p*120)+':'+trNow.i:''}:${layers.map(({item,alpha,dy})=>item.id+':'+Math.round(alpha*120)+':'+Math.round(dy)).join('|')}`;
