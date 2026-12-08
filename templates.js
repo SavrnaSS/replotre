@@ -358,14 +358,14 @@ function capChip(d,withLabel=true){const a=/^#[0-9a-f]{6}$/i.test(d.style?.accen
  return `<span class="tpl-cap" title="Captions · ${esc(k.long)}"><i style="--a:${a};--ai:${dark?'#111':'#fff'}">${k.tag}</i>${withLabel?`<span>Captions</span>`:''}</span>`}
 function cardMarkup(d,big=false){const current=E()?.template?.get?.()?.id===d.id;
  return `<article class="tpl-card${big?' tpl-card-big':''}${current?' is-current':''}" data-tpl="${esc(d.id)}" data-ratio="${esc(d.ratio)}">
- <div class="tpl-thumb${big?'':' tpl-swatch'}"${big?'':` style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"`}>${big?previewMarkup(d):`<canvas class="mt-cap" data-tpl="${esc(d.id)}" aria-hidden="true"></canvas>`}
+ <div class="tpl-thumb tpl-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" aria-hidden="true"></canvas>
   <button class="tpl-open" type="button" data-tpl-action="detail" data-id="${esc(d.id)}" aria-label="Preview ${esc(d.name)}: ${esc(d.desc)}"></button>
-  <div class="tpl-badges" aria-hidden="true">${big?capChip(d,false):''}<span class="tpl-ratio" title="${ratioWord(d.ratio)} ${esc(d.ratio)}">${esc(d.ratio)}</span>${d.needsSubject?`<span class="tpl-depth" title="Type goes behind the person">${ico('layers')}<b>Depth</b></span>`:''}</div>
+  <div class="tpl-badges" aria-hidden="true"><span class="tpl-ratio" title="${ratioWord(d.ratio)} ${esc(d.ratio)}">${esc(d.ratio)}</span>${d.needsSubject?`<span class="tpl-depth" title="Type goes behind the person">${ico('layers')}<b>Depth</b></span>`:''}</div>
   <div class="tpl-overlay"><div class="tpl-overlay-text"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">Applied</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div>
    <button class="tpl-apply" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} aria-label="${current?'Re-apply':'Use'} ${esc(d.name)}">${applyLabel(d,current)}</button></div>
  </div>
- ${big?'':`<div class="tpl-under"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">Applied</em>':''}${capChip(d)}</div>`}
- ${big?`<div class="tpl-info">${capChip(d)}<p>${esc(d.desc)}</p></div>`:`<div class="tpl-meta"><div class="tpl-meta-head"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">Applied</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div><p>${esc(d.desc)}</p><div class="tpl-meta-foot"><span class="tpl-meta-tags">${capChip(d)}${d.ratio!=='9:16'?`<span>${esc(d.ratio)}</span>`:''}${d.needsSubject?`<span>${ico('layers')}Depth</span>`:''}</span><button class="tpl-apply tpl-apply-list" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} aria-label="${current?'Re-apply':'Use'} ${esc(d.name)}">${applyLabel(d,current)}</button></div></div>`}</article>`}
+ <div class="tpl-under"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">Applied</em>':''}${capChip(d)}</div>
+ ${big?`<div class="tpl-info"><p>${esc(d.desc)}</p></div>`:`<div class="tpl-meta"><div class="tpl-meta-head"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">Applied</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div><p>${esc(d.desc)}</p><div class="tpl-meta-foot"><span class="tpl-meta-tags">${capChip(d)}${d.ratio!=='9:16'?`<span>${esc(d.ratio)}</span>`:''}${d.needsSubject?`<span>${ico('layers')}Depth</span>`:''}</span><button class="tpl-apply tpl-apply-list" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} aria-label="${current?'Re-apply':'Use'} ${esc(d.name)}">${applyLabel(d,current)}</button></div></div>`}</article>`}
 function section(key,title,body,extra=''){const open=ui.open[key];return `<section class="tpl-sec${open?' is-open':''}" data-sec="${key}"><button type="button" class="tpl-sec-head" data-tpl-action="toggle-sec" data-sec="${key}" aria-expanded="${open}"><span>${title}</span>${extra}<i aria-hidden="true">${ico('chevron-down')}</i></button>${open?`<div class="tpl-sec-body">${body}</div>`:''}</section>`}
 function activeMarkup(t){const types=Catalog.ELEMENT_TYPES;const s=t.style;const d=Catalog.get(t.id);
  const FONT_SAMPLE={serif:'Aa',sans:'Aa',condensed:'AA',script:'Aa',mono:'Aa'};
@@ -504,11 +504,11 @@ function stopHover(){if(!hoverAnim)return;const entry=previewEntries.get(hoverAn
 
 /* ---------- Gallery modal ---------- */
 function openGallery(){closeGallery();const opener=document.activeElement,el=document.createElement('div');el.className='tpl-gallery';el.innerHTML=`<div class="tpl-gallery-backdrop" data-tpl-action="close-gallery"></div><section class="tpl-gallery-sheet" role="dialog" aria-modal="true" aria-labelledby="tplGalleryTitle" tabindex="-1">
- <header><div><span class="tpl-kicker">Caption templates</span><h2 id="tplGalleryTitle">Find your caption style.</h2><p>Preview each style. Pick one and it captions your speech, with the key words highlighted.</p></div>
+ <header><div><span class="tpl-kicker">Caption templates</span><h2 id="tplGalleryTitle">Find your caption style.</h2><p>Each style plays like speech. Open one to see it on video, or use it straight away.</p></div>
  <div class="tpl-gallery-nav"><button class="tpl-round" type="button" data-tpl-action="close-gallery" aria-label="Close gallery">${ico('x')}</button></div></header>
  <div class="tpl-gallery-toolbar">${filterMarkup('all',true)}<span class="tpl-gallery-count" role="status">${Catalog.TEMPLATES.length} caption styles</span></div>
  <div class="tpl-gallery-row">${Catalog.TEMPLATES.map(d=>cardMarkup(d,true)).join('')}</div></section>`;
- document.body.appendChild(el);el.addEventListener('click',onClick);el.addEventListener('pointerover',onOver);el.addEventListener('pointerout',onOut);
+ document.body.appendChild(el);mountSwatches(el);el.addEventListener('click',onClick);el.addEventListener('pointerover',onOver);el.addEventListener('pointerout',onOut);
  el.addEventListener('focusin',onOver);el.addEventListener('focusout',onOut);
  el._opener=opener;el._overflow=document.body.style.overflow;document.body.style.overflow='hidden';
  el._inert=[...document.body.children].filter(node=>node!==el&&!node.inert);for(const node of el._inert)node.inert=true;
