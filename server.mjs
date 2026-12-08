@@ -15,9 +15,10 @@ import {EventHub} from './src/realtime.mjs';
 import {AnalysisQueue,readAnalysis} from './src/analysis.mjs';
 import {commitProject,assertAssets} from './src/projects.mjs';
 import {applyOperations,planDirector,subtitleFile} from './src/director.mjs';
-import {initAccountSchema,accountRoutes,entitlements,planById,subscribed} from './src/account.mjs';
+import {initAccountSchema,accountRoutes,entitlements,planById,subscribed,subscriptionRow} from './src/account.mjs';
+import {initRetentionSchema,lapseSweep,orphanSweep} from './src/retention.mjs';
 import {initGoogleSchema,googleRoutes,googleConfigured} from './src/google-auth.mjs';
-import {initResetSchema,resetRoutes,resetConfigured} from './src/password-reset.mjs';
+import {initResetSchema,resetRoutes,resetConfigured,sendWithResend} from './src/password-reset.mjs';
 import {inboundRoutes} from './src/inbound-mail.mjs';
 import {claudeConfigured,claudeTemplate,localTemplate,timelineContext,CLAUDE_MODEL} from './src/template-ai.mjs';
 import {claudeDirector,directorEstimate} from './src/director-claude.mjs';
@@ -52,7 +53,7 @@ queue.onStored=offload;
 // Exports are kept 30 days with a bucket (7 on the volume alone) (the project and its media stay; exporting again recreates the file).
 const EXPORT_DAYS=Number(process.env.EXPORT_RETENTION_DAYS||(store.remote?30:7));
 async function storageSweep(){
- try{await lapsedSweep();await hybridSweep();for(const r of db.prepare("SELECT id,stored_name,remote FROM renders WHERE status='completed' AND stored_name IS NOT NULL AND updated_at<?").all(now()-EXPORT_DAYS*86400000)){await store.remove(r.stored_name,r.remote);db.prepare('UPDATE renders SET stored_name=NULL,remote=0 WHERE id=?').run(r.id)}
+ try{await lapsedSweep();await hybridSweep();if(Date.now()-lastOrphanSweep>86400000){lastOrphanSweep=Date.now();const o=await orphanSweep({db,dataDir,store});if(o.local||o.remote)console.log('[storage] removed orphans',JSON.stringify(o))}for(const r of db.prepare("SELECT id,stored_name,remote FROM renders WHERE status='completed' AND stored_name IS NOT NULL AND updated_at<?").all(now()-EXPORT_DAYS*86400000)){await store.remove(r.stored_name,r.remote);db.prepare('UPDATE renders SET stored_name=NULL,remote=0 WHERE id=?').run(r.id)}
   if(store.remote){// files from before the bucket existed, or uploads that failed: move them over, oldest first
    for(const [table,mime] of [['assets',null],['renders','video/mp4']])for(const r of db.prepare(`SELECT id,stored_name${table==='assets'?',mime':''} FROM ${table} WHERE remote=0 AND stored_name IS NOT NULL ORDER BY created_at LIMIT 200`).all()){
     try{await stat(path.join(dataDir,r.stored_name))}catch{continue}
@@ -71,19 +72,12 @@ function needMedia(p,user,ids){const list=[...new Set(ids.filter(Boolean))];if(!
  if(gone.length){const e=new ApiError(409,`${gone.length===1?`“${gone[0].name}” needs`:`${gone.length} files need`} to be sent from your device first.`);e.code='media_needed';e.assets=gone.map(({id,name,size,mime})=>({id,name,size,mime}));throw e}
  const t=now();for(const a of rows)db.prepare('UPDATE assets SET used_at=? WHERE id=?').run(t,a.id)}
 const timelineIds=data=>[...(data?.clips||[]).map(c=>c.mediaId),data?.music?.mediaId];
-/* Paying users keep every file for as long as they subscribe. When a subscription ends, files stay LAPSED_KEEP_DAYS
-   (45) so returning users find everything as they left it; then the server copies and exports are deleted. Projects,
-   timelines and the originals on their devices stay, and re-adding the files brings a project back. */
-const LAPSED_DAYS=Number(process.env.LAPSED_KEEP_DAYS||45);
-async function lapsedSweep(){
- for(const u of db.prepare('SELECT DISTINCT user_id id FROM assets WHERE evicted=0 UNION SELECT DISTINCT user_id FROM renders WHERE stored_name IS NOT NULL').all()){
-  if(!db.prepare('SELECT 1 FROM users WHERE id=?').get(u.id))continue;const row=db.prepare('SELECT lapsed_at FROM storage_lapses WHERE user_id=?').get(u.id);
-  if(subscribed(db,u.id)){if(row)db.prepare('DELETE FROM storage_lapses WHERE user_id=?').run(u.id);continue}
-  if(!row){db.prepare('INSERT INTO storage_lapses(user_id,lapsed_at) VALUES(?,?)').run(u.id,now());continue}
-  if(row.lapsed_at>now()-LAPSED_DAYS*86400000)continue;
-  let n=0;for(const a of db.prepare('SELECT id,stored_name,remote FROM assets WHERE user_id=? AND evicted=0').all(u.id)){await store.remove(a.stored_name,a.remote);db.prepare('UPDATE assets SET evicted=1,remote=0 WHERE id=?').run(a.id);n++}
-  for(const r of db.prepare('SELECT id,stored_name,remote FROM renders WHERE user_id=? AND stored_name IS NOT NULL').all(u.id)){await store.remove(r.stored_name,r.remote);db.prepare('UPDATE renders SET stored_name=NULL,remote=0 WHERE id=?').run(r.id)}
-  if(n)console.log(`[storage] removed ${n} server copies ${LAPSED_DAYS} days after a subscription ended`)}}
+/* After a subscription ends, files go in order of how cheap they are to bring back (src/retention.mjs):
+   exports at once, device-held media after 7 days, server-only media after 30 (14 for large accounts),
+   with an email when the plan ends and a reminder before. Projects always stay. */
+initRetentionSchema(db);
+const lapsedSweep=()=>lapseSweep({db,subscribed,subscriptionRow,remove:(n,r)=>store.remove(n,r),send:resetConfigured()?sendWithResend:null,origin}).then(r=>{if(r.exports||r.device||r.media||r.emails||r.lapsed)console.log('[retention]',JSON.stringify(r));return r});
+let lastOrphanSweep=0;
 async function hybridSweep(need=0){if(store.remote||process.env.HYBRID_EVICTION==='off')return 0;
  const {free,total}=await store.diskBytes();if(!Number.isFinite(total))return 0;
  const target=Math.max(Number(process.env.DISK_TARGET_FREE_BYTES||0)||total*.25,store.reserveBytes)+need;if(free>=target)return 0;

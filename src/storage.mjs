@@ -81,6 +81,17 @@ export class MediaStore{
  }
  /** Stream a stored file to an HTTP response: the cached copy if present, otherwise proxied from the bucket with the same Range. */
  async openRemote(name,range){return this.s3('GET',name,{headers:range?{range}:{}})}
+ /** Every object under a prefix as {key,modified}, page by page (ListObjectsV2). */
+ async *list(prefix=''){
+  if(!this.cfg)return;let token='';
+  do{const query={'list-type':'2',prefix,'max-keys':'1000',...(token?{'continuation-token':token}:{})};
+   const r=signedRequest(this.cfg,'GET','',{query});const res=await fetch(r.url,{headers:r.headers,signal:AbortSignal.timeout(60000)});
+   if(!res.ok)throw Error(`Storage list failed (${res.status})`);const xml=await res.text();
+   for(const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)){const key=/<Key>([\s\S]*?)<\/Key>/.exec(m[1])?.[1],mod=/<LastModified>([^<]+)<\/LastModified>/.exec(m[1])?.[1];
+    if(key)yield {key:key.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'"),modified:Date.parse(mod)||0}}
+   token=/<IsTruncated>true<\/IsTruncated>/.test(xml)?(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(xml)?.[1]||''):'';
+  }while(token);
+ }
  async remove(name,remote){await rm(this.local(name),{force:true}).catch(()=>{});if(remote&&this.cfg)await this.s3('DELETE',name).catch(e=>console.warn('[storage] delete failed',name,e.message))}
  async freeBytes(){try{const s=await statfs(this.dataDir);return s.bavail*s.bsize}catch{return Infinity}}
  async diskBytes(){try{const s=await statfs(this.dataDir);return {free:s.bavail*s.bsize,total:s.blocks*s.bsize}}catch{return {free:Infinity,total:Infinity}}}

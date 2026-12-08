@@ -31,7 +31,7 @@ export function resetEmail({link,minutes=30}){
 </table><p style="font-size:12px;color:#56544f;margin:16px 0 0">Replotre · <a href="https://replotre.com" style="color:#77746e">replotre.com</a></p></td></tr></table></body></html>`;
  return {subject,text,html}}
 
-async function sendWithResend({to,subject,text,html}){
+export async function sendWithResend({to,subject,text,html}){
  const r=await fetch(process.env.RESEND_API_URL||'https://api.resend.com/emails',{method:'POST',headers:{'Authorization':`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json'},
   body:JSON.stringify({from:process.env.MAIL_FROM,to:[to],subject,text,html,...(process.env.MAIL_REPLY_TO?{reply_to:process.env.MAIL_REPLY_TO}:{})}),signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw new Error(`Email provider error ${r.status}`)}

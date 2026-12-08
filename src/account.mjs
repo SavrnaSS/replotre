@@ -1,5 +1,6 @@
 /** Accounts: onboarding profile, plans, entitlements and Whop billing. */
 import {createHmac,timingSafeEqual} from 'node:crypto';
+import {retentionView} from './retention.mjs';
 import {json,bodyJSON,err,now,uuid} from './core.mjs';
 // Setup is finished only when the answers the steps ask for are present (role and default frame).
 export const setupMissing=d=>[!d?.role&&'role',!d?.aspect&&'aspect'].filter(Boolean);
@@ -113,7 +114,7 @@ export function accountView(db,user){
  const day=now()-86400000,month=now()-30*86400000;
  return {user:{id:user.id,email:user.email,createdAt:user.created_at},
   profile:prof?(()=>{const d=JSON.parse(prof.data_json),missing=setupMissing(d);return {...d,step:prof.step,onboardedAt:missing.length?null:prof.onboarded_at,setupMissing:missing}})():{step:0,onboardedAt:null,setupMissing:setupMissing({})},
-  plan:{id:plan.id,name:plan.name},subscribed:plan.id!=='free',
+  plan:{id:plan.id,name:plan.name},subscribed:plan.id!=='free',retention:plan.id==='free'?retentionView(db,user.id):null,
   subscription:sub?{plan:sub.plan,status:sub.status,interval:sub.interval,provider:sub.provider,currentPeriodEnd:sub.current_period_end,cancelAtPeriodEnd:!!sub.cancel_at_period_end}:null,
   entitlements:ent,
   usage:{aiToday:db.prepare('SELECT COUNT(*) n FROM ai_usage WHERE user_id=? AND created_at>?').get(user.id,day).n,
