@@ -402,7 +402,7 @@ const FILTERS=[['all','All'],['key','Key word'],['word','Each word'],['vertical'
 const inFilter=(d,f)=>f==='all'||(f==='key'&&d.caption!=='pillword')||(f==='word'&&d.caption==='pillword')||(f==='vertical'&&d.ratio==='9:16')||(f==='wide'&&d.ratio!=='9:16');
 async function loadStatus(){if(ui.statusLoaded)return ui.status;ui.statusLoaded=true;try{const r=await fetch('/api/status',{credentials:'same-origin'});ui.status=await r.json()}catch{ui.status={}}rerender();return ui.status}
 const claudeReady=()=>!!ui.status?.claude&&!!Cloud()?.isConnected?.();
-function claudeHint(){if(!Cloud()?.isConnected?.())return 'Sign in to let AI pick the key words and colours from your footage.';if(ui.status?.claudeIssue==='key-rejected')return 'AI is unavailable right now. Caption templates still caption your transcript and highlight its key words.';if(!ui.status?.claude)return 'AI styling is not set up on this server yet. Caption templates still caption your transcript and highlight its key words.';return `AI reads your transcript and sampled frames, then picks the key words to highlight and a colour that suits the footage.`}
+function claudeHint(){if(!Cloud()?.isConnected?.())return 'Sign in to let AI pick the key words and colours from your footage.';if(ui.status?.claudeIssue==='key-rejected')return 'AI is unavailable right now. Captions still follow your speech and highlight its key words.';if(!ui.status?.claude)return 'AI styling is not set up on this server yet. Captions still follow your speech and highlight its key words.';return `AI reads your transcript and sampled frames, then picks the key words to highlight and a colour that suits the footage.`}
 let panelRoot=null;
 function rerender(){if(panelRoot&&panelRoot.isConnected&&panelRoot.querySelector('.tpl-panel'))renderPanel(panelRoot)}
 const PREVIEW_BASE='/assets/templates/',PV='?v=3';// bump when previews are re-rendered
@@ -421,11 +421,11 @@ function cardMarkup(d,big=false){const current=E()?.template?.get?.()?.id===d.id
  <div class="tpl-thumb tpl-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" aria-hidden="true"></canvas>
   <button class="tpl-open" type="button" data-tpl-action="detail" data-id="${esc(d.id)}" aria-label="Preview ${esc(d.name)}: ${esc(d.desc)}"></button>
   <div class="tpl-badges" aria-hidden="true"><span class="tpl-ratio" title="${ratioWord(d.ratio)} ${esc(d.ratio)}">${esc(d.ratio)}</span>${d.needsSubject?`<span class="tpl-depth" title="Type goes behind the person">${ico('layers')}<b>Depth</b></span>`:''}</div>
-  <div class="tpl-overlay"><div class="tpl-overlay-text"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">Applied</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div>
+  <div class="tpl-overlay"><div class="tpl-overlay-text"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">In use</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div>
    <button class="tpl-apply" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} aria-label="${current?'Re-apply':'Use'} ${esc(d.name)}">${applyLabel(d,current)}</button></div>
  </div>
- <div class="tpl-under"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">Applied</em>':''}${capChip(d)}</div>
- ${big?`<div class="tpl-info"><p>${esc(d.desc)}</p></div>`:`<div class="tpl-meta"><div class="tpl-meta-head"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">Applied</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div><p>${esc(d.desc)}</p><div class="tpl-meta-foot"><span class="tpl-meta-tags">${capChip(d)}${d.ratio!=='9:16'?`<span>${esc(d.ratio)}</span>`:''}${d.needsSubject?`<span>${ico('layers')}Depth</span>`:''}</span><button class="tpl-apply tpl-apply-list" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} aria-label="${current?'Re-apply':'Use'} ${esc(d.name)}">${applyLabel(d,current)}</button></div></div>`}</article>`}
+ <div class="tpl-under"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">In use</em>':''}${capChip(d)}</div>
+ ${big?`<div class="tpl-info"><p>${esc(d.desc)}</p></div>`:`<div class="tpl-meta"><div class="tpl-meta-head"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">In use</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div><p>${esc(d.desc)}</p><div class="tpl-meta-foot"><span class="tpl-meta-tags">${capChip(d)}${d.ratio!=='9:16'?`<span>${esc(d.ratio)}</span>`:''}${d.needsSubject?`<span>${ico('layers')}Depth</span>`:''}</span><button class="tpl-apply tpl-apply-list" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} aria-label="${current?'Re-apply':'Use'} ${esc(d.name)}">${applyLabel(d,current)}</button></div></div>`}</article>`}
 function section(key,title,body,extra=''){const open=ui.open[key];return `<section class="tpl-sec${open?' is-open':''}" data-sec="${key}"><button type="button" class="tpl-sec-head" data-tpl-action="toggle-sec" data-sec="${key}" aria-expanded="${open}"><span>${title}</span>${extra}<i aria-hidden="true">${ico('chevron-down')}</i></button>${open?`<div class="tpl-sec-body">${body}</div>`:''}</section>`}
 function activeMarkup(t){const types=Catalog.ELEMENT_TYPES;const s=t.style;const d=Catalog.get(t.id);
  const FONT_SAMPLE={serif:'Aa',sans:'Aa',condensed:'AA',script:'Aa',mono:'Aa'};
@@ -435,12 +435,12 @@ function activeMarkup(t){const types=Catalog.ELEMENT_TYPES;const s=t.style;const
   <div class="tpl-toggles"><label class="tpl-pill-check"><input type="checkbox" data-tpl-style="flicker" ${s.flicker?'checked':''}><span>Candle flicker</span></label><label class="tpl-pill-check"><input type="checkbox" data-tpl-style="scanlines" ${s.scanlines?'checked':''}><span>Scanlines</span></label></div>`;
  const els=`<ol class="tpl-els">${t.elements.map((e,i)=>elementMarkup(e,i)).join('')}</ol>
   ${t.elements.some(e=>e.type==='captions')?'':`<label class="tpl-add"><span>${ico('plus')} Add captions</span><select data-tpl-action="add-element" aria-label="Add element"><option value="">Choose…</option>${types.map(x=>`<option value="${x}">${x.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase())}</option>`).join('')}</select></label>`}`;
- const refit=`<div class="tpl-refit"><textarea rows="2" maxlength="400" placeholder="Optional direction, e.g. highlight product names, softer colours" data-tpl-brief="refit">${esc(t.brief||'')}</textarea><button class="tpl-claude" type="button" data-tpl-action="refit" ${claudeReady()&&t.id!=='custom'&&!ui.busy?'':'disabled'}>${ui.busy&&ui.busy===t.id?'<span class="tpl-spin"></span>Refitting…':`${ico('sparkles')} Auto-refine with AI`}</button>${claudeReady()?'':`<p class="tpl-hint">${esc(claudeHint())}</p>`}</div>`;
- return `<section class="tpl-active" aria-label="Active template">
- <div class="tpl-active-head">${d?`<img class="tpl-active-thumb" src="${esc(PREVIEW_BASE+(d.preview?.poster||d.id+'.jpg')+PV)}" alt="" width="36" height="64">`:`<span class="tpl-active-thumb tpl-active-custom">${ico('wand-sparkles')}</span>`}
-  <div class="tpl-active-title"><span class="tpl-kicker">Applied${t.engine==='claude'?' · AI':''}</span><strong>${esc(t.name)}</strong><span class="tpl-seg" data-seg-status="${Seg.status}" title="${esc(segLabel())}">${esc(segShort())}</span></div>
-  <button class="tpl-icon" type="button" data-tpl-action="remove" title="Remove template" aria-label="Remove template">${ico('trash-2')}</button></div>
- ${txStripMarkup()}${section('look','Look',look)}${section('effects','Effects',fx)}${section('elements','Elements',els,`<small>${t.elements.length}</small>`)}${section('refit','Auto-refine with AI',refit)}
+ const refit=`<div class="tpl-refit"><textarea rows="2" maxlength="400" placeholder="Optional direction, e.g. highlight product names, softer colours" data-tpl-brief="refit">${esc(t.brief||'')}</textarea><button class="tpl-claude" type="button" data-tpl-action="refit" ${claudeReady()&&t.id!=='custom'&&!ui.busy?'':'disabled'}>${ui.busy&&ui.busy===t.id?'<span class="tpl-spin"></span>Refitting…':`${ico('sparkles')} Refine with AI`}</button>${claudeReady()?'':`<p class="tpl-hint">${esc(claudeHint())}</p>`}</div>`;
+ return `<section class="tpl-active" aria-label="Captions in use">
+ <div class="tpl-active-head">${d?`<span class="tpl-active-thumb tpl-active-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" aria-hidden="true"></canvas></span>`:`<span class="tpl-active-thumb tpl-active-custom">${ico('wand-sparkles')}</span>`}
+  <div class="tpl-active-title"><span class="tpl-kicker">In use · ${esc(d?designLabel(d):(CAP_DESIGNS[t.elements.find(e=>e.type==='captions')?.design]?.label||'Custom'))}${t.engine==='claude'?' · AI':''}</span><strong>${esc(t.name)}</strong>${t.needsSubject?`<span class="tpl-seg" data-seg-status="${Seg.status}" title="${esc(segLabel())}">${esc(segShort())}</span>`:''}</div>
+  <button class="tpl-icon" type="button" data-tpl-action="remove" title="Remove captions" aria-label="Remove captions">${ico('trash-2')}</button></div>
+ ${txStripMarkup()}${section('look','Look',look)}${section('effects','Effects',fx)}${section('elements','Captions',els)}${claudeReady()&&t.id!=='custom'?section('refit','Refine with AI',refit):''}
  </section>`}
 function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['streaks','flash'].includes(e.type);const hasItems=['steps','chips','keyword'].includes(e.type);
  const total=Math.max(.1,E()?.template?.context?.().duration||e.start+e.duration),a=Math.min(100,e.start/total*100),w=Math.max(2,Math.min(100-a,e.duration/total*100));
@@ -461,25 +461,25 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
  </div>`:''}</li>`}
 const AI_IDEAS=['Neon night drive','Warm film look','Bold creator captions','Plum studio, serif titles','Keyword behind me on the beat'];
 function aiMarkup(){const ready=claudeReady(),signedIn=!!Cloud()?.isConnected?.();
- if(!ready)return `<section class="tpl-ai tpl-ai-locked"><span class="tpl-ai-mark" aria-hidden="true">${ico('sparkles')}</span><div class="tpl-ai-copy"><strong>Design with AI</strong><small>${signedIn?(ui.status?.claudeIssue==='key-rejected'?'AI unavailable right now':'Not set up on this server'):'Sign in to unlock'}</small></div>
+ if(!ready&&signedIn)return '';if(!ready)return `<section class="tpl-ai tpl-ai-locked"><span class="tpl-ai-mark" aria-hidden="true">${ico('sparkles')}</span><div class="tpl-ai-copy"><strong>Design with AI</strong><small>${signedIn?(ui.status?.claudeIssue==='key-rejected'?'AI unavailable right now':'Not set up on this server'):'Sign in to unlock'}</small></div>
   ${signedIn?`<span class="tpl-ai-info" tabindex="0" role="note" aria-label="${esc(claudeHint())}" title="${esc(claudeHint())}">${ico('circle-help')}</span>`:`<button class="tpl-ai-signin" type="button" data-tpl-action="sign-in">Sign in</button>`}</section>`;
- if(!ui.aiOpen&&!ui.brief&&ui.busy!=='custom')return `<button class="tpl-ai tpl-ai-collapsed" type="button" data-tpl-action="ai-open"><span class="tpl-ai-mark" aria-hidden="true">${ico('sparkles')}</span><span class="tpl-ai-placeholder">Describe a caption style…</span><span class="tpl-ai-kbd" aria-hidden="true">${ico('arrow-up')}</span></button>`;
+ if(!ui.aiOpen&&!ui.brief&&ui.busy!=='custom')return `<button class="tpl-ai tpl-ai-collapsed" type="button" data-tpl-action="ai-open"><span class="tpl-ai-mark" aria-hidden="true">${ico('sparkles')}</span><span class="tpl-ai-placeholder">Describe a caption style for AI…</span><span class="tpl-ai-kbd" aria-hidden="true">${ico('arrow-up')}</span></button>`;
  return `<section class="tpl-ai tpl-ai-open"><div class="tpl-ai-bar"><span class="tpl-ai-mark" aria-hidden="true">${ico('sparkles')}</span>
   <textarea rows="1" maxlength="400" data-tpl-brief="create" aria-label="Describe a caption style for AI" placeholder="e.g. bold yellow, one word at a time">${esc(ui.brief)}</textarea>
   <button class="tpl-ai-go" type="button" data-tpl-action="create" ${ui.busy?'disabled':''} aria-label="Design with AI">${ui.busy==='custom'?'<span class="tpl-spin"></span>':ico('arrow-up')}</button></div>
   ${ui.brief?'':`<div class="tpl-ai-ideas" role="group" aria-label="Ideas">${AI_IDEAS.map(x=>`<button type="button" data-tpl-action="ai-idea" data-value="${esc(x)}">${esc(x)}</button>`).join('')}</div>`}
-  <div class="tpl-ai-meta"><label class="tpl-switch" title="Let AI tailor templates to your footage when applying them"><input type="checkbox" data-tpl-action="toggle-claude" ${ui.claudeOn?'checked':''}><span></span>Fit templates</label><span class="tpl-ai-model">AI ready</span></div></section>`}
+  <div class="tpl-ai-meta"><label class="tpl-switch" title="When you add a caption style, AI picks the key words and colour for your footage"><input type="checkbox" data-tpl-action="toggle-claude" ${ui.claudeOn?'checked':''}><span></span>AI key words</label></div></section>`}
 function renderPanel(root){panelRoot=root;loadStatus();const t=E()?.template?.get?.();
  stopHover();disposePreviews(root);
  const active=document.activeElement,refocus=active&&root.contains(active)?(active.dataset.tplBrief?`[data-tpl-brief="${active.dataset.tplBrief}"]`:active.matches?.('.tpl-search input')?'.tpl-search input':null):null;
  root.innerHTML=`<div class="tpl-panel">
- <div class="tpl-top"><label class="tpl-search">${ico('search')}<input type="search" value="${esc(ui.query)}" placeholder="Search templates" aria-label="Search templates" autocomplete="off"></label>
-  <button class="tpl-gallery-btn" type="button" data-tpl-action="gallery" aria-label="Open template gallery" title="Open gallery">${ico('maximize')}</button></div>
+ <div class="tpl-top"><label class="tpl-search">${ico('search')}<input type="search" value="${esc(ui.query)}" placeholder="Search styles" aria-label="Search caption styles" autocomplete="off"></label>
+  <button class="tpl-gallery-btn" type="button" data-tpl-action="gallery" aria-label="Show all caption styles" title="Show all">${ico('maximize')}</button></div>
  ${aiMarkup()}
  ${t?activeMarkup(t):''}
- <div class="tpl-browse"><div class="tpl-browse-head"><span>${t?'Switch style':'Caption styles'}</span><small class="tpl-count" role="status"></small><div class="tpl-view" role="group" aria-label="Layout"><button type="button" data-tpl-action="view" data-value="grid" aria-pressed="${ui.view==='grid'}" title="Grid">${ico('grid')}</button><button type="button" data-tpl-action="view" data-value="list" aria-pressed="${ui.view==='list'}" title="List">${ico('list')}</button></div></div>${filterMarkup(ui.filter)}</div>
+ <div class="tpl-browse"><div class="tpl-browse-head"><span>${t?'Change style':'Styles'}</span><small class="tpl-count" role="status"></small><div class="tpl-view" role="group" aria-label="Layout"><button type="button" data-tpl-action="view" data-value="grid" aria-pressed="${ui.view==='grid'}" title="Grid">${ico('grid')}</button><button type="button" data-tpl-action="view" data-value="list" aria-pressed="${ui.view==='list'}" title="List">${ico('list')}</button></div></div>${filterMarkup(ui.filter)}</div>
  <div class="tpl-grid${ui.view==='list'?' is-list':''}">${Catalog.TEMPLATES.map(d=>cardMarkup(d)).join('')}</div>
- <p class="tpl-empty" hidden>No templates match. <button type="button" data-tpl-action="clear-search">Clear search</button></p></div>`;
+ <p class="tpl-empty" hidden>No caption styles match. <button type="button" data-tpl-action="clear-search">Clear search</button></p></div>`;
  applyPanelFilter(root,false);paintThumbs(root);mountSwatches(root);
  if(refocus){const el=root.querySelector(refocus);if(el){el.focus({preventScroll:true});if(el.setSelectionRange){const n=el.value.length;el.setSelectionRange(n,n)}}}
  autosize(root.querySelector('[data-tpl-brief="create"]'))}
@@ -488,7 +488,7 @@ function applyPanelFilter(root=panelRoot,reconcile=true){if(!root)return;let n=0
  const c=root.querySelector('.tpl-count');if(c)c.textContent=n===Catalog.TEMPLATES.length?`${n}`:`${n} of ${Catalog.TEMPLATES.length}`;const empty=root.querySelector('.tpl-empty');if(empty)empty.hidden=n>0;
  root.querySelectorAll('[data-tpl-action="filter"]').forEach(b=>{const on=b.dataset.value===ui.filter;b.classList.toggle('is-on',on);b.setAttribute('aria-pressed',String(on))});if(reconcile)reconcilePreviews()}
 function autosize(ta){if(!ta)return;ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,120)+'px'}
-function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role="group" aria-label="Filter templates">${FILTERS.map(([v,l])=>`<button type="button" aria-pressed="${value===v}" class="${value===v?'is-on':''}" data-tpl-action="${gallery?'gallery-filter':'filter'}" data-value="${v}">${l}</button>`).join('')}</div>`}
+function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role="group" aria-label="Filter caption styles">${FILTERS.map(([v,l])=>`<button type="button" aria-pressed="${value===v}" class="${value===v?'is-on':''}" data-tpl-action="${gallery?'gallery-filter':'filter'}" data-value="${v}">${l}</button>`).join('')}</div>`}
 
 /* ---------- Detail sheet: big preview, what's inside, apply ---------- */
 const VARIANT_LABEL={pill:'Key-word highlight',pillword:'Word-by-word highlight',box:'Box',karaoke:'Karaoke',minimal:'Minimal',outline:'Outline'};
@@ -501,14 +501,14 @@ function detailMarkup(d){const current=E()?.template?.get?.()?.id===d.id;const i
   <div class="tpl-detail-media"><article class="tpl-card tpl-card-detail" data-tpl="${esc(d.id)}"><div class="tpl-thumb tpl-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" aria-hidden="true"></canvas></div></article></div>
   <div class="tpl-detail-info">
    <div class="tpl-detail-top"><span class="tpl-kicker">Captions · ${esc(capKind(d).label)} · ${ratioWord(d.ratio)} ${esc(d.ratio)}</span><div class="tpl-detail-nav">
-    <button class="tpl-round" type="button" data-tpl-action="detail-step" data-step="-1" aria-label="Previous template" ${i<=0?'disabled':''}>${ico('chevron-down')}</button>
-    <button class="tpl-round" type="button" data-tpl-action="detail-step" data-step="1" aria-label="Next template" ${i>=list.length-1?'disabled':''}>${ico('chevron-down')}</button>
+    <button class="tpl-round" type="button" data-tpl-action="detail-step" data-step="-1" aria-label="Previous style" ${i<=0?'disabled':''}>${ico('chevron-down')}</button>
+    <button class="tpl-round" type="button" data-tpl-action="detail-step" data-step="1" aria-label="Next style" ${i>=list.length-1?'disabled':''}>${ico('chevron-down')}</button>
     <button class="tpl-round" type="button" data-tpl-action="close-detail" aria-label="Close preview">${ico('x')}</button></div></div>
    <h2 id="tplDetailTitle">${esc(d.name)}${d.tag?` <em>${esc(d.tag)}</em>`:''}</h2>
    <p class="tpl-detail-desc">${esc(d.desc)}</p>
    ${d.needsSubject?`<p class="tpl-detail-note">${ico('layers')}<span>Text sits behind the person. Separation runs on this device, so no frames are uploaded.</span></p>`:''}
    <h3>What's inside</h3><ul class="tpl-inside"><li>${capChip(d,false)} ${esc(designLabel(d))} captions, timed to your speech</li><li>${esc(capKind(d).long)}</li><li>Matching colour grade</li></ul>
-   <div class="tpl-detail-actions"><button class="tpl-primary" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''}>${ui.busy===d.id?'<span class="tpl-spin"></span>Fitting…':`${ready?ico('sparkles')+' ':''}${current?'Re-apply':'Use template'}${ready?' with AI':''}`}</button>
+   <div class="tpl-detail-actions"><button class="tpl-primary" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''}>${ui.busy===d.id?'<span class="tpl-spin"></span>Fitting…':`${ready?ico('sparkles')+' ':''}${current?'Re-apply':'Add captions'}${ready?' with AI':''}`}</button>
    <p class="tpl-hint">${esc(ready?'AI picks the key words to highlight from your transcript.':claudeHint())}</p></div>
   </div></section>`}
 function visibleIds(){const scope=document.querySelector('.tpl-gallery')||panelRoot;const cards=scope?[...scope.querySelectorAll('.tpl-card[data-tpl]:not([hidden])')].filter(c=>!c.closest('.tpl-detail')):[];const ids=cards.map(c=>c.dataset.tpl);return ids.length?ids:Catalog.TEMPLATES.map(t=>t.id)}
@@ -564,7 +564,7 @@ function stopHover(){if(!hoverAnim)return;const entry=previewEntries.get(hoverAn
 
 /* ---------- Gallery modal ---------- */
 function openGallery(){closeGallery();const opener=document.activeElement,el=document.createElement('div');el.className='tpl-gallery';el.innerHTML=`<div class="tpl-gallery-backdrop" data-tpl-action="close-gallery"></div><section class="tpl-gallery-sheet" role="dialog" aria-modal="true" aria-labelledby="tplGalleryTitle" tabindex="-1">
- <header><div><span class="tpl-kicker">Caption templates</span><h2 id="tplGalleryTitle">Find your caption style.</h2><p>Each style plays like speech. Open one for the details, or use it straight away.</p></div>
+ <header><div><span class="tpl-kicker">Caption styles</span><h2 id="tplGalleryTitle">Find your caption style.</h2><p>Each style plays like speech. Open one for the details, or use it straight away.</p></div>
  <div class="tpl-gallery-nav"><button class="tpl-round" type="button" data-tpl-action="close-gallery" aria-label="Close gallery">${ico('x')}</button></div></header>
  <div class="tpl-gallery-toolbar">${filterMarkup('all',true)}<span class="tpl-gallery-count" role="status">${Catalog.TEMPLATES.length} caption styles</span></div>
  <div class="tpl-gallery-row">${Catalog.TEMPLATES.map(d=>cardMarkup(d,true)).join('')}</div></section>`;
@@ -619,11 +619,11 @@ function updateTxStrip(){const el=panelRoot?.querySelector('.tpl-tx');if(!el)ret
 
 /* ---------- Actions ---------- */
 function timelineCtx(){const st=E().template.context();return st}
-async function applyTemplate(id){const d=Catalog.get(id);if(!d||ui.busy)return;const ctx=timelineCtx();if(!ctx.duration)return E().notify('Add footage to the timeline before applying a template');
+async function applyTemplate(id){const d=Catalog.get(id);if(!d||ui.busy)return;const ctx=timelineCtx();if(!ctx.duration)return E().notify('Add footage to the timeline before adding captions');
  const cloud=Cloud()?.isConnected?.();
  if(cloud){ui.busy=id;rerender();refreshGallery();try{await Cloud().saveNow?.();const pid=Cloud().project().id;const r=await Cloud().api(`/api/projects/${pid}/template`,{method:'POST',body:{mode:'apply',templateId:id,engine:ui.claudeOn&&claudeReady()?'claude':'local',brief:''}});
    commit(r.template,`Applied ${d.name}${r.engine==='claude'?' with AI':''}`,r);}
-  catch(e){E().notify(e.message||'Template failed');if(e.status!==401&&e.status!==429){commit(Catalog.build(id,ctx),`Applied ${d.name} (local layout)`)}}
+  catch(e){E().notify(e.message||'Captions could not be added');if(e.status!==401&&e.status!==429){commit(Catalog.build(id,ctx),`Applied ${d.name} (local layout)`)}}
   finally{ui.busy=null;rerender();refreshGallery()}return}
  commit(Catalog.build(id,ctx),`Applied ${d.name}`)}
 async function claudeRun(mode,brief){if(!claudeReady())return E().notify(claudeHint());const cur=E().template.get();ui.busy=mode==='create'?'custom':cur?.id;rerender();
@@ -634,7 +634,7 @@ function commit(instance,label,res){if(!instance)return;const clean=Catalog.sani
  if(res?.message){const g=res.grounding||{};const bits=[g.words?`${g.words} transcript words`:'',g.beats?`${g.beats} beats`:'',g.frames?`${g.frames} frames`:''].filter(Boolean).join(', ');E().notify(`${res.message}${bits?` (grounded in ${bits})`:''}`)}
  closeDetail();closeGallery();rerender();if(needsSpeech(clean)&&canTranscribe())setTimeout(()=>ensureTranscripts(true),300)}
 function refreshGallery(){for(const scope of document.querySelectorAll('.tpl-gallery,.tpl-detail'))scope.querySelectorAll('[data-tpl-action="apply"]').forEach(btn=>{const d=Catalog.get(btn.dataset.id);if(!d)return;btn.disabled=!!ui.busy;if(btn.classList.contains('tpl-primary')){if(ui.busy===d.id)btn.innerHTML='<span class="tpl-spin"></span>Fitting…'}else btn.innerHTML=applyLabel(d,E()?.template?.get?.()?.id===d.id)})}
-function editTemplate(fn,{label='Edit template',final=false}={}){const t=E().template.get();if(!t)return;if(!ui.editSession){E().template.begin(label);ui.editSession=true}const next=structuredClone(t);fn(next);E().template.touch(Catalog.sanitize(next)||t);templateRevision++;if(final){ui.editSession=false;E().template.commit()}}
+function editTemplate(fn,{label='Edit captions',final=false}={}){const t=E().template.get();if(!t)return;if(!ui.editSession){E().template.begin(label);ui.editSession=true}const next=structuredClone(t);fn(next);E().template.touch(Catalog.sanitize(next)||t);templateRevision++;if(final){ui.editSession=false;E().template.commit()}}
 function onClick(ev){const a=ev.target.closest('[data-tpl-action]');if(!a)return;const act=a.dataset.tplAction,idx=Number(a.dataset.index);
  if(a.tagName==='SELECT'||a.type==='checkbox')return;
  switch(act){
@@ -656,7 +656,7 @@ function onClick(ev){const a=ev.target.closest('[data-tpl-action]');if(!a)return
   case 'gallery':openGallery();break;case 'close-gallery':closeGallery();break;
   case 'create':{const brief=(document.querySelector('[data-tpl-brief="create"]')?.value||'').trim();ui.brief=brief;if(!brief)return E().notify('Describe the look you want first');claudeRun('create',brief);break}
   case 'refit':{const brief=(document.querySelector('[data-tpl-brief="refit"]')?.value||'').trim();claudeRun('apply',brief);break}
-  case 'remove':E().template.set(null,'Removed template');ui.selected=null;rerender();break;
+  case 'remove':E().template.set(null,'Removed captions');ui.selected=null;rerender();break;
   case 'select-element':{const e=E().template.get()?.elements[idx];ui.selected=ui.selected===e?.id?null:e?.id;rerender();if(e&&ui.selected)E().template.seek(e.start+Math.min(.6,e.duration/2));break}
   case 'seek-element':{const e=E().template.get()?.elements[idx];if(e)E().template.seek(e.start+.05,true);break}
   case 'delete-element':editTemplate(t=>t.elements.splice(idx,1),{label:'Remove template element',final:true});ui.selected=null;rerender();break;
