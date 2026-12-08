@@ -154,7 +154,10 @@ const R={
   c.strokeStyle=s.ink;c.beginPath();c.moveTo(x+pad,by);c.lineTo(x+pad+(pw-pad*2)*prog,by);c.stroke();c.fillStyle=s.ink;c.beginPath();c.arc(x+pad+(pw-pad*2)*prog,by,pw*.025,0,7);c.fill();
   c.restore()},
  captions(c,e,lt,info){const {w,h}=info,s=info.template.style,t=info.time;const groups=captionGroups(e);if(!groups.length)return;
-  const g=groups.find(x=>t>=x.start&&t<x.end+.12);if(!g)return;if(e.design||e.variant==='pill'||e.variant==='pillword'||e.variant==='standard'||e.variant==='stack')return pillCaption(c,e,g,info);const emph=new Set(e.emphasis);const v=e.variant==='standard'?'minimal':e.variant;
+  const g=groups.find(x=>t>=x.start&&t<x.end+.12);
+  if(!g){if(info.playing||info.exporting||!editHolding()||!(e.design||e.variant==='pill'||e.variant==='pillword'))return;
+   const n=groups.reduce((b,x)=>Math.abs(x.start-t)<Math.abs(b.start-t)?x:b,groups[0]),lw=n.words.at(-1);return pillCaption(c,e,n,{...info,time:lw[1]+Math.min(.3,lw[2]*.8)})}
+  if(e.design||e.variant==='pill'||e.variant==='pillword'||e.variant==='standard'||e.variant==='stack')return pillCaption(c,e,g,info);const emph=new Set(e.emphasis);const v=e.variant==='standard'?'minimal':e.variant;
   const base=w*(v==='box'||v==='outline'?.075:.058),upper=v==='box'||v==='outline';c.save();c.textBaseline='middle';
   const fontFor=(wd,active)=>{const ac=emph.has(cleanWord(wd));if(v==='script'&&ac)return font(s.accentFont==='script'?'script':'serif',base*1.35,{italic:s.accentFont!=='script'});return font(v==='minimal'?'sans':'sans',base*(active&&v!=='minimal'?1.06:1),{weight:v==='minimal'?600:900})};
   const words=g.words.map(([wd,ws,wdur])=>({wd:upper?wd.toUpperCase():wd,ws,active:t>=ws&&t<ws+Math.max(wdur,.12),spoken:t>=ws}));
@@ -238,21 +241,40 @@ const CAP_DESIGNS={
 };
 const BOXY=new Set(['pill','box','tag','invert','outline']);
 function designFor(e){return CAP_DESIGNS[e.design]||(e.variant==='pillword'?CAP_DESIGNS.jump:CAP_DESIGNS.pop)}
-function pillCaption(c,e,g,info){const D=designFor(e),{w,h}=info,s=info.template.style,t=info.time,emph=new Set(e.emphasis),follow=!!D.follow;
- const fnt=sz=>font(D.font||'sans',sz,{weight:D.weight||900,italic:!!D.italic});
+/* Live editing: while paused, an edit replays the phrase under the playhead (a quick run-through to the current moment)
+   so changes are seen animating, and for a moment the nearest phrase is shown even when the playhead sits between captions. */
+const EDIT={pulse:-1e9,touched:-1e9,hold:null};const PULSE_S=.7,HOLD_MS=2400;
+const editPhase=()=>Math.min(1,(performance.now()-EDIT.pulse)/1000/PULSE_S);
+const editHolding=()=>performance.now()-EDIT.touched<HOLD_MS;
+function editPulse(replay){EDIT.touched=performance.now();clearTimeout(EDIT.hold);EDIT.hold=setTimeout(()=>E()?.redraw?.(),HOLD_MS+30);
+ if(!replay||E()?.isPlaying?.()||matchMedia('(prefers-reduced-motion: reduce)').matches)return;const first=editPhase()>=1;EDIT.pulse=performance.now();
+ if(first){const tick=()=>{E()?.redraw?.();if(editPhase()<1)requestAnimationFrame(tick)};requestAnimationFrame(tick)}}
+const ALT_WEIGHT={sans:900,serif:700,condensed:400,script:400,mono:700};
+function pillCaption(c,e,g,info){const D=designFor(e),{w,h}=info,s=info.template.style,emph=new Set(e.emphasis),follow=!!D.follow;
+ let t=info.time;if(!info.playing&&!info.exporting){const k=editPhase();if(k<1)t=g.start-.02+(t-g.start+.02)*ease(k)}
+ // The Font picker overrides the design's own typeface; the design keeps its weight/italic only with its own face.
+ const kind=FONT_STACK[e.font]?e.font:(D.font||'sans'),own=kind===(D.font||'sans'),caseMode=kind==='script'&&D.case==='upper'?'sentence':D.case;
+ const fnt=sz=>font(kind,sz,{weight:own?(D.weight||900):ALT_WEIGHT[kind],italic:own&&!!D.italic});
  const tidy=x=>String(x).replace(/[,.;:"“”]+$/g,'').replace(/^["“]+/,'');
- const cased=(x,i)=>D.case==='upper'?x.toUpperCase():D.case==='lower'?x.toLowerCase():(i===0?x.charAt(0).toUpperCase()+x.slice(1):x);
+ const cased=(x,i)=>caseMode==='upper'?x.toUpperCase():caseMode==='lower'?x.toLowerCase():(i===0?x.charAt(0).toUpperCase()+x.slice(1):x);
  let words=g.words.map(([wd,ws,d],i)=>({label:cased(tidy(wd),i),ws,d:Math.max(d,.12)})).filter(x=>x.label);if(!words.length)return;
  let cur=-1;for(let i=0;i<words.length;i++)if(t>=words[i].ws-.03)cur=i;
  let pi=follow?cur:heroIndex(g.words,emph);
  if(D.reveal==='single'){if(cur<0)return;words=[words[cur]];cur=0;pi=0}
  const boxy=BOXY.has(D.hi),pad=i=>boxy&&(follow||i===pi)?1:0;
- let unit=Math.min(w,h*.75)*.084*(D.size||1)*(info.capScale||1);const maxW=w*(D.align==='left'?.84:.88);let wid=[],lines=[];
- const layout=()=>{c.font=fnt(unit);wid=words.map(x=>c.measureText(x.label).width);lines=[];let L=[],lw=0;const push=()=>{if(L.length)lines.push({idx:L,w:lw});L=[];lw=0};
-  const gap=unit*.3,px=unit*.3;
-  words.forEach((x,i)=>{const ww=wid[i]+pad(i)*px*2;
-   if(D.heroBreak&&!follow&&i===pi&&i>0&&words.length>2)push();
-   if(L.length&&lw+gap+ww>maxW)push();lw+=(L.length?gap:0)+ww;L.push(i)});push()};
+ let unit=Math.min(w,h*.75)*.084*(D.size||1)*(info.capScale||1)*(kind==='script'?1.18:1);const maxW=w*(D.align==='left'?.84:.88);let wid=[],lines=[];
+ // Line breaks: every way of splitting the phrase (it is at most a few words) is scored, preferring fewer lines,
+ // even line lengths, no stranded short word ("1" alone on a line) and, for hero designs, the key word starting a line.
+ const heroWant=!!D.heroBreak&&!follow&&pi>0&&words.length>2;
+ const layout=()=>{c.font=fnt(unit);wid=words.map(x=>c.measureText(x.label).width);const gap=unit*.3,px=unit*.3,n=words.length,ww=i=>wid[i]+pad(i)*px*2;
+  const split=br=>{const ls=[];let L=[],lw=0;for(let i=0;i<n;i++){if(L.length&&br(i)){ls.push({idx:L,w:lw});L=[];lw=0}lw+=(L.length?gap:0)+ww(i);L.push(i)}if(L.length)ls.push({idx:L,w:lw});return ls};
+  if(n>8){let lw=0;lines=split(i=>{const b=lw>0&&lw+gap+ww(i)>maxW;lw=b?ww(i):lw+(lw?gap:0)+ww(i);return b});return}
+  let best=null,bc=Infinity;
+  for(let m=0;m<1<<(n-1);m++){const br=i=>i>0&&(m>>(i-1)&1),ls=split(br),ws=ls.map(l=>l.w),widest=Math.max(...ws);
+   let cost=ls.length*.35+(widest>maxW?10+widest/maxW:0)+(ls.length>3?4:0);
+   if(ls.length>1){cost+=(widest-Math.min(...ws))/maxW*.5;for(const l of ls)if(l.idx.length===1&&wid[l.idx[0]]<maxW*.3&&!(heroWant&&l.idx[0]===pi))cost+=1.2}
+   if(heroWant&&!br(pi))cost+=.5;if(cost<bc){bc=cost;best=ls}}
+  lines=best};
  layout();
  // Never collapse: a line that still doesn't fit (one long word) shrinks the whole caption; so does a 4th line.
  for(let k=0;k<2;k++){const widest=Math.max(...lines.map(l=>l.w));if(widest>maxW){unit*=maxW/widest*.98;layout()}else if(lines.length>3){unit*=.85;layout()}else break}
@@ -412,7 +434,7 @@ function renderActive(host){if(!host)return;activeHost=host;bind(host);const t=E
  host.hidden=!t;host.innerHTML=t?activeMarkup(t):'';mountSwatches(host);
  if(keep){const el=host.querySelector(keep);if(el){el.focus({preventScroll:true});const n=el.value.length;el.setSelectionRange?.(n,n)}}}
 function inUseMarkup(t){const d=Catalog.get(t.id),label=d?designLabel(d):(CAP_DESIGNS[t.elements.find(e=>e.type==='captions')?.design]?.label||'Custom');
- return `<div class="tpl-inuse">${d?`<span class="tpl-inuse-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" aria-hidden="true"></canvas></span>`:`<span class="tpl-inuse-swatch tpl-active-custom">${ico('wand-sparkles')}</span>`}
+ return `<div class="tpl-inuse">${d?`<span class="tpl-inuse-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" data-live="1" aria-hidden="true"></canvas></span>`:`<span class="tpl-inuse-swatch tpl-active-custom">${ico('wand-sparkles')}</span>`}
   <div class="tpl-inuse-text"><span>In use · ${esc(label)}</span><strong>${esc(t.name)}</strong></div>
   <button class="tpl-inuse-edit" type="button" data-tpl-action="edit-in-props" title="Edit colours, font and words in Properties">${ico('sliders-horizontal')}<span>Edit</span></button></div>`}
 const PREVIEW_BASE='/assets/templates/',PV='?v=3';// bump when previews are re-rendered
@@ -437,17 +459,17 @@ function cardMarkup(d,big=false){const current=E()?.template?.get?.()?.id===d.id
  <div class="tpl-under"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">In use</em>':''}${capChip(d)}</div>
  ${big?`<div class="tpl-info"><p>${esc(d.desc)}</p></div>`:`<div class="tpl-meta"><div class="tpl-meta-head"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">In use</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div><p>${esc(d.desc)}</p><div class="tpl-meta-foot"><span class="tpl-meta-tags">${capChip(d)}${d.ratio!=='9:16'?`<span>${esc(d.ratio)}</span>`:''}${d.needsSubject?`<span>${ico('layers')}Depth</span>`:''}</span><button class="tpl-apply tpl-apply-list" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} aria-label="${current?'Re-apply':'Use'} ${esc(d.name)}">${applyLabel(d,current)}</button></div></div>`}</article>`}
 function section(key,title,body,extra=''){const open=ui.open[key];return `<section class="tpl-sec${open?' is-open':''}" data-sec="${key}"><button type="button" class="tpl-sec-head" data-tpl-action="toggle-sec" data-sec="${key}" aria-expanded="${open}"><span>${title}</span>${extra}<i aria-hidden="true">${ico('chevron-down')}</i></button>${open?`<div class="tpl-sec-body">${body}</div>`:''}</section>`}
-function activeMarkup(t){const types=Catalog.ELEMENT_TYPES;const s=t.style;const d=Catalog.get(t.id);
+function activeMarkup(t){const types=Catalog.ELEMENT_TYPES;const s=t.style;const d=Catalog.get(t.id);const capEl=t.elements.find(e=>e.type==='captions'),curFont=capEl?(capEl.font||designFor(capEl).font||'sans'):s.font;
  const FONT_SAMPLE={serif:'Aa',sans:'Aa',condensed:'AA',script:'Aa',mono:'Aa'};
  const look=`<div class="tpl-swatches">${[['accent','Accent'],['ink','Text'],['washA','Backdrop']].map(([k,l])=>`<label class="tpl-swatch" title="${l} colour"><span class="tpl-swatch-dot" style="--c:${s[k]}"><input type="color" value="${s[k]}" data-tpl-style="${k}" aria-label="${l} colour"></span><span>${l}</span></label>`).join('')}</div>
-  <div class="tpl-fonts" role="radiogroup" aria-label="Font">${Catalog.FONTS.map(f=>`<button type="button" role="radio" aria-checked="${f===s.font}" data-tpl-action="font" data-value="${f}" title="${f[0].toUpperCase()+f.slice(1)}"><span style="font-family:${esc(FONT_STACK[f])};font-weight:${FONT_WEIGHT[f]}${f==='script'?';font-style:italic':''}">${FONT_SAMPLE[f]}</span><small>${f==='condensed'?'Bold':f[0].toUpperCase()+f.slice(1)}</small></button>`).join('')}</div>`;
+  <div class="tpl-fonts" role="radiogroup" aria-label="Font">${Catalog.FONTS.map(f=>`<button type="button" role="radio" aria-checked="${f===curFont}" data-tpl-action="font" data-value="${f}" title="${f[0].toUpperCase()+f.slice(1)}"><span style="font-family:${esc(FONT_STACK[f])};font-weight:${FONT_WEIGHT[f]}${f==='script'?';font-style:italic':''}">${FONT_SAMPLE[f]}</span><small>${f==='condensed'?'Bold':f[0].toUpperCase()+f.slice(1)}</small></button>`).join('')}</div>`;
  const fx=`<div class="tpl-ranges">${[['backdrop','Backdrop',100],['wash','Colour wash',100],['vignette','Vignette',100],['grain','Grain',100],['glow','Glow',100],['leak','Light leak',100],['letterbox','Letterbox',20]].map(([k,l,max])=>`<label class="tpl-range"><span>${l}</span><input type="range" min="0" max="${max}" value="${Math.round(s[k]*100)}" data-tpl-style="${k}" style="--fill:${(Math.round(s[k]*100)/max*100).toFixed(1)}%"><output>${Math.round(s[k]*100)}</output></label>`).join('')}</div>
   <div class="tpl-toggles"><label class="tpl-pill-check"><input type="checkbox" data-tpl-style="flicker" ${s.flicker?'checked':''}><span>Candle flicker</span></label><label class="tpl-pill-check"><input type="checkbox" data-tpl-style="scanlines" ${s.scanlines?'checked':''}><span>Scanlines</span></label></div>`;
  const els=`<ol class="tpl-els">${t.elements.map((e,i)=>elementMarkup(e,i)).join('')}</ol>
   ${t.elements.some(e=>e.type==='captions')?'':`<label class="tpl-add"><span>${ico('plus')} Add captions</span><select data-tpl-action="add-element" aria-label="Add element"><option value="">Choose…</option>${types.map(x=>`<option value="${x}">${x.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase())}</option>`).join('')}</select></label>`}`;
  const refit=`<div class="tpl-refit"><textarea rows="2" maxlength="400" placeholder="Optional direction, e.g. highlight product names, softer colours" data-tpl-brief="refit">${esc(t.brief||'')}</textarea><button class="tpl-claude" type="button" data-tpl-action="refit" ${claudeReady()&&t.id!=='custom'&&!ui.busy?'':'disabled'}>${ui.busy&&ui.busy===t.id?'<span class="tpl-spin"></span>Refitting…':`${ico('sparkles')} Refine with AI`}</button>${claudeReady()?'':`<p class="tpl-hint">${esc(claudeHint())}</p>`}</div>`;
  return `<section class="tpl-active" aria-label="Captions in use">
- <div class="tpl-active-head">${d?`<span class="tpl-active-thumb tpl-active-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" aria-hidden="true"></canvas></span>`:`<span class="tpl-active-thumb tpl-active-custom">${ico('wand-sparkles')}</span>`}
+ <div class="tpl-active-head">${d?`<span class="tpl-active-thumb tpl-active-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" data-live="1" aria-hidden="true"></canvas></span>`:`<span class="tpl-active-thumb tpl-active-custom">${ico('wand-sparkles')}</span>`}
   <div class="tpl-active-title"><span class="tpl-kicker">In use · ${esc(d?designLabel(d):(CAP_DESIGNS[t.elements.find(e=>e.type==='captions')?.design]?.label||'Custom'))}${t.engine==='claude'?' · AI':''}</span><strong>${esc(t.name)}</strong>${t.needsSubject?`<span class="tpl-seg" data-seg-status="${Seg.status}" title="${esc(segLabel())}">${esc(segShort())}</span>`:''}</div>
   <button class="tpl-icon" type="button" data-tpl-action="remove" title="Remove captions" aria-label="Remove captions">${ico('trash-2')}</button></div>
  ${txStripMarkup()}${section('look','Look',look)}${section('effects','Effects',fx)}${section('elements','Captions',els)}${claudeReady()&&t.id!=='custom'?section('refit','Refine with AI',refit):''}
@@ -647,7 +669,9 @@ function commit(instance,label,res){if(!instance)return;const clean=Catalog.sani
  window.dispatchEvent(new CustomEvent('replotre:edit-captions'));
  if(needsSpeech(clean)&&canTranscribe())setTimeout(()=>ensureTranscripts(true),300)}
 function refreshGallery(){for(const scope of document.querySelectorAll('.tpl-gallery,.tpl-detail'))scope.querySelectorAll('[data-tpl-action="apply"]').forEach(btn=>{const d=Catalog.get(btn.dataset.id);if(!d)return;btn.disabled=!!ui.busy;if(btn.classList.contains('tpl-primary')){if(ui.busy===d.id)btn.innerHTML='<span class="tpl-spin"></span>Fitting…'}else btn.innerHTML=applyLabel(d,E()?.template?.get?.()?.id===d.id)})}
-function editTemplate(fn,{label='Edit captions',final=false}={}){const t=E().template.get();if(!t)return;if(!ui.editSession){E().template.begin(label);ui.editSession=true}const next=structuredClone(t);fn(next);E().template.touch(Catalog.sanitize(next)||t);templateRevision++;if(final){ui.editSession=false;E().template.commit()}}
+function editTemplate(fn,{label='Edit captions',final=false}={}){const t=E().template.get();if(!t)return;if(!ui.editSession){E().template.begin(label);ui.editSession=true}const next=structuredClone(t);fn(next);E().template.touch(Catalog.sanitize(next)||t);templateRevision++;editPulse(final);refreshLive();if(final){ui.editSession=false;E().template.commit()}}
+/* The in-use swatches draw the live, edited style (colours, font), not the catalog original. */
+let liveRaf=0;function refreshLive(){if(liveRaf)return;liveRaf=requestAnimationFrame(()=>{liveRaf=0;for(const it of SW.items.values())if(it.cv.dataset.live&&it.cv.isConnected){const sp=swatchSpec(it.cv.dataset.tpl,true);if(sp){it.sp=sp;paintSwatch(it)}}})}
 function onClick(ev){const a=ev.target.closest('[data-tpl-action]');if(!a)return;const act=a.dataset.tplAction,idx=Number(a.dataset.index);
  if(a.tagName==='SELECT'||a.type==='checkbox')return;
  switch(act){
@@ -657,7 +681,7 @@ function onClick(ev){const a=ev.target.closest('[data-tpl-action]');if(!a)return
   case 'clear-search':ui.query='';ui.filter='all';{const inp=panelRoot?.querySelector('.tpl-search input');if(inp)inp.value=''}applyPanelFilter();break;
   case 'detail':ev.stopPropagation();openDetail(a.dataset.id);break;
   case 'transcribe':tx.error='';ensureTranscripts(false);break;
-  case 'font':editTemplate(t=>{t.style.font=a.dataset.value},{label:'Template font',final:true});rerender();break;
+  case 'font':editTemplate(t=>{t.style.font=a.dataset.value;for(const e of t.elements)if(e.type==='captions')e.font=a.dataset.value},{label:'Caption font',final:true});rerender();break;
   case 'ai-open':ui.aiOpen=true;rerender();requestAnimationFrame(()=>panelRoot?.querySelector('[data-tpl-brief="create"]')?.focus());break;
   case 'ai-idea':ui.brief=a.dataset.value;ui.aiOpen=true;rerender();requestAnimationFrame(()=>{const t=panelRoot?.querySelector('[data-tpl-brief="create"]');if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}});break;
   case 'sign-in':Cloud()?.openAccount?.();break;
@@ -723,11 +747,12 @@ async function captionSprites({resolution=720,range=null}={}){
    on a small canvas, playing like speech. Low cost by design: one shared 10 Hz check, a tile repaints only when its
    highlight changes (a few times per loop), only while on screen and the tab is visible; reduced motion = one frame. */
 const SW={items:new Map(),io:null,ro:null,timer:null,still:false};
-function swatchSpec(id){const d=Catalog.get(id);if(!d)return null;
+function swatchSpec(id,live){const d=Catalog.get(id);if(!d)return null;
  const words=`${d.thumb?.kicker||''} ${d.thumb?.word||''}`.trim().split(/\s+/).filter(Boolean).slice(-4);if(!words.length)words.push('CAPTIONS');
  const step=.42,start=.35,ws=words.map((w,i)=>({w,t:+(start+i*step).toFixed(3),d:+(step*.88).toFixed(3)}));
  const inst=Catalog.build(id,{duration:12,words:ws});const e=inst?.elements?.[0];if(!e)return null;
  e.position='center';e.emphasis=[cleanWord(d.thumb?.word||words.at(-1))];
+ const L=live&&E()?.template?.get?.();if(L&&L.id===id){inst.style={...inst.style,...L.style};const lc=L.elements.find(x=>x.type==='captions');if(lc){e.variant=lc.variant;if(lc.design)e.design=lc.design;if(lc.font)e.font=lc.font}}
  const marks=ws.map(x=>x.t),end=ws.at(-1).t+ws.at(-1).d-.02;return {inst,e,marks,end,loop:end+1.5}}
 function swatchState(sp,tau){let i=-1;for(let k=0;k<sp.marks.length;k++)if(tau>=sp.marks[k])i=k;return i}
 function paintSwatch(it){const {cv,sp}=it,c=cv.getContext('2d'),W=cv.width,H=cv.height;if(!W||!H)return;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H);
@@ -744,7 +769,7 @@ function tickSwatches(){if(document.visibilityState!=='visible')return;const now
 function mountSwatches(root){if(!root)return;SW.still=matchMedia('(prefers-reduced-motion: reduce)').matches;
  SW.io||=new IntersectionObserver(es=>{for(const e of es){const it=SW.items.get(e.target);if(it)it.visible=e.isIntersecting}},{rootMargin:'40px 0px'});
  SW.ro||=new ResizeObserver(es=>{for(const e of es){const it=SW.items.get(e.target);if(it)sizeSwatch(it)}});
- root.querySelectorAll('canvas.mt-cap[data-tpl]').forEach((cv,k)=>{if(SW.items.has(cv))return;const sp=swatchSpec(cv.dataset.tpl);if(!sp)return;
+ root.querySelectorAll('canvas.mt-cap[data-tpl]').forEach((cv,k)=>{if(SW.items.has(cv))return;const sp=swatchSpec(cv.dataset.tpl,!!cv.dataset.live);if(!sp)return;
   const it={cv,sp,state:SW.still?-1:0,visible:false,t0:performance.now()/1000-k*.37};SW.items.set(cv,it);SW.io.observe(cv);SW.ro.observe(cv);sizeSwatch(it)});
  if(!SW.timer&&SW.items.size)SW.timer=setInterval(tickSwatches,100)}
 window.ReplotreTemplates={designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},renderActive,openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
