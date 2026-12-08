@@ -7,7 +7,7 @@
 const ELEMENT_TYPES=['headline','keyword','glassCard','phoneCard','captions','steps','counter','chips','streaks','lowerThird','cta','badge','flash','quote','dateStamp'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
-const VARIANTS=['standard','box','karaoke','script','minimal','outline'];
+const VARIANTS=['standard','box','karaoke','script','minimal','outline','stack'];
 const STOP=new Set('a an and are as at be been but by for from had has have he her his i if in into is it its just me my no not of on or our she so that the their them then there they this to too up us was we were what when which who will with you your yeah okay um uh like really very can do dont im its thats get got going does did doing done have having been will would could should about just thing things kind gonna wanna want know think also then than because much many more some every something anything really actually basically literally maybe sure right okay yeah well even still always never here there these those where while which whats youre theyre were said says say make made take took give gave come came went goes look looking feel felt guys tum tumhe tumko tumhara tumhari mujhe mujhko mera meri mere main mai hum humko hamara hamari humne aap aapka aapki aapko yeh ye yah woh wo vo voh hai hain tha thi the ho hoga hogi hota hoti kya kyu kyun kyon kaise kaisa kaun kab kahan jo jab tab ab bhi to toh ki ka ke ko se me mein par pe aur ya na nahi nhi nahin haan han ek kuch sab bahut bohot bohut jaise isme usme jisme isko usko unko inko unka inka iska uska jiska apna apne apni raha rahe rahi rha rhe rhi kar karo karna karte karta karti kiya kiye diya liya hua hue huye gaya gayi gaye wala wale wali bhai yaar yar matlab bas phir fir abhi accha acha theek thik sirf bilkul'.split(' '));
 const hex=v=>typeof v==='string'&&/^#[0-9a-fA-F]{6}$/.test(v);
 const num=(v,min,max,d)=>{const n=typeof v==='number'&&Number.isFinite(v)?v:d;return Math.min(max,Math.max(min,n))};
@@ -47,6 +47,7 @@ const TEMPLATES=[
   style:{accent:'#b7ff3c',ink:'#ffffff',washA:'#10150b',washB:'#050605',backdrop:0,wash:.06,vignette:.28,grain:.02,glow:.5,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'serif'},
   grade:{brightness:100,contrast:110,saturation:96,warmth:0}},
  {id:'property-reel',name:'Property Reel',tag:'New',ratio:'9:16',desc:'A property-tour look with oversized cream keywords behind you, clean captions and a closing call to action.',
+  preview:{poster:'property-reel-pinterest.jpg',video:'property-reel-pinterest.mp4'},
   thumb:{bg:'linear-gradient(160deg,#426c67 0%,#1b342a 55%,#101d17 100%)',word:'HOME',kicker:'your next chapter',font:'condensed'},
   needsSubject:true,
   style:{accent:'#ffe2b7',ink:'#ffffff',washA:'#183a32',washB:'#081710',backdrop:0,wash:.05,vignette:.24,grain:.02,glow:.05,letterbox:0,leak:0,flicker:false,scanlines:false,font:'condensed',accentFont:'sans'},
@@ -166,7 +167,7 @@ const BUILDERS={
    el('captions',0,D,{variant:'script',emphasis:k,position:'lower',words:captionWords(ctx)})]},
  'property-reel'(ctx){const D=ctx.duration,k=keywordsFrom(ctx,5),ctaStart=Math.max(.4,D-2.8);
   return [el('keyword',.2,D-.2,{items:(k.length?k:['home','details','possibilities']).map(w=>w.toUpperCase()),sub:titleWords(ctx),behind:true,position:'upper',beats:beatsIn(ctx,.2,D,.85)}),
-   el('captions',0,D,{variant:'minimal',emphasis:k.slice(0,3),position:'bottom',words:captionWords(ctx)}),
+   el('captions',0,D,{variant:'stack',emphasis:k.slice(0,3),position:'bottom',words:captionWords(ctx)}),
    el('cta',ctaStart,D-ctaStart,{text:'Get in touch',position:'lower'})]},
  'field-journal'(ctx){const D=ctx.duration,t=titleWords(ctx)||'The moments between',capAt=Math.min(4.8,D*.45);
   return [el('headline',.6,Math.min(D-.6,4.2),{text:t,position:'center'}),el('dateStamp',0,D,{text:'',position:'bottom'}),

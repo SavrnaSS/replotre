@@ -154,7 +154,7 @@ const R={
   c.strokeStyle=s.ink;c.beginPath();c.moveTo(x+pad,by);c.lineTo(x+pad+(pw-pad*2)*prog,by);c.stroke();c.fillStyle=s.ink;c.beginPath();c.arc(x+pad+(pw-pad*2)*prog,by,pw*.025,0,7);c.fill();
   c.restore()},
  captions(c,e,lt,info){const {w,h}=info,s=info.template.style,t=info.time;const groups=captionGroups(e);if(!groups.length)return;
-  const g=groups.find(x=>t>=x.start&&t<x.end+.12);if(!g)return;const emph=new Set(e.emphasis);const v=e.variant==='standard'?'minimal':e.variant;
+  const g=groups.find(x=>t>=x.start&&t<x.end+.12);if(!g)return;if(e.variant==='stack')return stackCaption(c,e,g,info);const emph=new Set(e.emphasis);const v=e.variant==='standard'?'minimal':e.variant;
   const base=w*(v==='box'||v==='outline'?.075:.058),upper=v==='box'||v==='outline';c.save();c.textBaseline='middle';
   const fontFor=(wd,active)=>{const ac=emph.has(cleanWord(wd));if(v==='script'&&ac)return font(s.accentFont==='script'?'script':'serif',base*1.35,{italic:s.accentFont!=='script'});return font(v==='minimal'?'sans':'sans',base*(active&&v!=='minimal'?1.06:1),{weight:v==='minimal'?600:900})};
   const words=g.words.map(([wd,ws,wdur])=>({wd:upper?wd.toUpperCase():wd,ws,active:t>=ws&&t<ws+Math.max(wdur,.12),spoken:t>=ws}));
@@ -208,6 +208,33 @@ const R={
   if(e.sub){c.font=font('mono',w*.028,{weight:600});c.fillText(e.sub.toUpperCase(),x,y+(top?w*.05:-w*.055))}if(e.variant!=='minimal'&&Math.floor(info.time*1.6)%2===0){c.textAlign=top?'right':'left';c.fillStyle='#ff4040';c.shadowColor='rgba(255,40,40,.7)';c.fillText('● REC',top?w*.94:w*.06,y)}c.restore()}
 };
 const groupCache=new WeakMap();
+/* Reel-style stacked captions: each phrase becomes a small block, left-aligned, with one hero word set huge in the
+   accent colour and the words around it small, bold and lowercase. Words rise in one by one as they're spoken. Pure
+   canvas text, so it costs nothing beyond the captions that were already drawn. */
+const STACK_SKIP=new Set(['the','and','but','that','this','with','from','have','just','your','you','are','was','were','they','them','then','than','what','when','its','it’s',"it's",'our','for','not','all','can','will','into','out','about','been','very','really','like','some','because','recently','actually','literally','basically','something','everything','going','gonna','there','their','here','where','which','would','could','should']);
+function heroIndex(words,emph){let best=-1,score=-1;words.forEach(([wd],i)=>{const k=cleanWord(wd);if(!k)return;const sc=(emph.has(k)?100:0)+(STACK_SKIP.has(k)?-50:0)+k.length;if(sc>score){score=sc;best=i}});return best}
+function stackCaption(c,e,g,info){const {w,h}=info,s=info.template.style,t=info.time,emph=new Set(e.emphasis);
+ const hi=heroIndex(g.words,emph),parts=[g.words.slice(0,hi),[g.words[hi]],g.words.slice(hi+1)];
+ const kind=s.font==='script'?'condensed':s.font,maxW=w*.84,x0=w*.08;
+ const hero=g.words[hi][0].replace(/[.,!?;:]+$/,'').toUpperCase();
+ const big=fitSize(c,[hero],kind,maxW,h*.092);c.font=font(kind,big);const hm=c.measureText(hero),hAsc=hm.actualBoundingBoxAscent||big*.72,hDesc=hm.actualBoundingBoxDescent||big*.04;
+ const line=ws=>ws.map(x=>x[0].toLowerCase()).join(' ');
+ let small=Math.min(big*.5,w*.082);small=Math.min(small,fitSize(c,[line(parts[0]),line(parts[2])].filter(Boolean),'sans',maxW,small,{weight:800}));
+ const sAsc=small*.74,gapS=small*.18,lines=[];
+ if(parts[0].length)lines.push({ws:parts[0],size:small,asc:sAsc,desc:small*.22,hero:false});
+ lines.push({ws:parts[1],size:big,asc:hAsc,desc:hDesc,hero:true});
+ if(parts[2].length)lines.push({ws:parts[2],size:small,asc:sAsc,desc:small*.22,hero:false});
+ const total=lines.reduce((n,l)=>n+l.asc+l.desc,0)+gapS*(lines.length-1),ctaOn=info.template.elements.some(x=>x.type==='cta'&&t>=x.start&&t<x.start+x.duration),anchor=ctaOn?.95:e.position==='lower'?.76:e.position==='center'?.55:.84;
+ let y=Math.min(h*anchor,h*(.95-(s.letterbox||0)))-total;
+ const out=Math.max(0,Math.min(1,(t-g.end)/.12));c.save();c.globalAlpha*=1-out;c.textBaseline='alphabetic';c.textAlign='left';
+ for(const l of lines){y+=l.asc;let x=x0;
+  for(const [wd,ws] of l.ws){const label=l.hero?hero:wd.toLowerCase();c.font=l.hero?font(kind,l.size):font('sans',l.size,{weight:800});const ww=c.measureText(label).width;
+   const k=ease(Math.max(0,Math.min(1,(t-ws+.04)/.16)));if(k>0){c.save();c.globalAlpha*=k;const lift=(1-k)*l.size*.35;
+    if(l.hero){const punch=1+.06*Math.exp(-Math.max(0,t-ws)*12);c.translate(x,y+lift);c.scale(punch,punch);textShadow(c,info,1.1);c.fillStyle=s.accent;c.fillText(label,0,0)}
+    else{textShadow(c,info,.7);c.fillStyle=emph.has(cleanWord(wd))?s.accent:s.ink;c.fillText(label,x,y+lift)}c.restore()}
+   x+=ww+l.size*.26}
+  y+=l.desc+gapS}
+ c.restore()}
 function captionGroups(e){let g=groupCache.get(e);if(g)return g;g=[];let cur=null;
  for(const wd of e.words||[]){const [text,t,d]=wd;if(!cur||t-cur.end>.55||cur.words.length>=4||/[.!?]$/.test(cur.words.at(-1)[0])){cur={start:t,end:t+d,words:[]};g.push(cur)}cur.words.push(wd);cur.end=t+d}
  if(!g.length&&e.text){const words=e.text.split(/\s+/).filter(Boolean),step=e.duration/Math.max(1,words.length);for(let i=0;i<words.length;i+=4){const ws=words.slice(i,i+4).map((x,k)=>[x,e.start+(i+k)*step,step*.9]);g.push({start:ws[0][1],end:ws.at(-1)[1]+step,words:ws})}}

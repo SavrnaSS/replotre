@@ -72,7 +72,7 @@ Renderer elements (choose from these only):
 - keyword: one huge word behind the person that swaps through items on the beat grid (beats are attached for you). sub = small kicker above.
 - glassCard: frosted-glass card with text (title) and sub (small label).
 - phoneCard: frosted phone mock-up; text is typed into it, sub is the app/kicker label.
-- captions: word-by-word captions. Word timings come from the transcript and are attached for you; you choose variant (box, karaoke, script, minimal, outline) and emphasis words.
+- captions: word-by-word captions. Word timings come from the transcript and are attached for you; you choose variant (box, karaoke, script, minimal, outline, or stack: reel-style blocks with one huge accent word and small bold words around it) and emphasis words.
 - steps: progress timeline; items = 3-5 short step labels.
 - counter: number that counts up to value; sub = label above, text = suffix.
 - chips: pill tags sliding in; items = 2-4 short tags.
