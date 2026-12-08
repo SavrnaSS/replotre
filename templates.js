@@ -218,7 +218,7 @@ const CAP_SKIP=new Set(['the','and','but','that','this','with','from','have','ju
 function heroIndex(words,emph){let best=-1,score=2;words.forEach(([wd],i)=>{const k=cleanWord(wd);if(!k)return;const sc=(emph.has(k)?100:0)+(CAP_SKIP.has(k)?-50:0)+Math.min(k.length,10);if(sc>score){score=sc;best=i}});return best}
 const lum=hex=>{const n=parseInt(String(hex).slice(1),16);if(!Number.isFinite(n))return 1;const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(n>>16&255)+.7152*f(n>>8&255)+.0722*f(n&255)};
 function pillCaption(c,e,g,info){const {w,h}=info,s=info.template.style,t=info.time,emph=new Set(e.emphasis),follow=e.variant==='pillword';
- const unit=Math.min(w,h*.75)*.084,kind=s.font==='condensed'?'condensed':'sans',fnt=sz=>font(kind,sz,{weight:900});
+ const unit=Math.min(w,h*.75)*.084*(info.capScale||1),kind=s.font==='condensed'?'condensed':'sans',fnt=sz=>font(kind,sz,{weight:900});
  const words=g.words.map(([wd,ws,d])=>({label:String(wd).replace(/[,.;:"“”]+$/g,'').replace(/^["“]+/,'').toUpperCase(),ws,end:ws+Math.max(d,.12)})).filter(x=>x.label);if(!words.length)return;
  // Which word wears the pill right now.
  let pi=-1;if(follow){for(let i=0;i<words.length;i++)if(t>=words[i].ws-.03)pi=i}else pi=heroIndex(g.words,emph);
@@ -643,7 +643,36 @@ async function captionSprites({resolution=720,range=null}={}){
  for(const [a,b,s] of shown){draw(s);sc.clearRect(0,0,w,h);sc.drawImage(cv,x,y,w,h,0,0,w,h);const p=png();let k=index.get(p);if(k==null){k=images.length;images.push(p);index.set(p,k)}
   const prev=segments.at(-1),A=+(a-start).toFixed(3),B=+(b-start).toFixed(3);if(prev&&prev[2]===k&&Math.abs(prev[1]-A)<.001)prev[1]=B;else segments.push([A,B,k])}
  return {x,y,w,h,images,segments}}
-window.ReplotreTemplates={captionSprites,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
+/* ---------- Caption swatches (Media panel tiles) ----------
+   A tile shows the caption style itself, not footage: the template's sample line drawn by the real caption renderer
+   on a small canvas, playing like speech. Low cost by design: one shared 10 Hz check, a tile repaints only when its
+   highlight changes (a few times per loop), only while on screen and the tab is visible; reduced motion = one frame. */
+const SW={items:new Map(),io:null,ro:null,timer:null,still:false};
+function swatchSpec(id){const d=Catalog.get(id);if(!d)return null;
+ const words=`${d.thumb?.kicker||''} ${d.thumb?.word||''}`.trim().split(/\s+/).filter(Boolean).slice(-4);if(!words.length)words.push('CAPTIONS');
+ const step=.42,start=.35,ws=words.map((w,i)=>({w,t:+(start+i*step).toFixed(3),d:+(step*.88).toFixed(3)}));
+ const inst=Catalog.build(id,{duration:12,words:ws});const e=inst?.elements?.[0];if(!e)return null;
+ e.position='center';e.emphasis=[cleanWord(d.thumb?.word||words.at(-1))];
+ const marks=ws.map(x=>x.t),end=ws.at(-1).t+ws.at(-1).d-.02;return {inst,e,marks,end,loop:end+1.5}}
+function swatchState(sp,tau){let i=-1;for(let k=0;k<sp.marks.length;k++)if(tau>=sp.marks[k])i=k;return i}
+function paintSwatch(it){const {cv,sp}=it,c=cv.getContext('2d'),W=cv.width,H=cv.height;if(!W||!H)return;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H);
+ const i=it.state<0?sp.marks.length-1:it.state,time=Math.min(sp.marks[i]+.26,sp.end);
+ // Draw on a virtual 360×640 frame, scaled so the caption block fills the tile's width and sits in its middle.
+ const s=Math.min(W/340,H/200);c.setTransform(s,0,0,s,(W-360*s)/2,H/2-320*s);
+ const info={w:360,h:640,time,template:sp.inst,clip:null,src:null,geom:null,filter:'none',playing:false,exporting:true,fade:0,capScale:1.4};
+ try{R.captions(c,sp.e,time-sp.e.start,info)}catch{}c.setTransform(1,0,0,1,0,0)}
+function sizeSwatch(it){const r=it.cv.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1),w=Math.round(r.width*dpr),h=Math.round(r.height*dpr);if(w&&h&&(it.cv.width!==w||it.cv.height!==h)){it.cv.width=w;it.cv.height=h;paintSwatch(it)}}
+function tickSwatches(){if(document.visibilityState!=='visible')return;const now=performance.now()/1000;
+ for(const it of SW.items.values()){if(!it.cv.isConnected){SW.items.delete(it.cv);continue}if(!it.visible||SW.still)continue;
+  const tau=(now-it.t0)%it.sp.loop,st=swatchState(it.sp,tau);if(st!==it.state){it.state=st;paintSwatch(it)}}
+ if(!SW.items.size){clearInterval(SW.timer);SW.timer=null}}
+function mountSwatches(root){if(!root)return;SW.still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ SW.io||=new IntersectionObserver(es=>{for(const e of es){const it=SW.items.get(e.target);if(it)it.visible=e.isIntersecting}},{rootMargin:'40px 0px'});
+ SW.ro||=new ResizeObserver(es=>{for(const e of es){const it=SW.items.get(e.target);if(it)sizeSwatch(it)}});
+ root.querySelectorAll('canvas.mt-cap[data-tpl]').forEach((cv,k)=>{if(SW.items.has(cv))return;const sp=swatchSpec(cv.dataset.tpl);if(!sp)return;
+  const it={cv,sp,state:SW.still?-1:0,visible:false,t0:performance.now()/1000-k*.37};SW.items.set(cv,it);SW.io.observe(cv);SW.ro.observe(cv);sizeSwatch(it)});
+ if(!SW.timer&&SW.items.size)SW.timer=setInterval(tickSwatches,100)}
+window.ReplotreTemplates={captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
  workspace:()=>({filter:ui.filter,query:ui.query,view:ui.view}),
  restoreWorkspace:settings=>{const s=window.ReplotreWorkspaceState?.sanitize({templates:settings}).templates;if(s){ui.filter=s.filter;ui.query=s.query;ui.view=s.view}},
  invalidate:()=>{templateRevision++},rerender,_paintPreview:paintPreview,_previewInstance:previewInstance};
