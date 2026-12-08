@@ -441,7 +441,6 @@ html[data-theme="light"] .dr-mode.is-live i{background:#2ea064;box-shadow:0 0 6p
 .tpl-under .tpl-cap{font-size:10.5px}
 .tpl-grid.is-list .tpl-under{display:none}
 .tpl-grid.is-list .tpl-thumb.tpl-swatch{aspect-ratio:auto;min-height:100%}
-@container tplcard (max-width:300px){.tpl-grid.is-list .tpl-meta-tags .tpl-cap>span{display:none}}
 .tpl-browse-head>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .tpl-browse-head .tpl-count{white-space:nowrap}
 .tpl-card[data-ratio="9:16"] .tpl-swatch .tpl-ratio{display:none}
@@ -456,3 +455,18 @@ html[data-theme="light"] .dr-mode.is-live i{background:#2ea064;box-shadow:0 0 6p
 .tpl-detail-media .tpl-thumb.tpl-swatch{aspect-ratio:auto;height:100%}
 @media (min-width:701px){.tpl-detail-media{aspect-ratio:4/5;height:min(64vh,560px)}}
 @media (max-width:700px){.tpl-detail-media{aspect-ratio:4/3;height:auto;width:100%;max-height:44dvh}}
+
+/* List view: a wider square swatch so the caption design reads, and the design name beside the chip. */
+.tpl-grid.is-list .tpl-card{grid-template-columns:clamp(84px,40%,150px) minmax(0,1fr)}
+.tpl-grid.is-list .tpl-thumb.tpl-swatch{aspect-ratio:1/1;min-height:100%;height:100%}
+.tpl-grid.is-list .tpl-meta{gap:3px;padding:9px 10px}
+.tpl-grid.is-list .tpl-meta p{-webkit-line-clamp:2;font-size:10.5px}
+.tpl-meta-tags{flex:1 1 auto}
+.tpl-meta-tags .tpl-cap{min-width:0;overflow:hidden}
+.tpl-meta-tags .tpl-cap span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--tp-muted)}
+.tpl-grid.is-list .tpl-thumb.tpl-swatch{aspect-ratio:auto;width:100%;min-height:84px}
+@container tplcard (max-width:260px){
+ .tpl-grid.is-list .tpl-meta p{display:none}
+ .tpl-grid.is-list .tpl-meta-foot{flex-wrap:wrap;row-gap:6px;margin-top:2px}
+ .tpl-grid.is-list .tpl-meta-tags{flex:1 1 100%}
+}

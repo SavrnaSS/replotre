@@ -141,6 +141,6 @@ function build(id,ctx){const tpl=TEMPLATES.find(x=>x.id===id);if(!tpl)return nul
  const elements=captionTrack(tpl,c).filter(e=>e.start<c.duration).map(e=>({...e,duration:Math.min(e.duration,c.duration-e.start)}));
  return sanitize({id,name:tpl.name,style:tpl.style,grade:tpl.grade,elements,engine:'local',needsSubject:tpl.needsSubject})}
 
-const api={TEMPLATES,ELEMENT_TYPES,FONTS,POSITIONS,VARIANTS,build,sanitize,sanitizeElement,keywordsFrom,captionWords,beatsIn,get:id=>TEMPLATES.find(t=>t.id===id)||null};
+const api={TEMPLATES,ELEMENT_TYPES,FONTS,POSITIONS,VARIANTS,DESIGNS,build,sanitize,sanitizeElement,keywordsFrom,captionWords,beatsIn,get:id=>TEMPLATES.find(t=>t.id===id)||null};
 root.ReplotreTemplateCatalog=api;
 })(typeof globalThis!=='undefined'?globalThis:window);

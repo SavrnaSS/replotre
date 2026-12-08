@@ -60,15 +60,15 @@ const OUTPUT_SCHEMA={type:'object',additionalProperties:false,required:['message
   wash:{type:'number',description:'0-1 colour tint over the whole frame'},vignette:numT,grain:numT,glow:numT,letterbox:{type:'number',description:'0-0.2 bar height per side'},leak:{type:'number',description:'0-1 warm light leak'},
   flicker:boolT,scanlines:boolT,font:{type:'string',enum:Catalog.FONTS},accentFont:{type:'string',enum:Catalog.FONTS}}},
  grade:{type:'object',additionalProperties:false,required:['brightness','contrast','saturation','warmth'],properties:{brightness:{type:'number',description:'60-140, 100 neutral'},contrast:{type:'number',description:'60-140'},saturation:{type:'number',description:'0-180'},warmth:{type:'number',description:'-60 to 60'}}},
- elements:{type:'array',description:'Exactly one captions element',items:{type:'object',additionalProperties:false,required:['type','start','duration','text','sub','items','emphasis','value','behind','position','variant'],properties:{
+ elements:{type:'array',description:'Exactly one captions element',items:{type:'object',additionalProperties:false,required:['type','start','duration','text','sub','items','emphasis','value','behind','position','variant','design'],properties:{
   type:{type:'string',enum:Catalog.ELEMENT_TYPES},start:{type:'number',description:'timeline seconds'},duration:{type:'number',description:'seconds'},
   text:str,sub:str,items:{type:'array',items:str},emphasis:{type:'array',items:str,description:'lower-case words to accent'},value:numT,
-  behind:{type:'boolean',description:'true to place the element behind the person (depth occlusion)'},position:{type:'string',enum:Catalog.POSITIONS},variant:{type:'string',enum:Catalog.VARIANTS}}}}}};
+  behind:{type:'boolean',description:'true to place the element behind the person (depth occlusion)'},position:{type:'string',enum:Catalog.POSITIONS},variant:{type:'string',enum:Catalog.VARIANTS},design:{type:'string',enum:Catalog.DESIGNS,description:'The caption design (typography, highlight and motion)'}}}}}};
 
 const SYSTEM=`You are the motion designer inside Replotre Studio, a video editor. You turn a creative template and the editor's real footage data into a precise, tasteful edit plan that a canvas renderer executes.
 
 Templates are caption styles only. The single element type is:
-- captions: word-by-word captions across the speech. Word timings come from the transcript and are attached for you. Choose variant: pill (the key word of each line sits in an accent-coloured highlight on its own line), pillword (the highlight jumps to each word as it is spoken), box, karaoke, minimal or outline. Set emphasis to 5-10 lower-case key words from the speech; these get the highlight.
+- captions: word-by-word captions across the speech. Word timings come from the transcript and are attached for you. Choose variant: pill (the key word of each line sits in an accent-coloured highlight on its own line), pillword (the highlight jumps to each word as it is spoken), box, karaoke, minimal or outline. Also choose design, which sets the typography, highlight and motion: pop (lime-style pill pops onto the key word), jump (pill glides word to word with a bounce), slab (text on dark tilted slabs, key word boxed), karaoke (each word fills with the accent as spoken), sticker (chunky lowercase sticker text, tilted tag on the key word), tall (tall condensed left-aligned, underline wipes under the key word), neon (glowing neon letters, spoken word flickers on), single (one big word at a time in a white box), marker (highlighter-pen swipe on the key word), soft (soft italic serif with a warm glow), type (typewriter, letter by letter), cinema (classic subtitle bar, best for widescreen), clean (calm sentence case, fine outline on the key word), bubble (white chat bubbles, key word in a pill). Use pillword with jump, karaoke, neon or single; pill with the others. Set emphasis to 5-10 lower-case key words from the speech; these get the highlight.
 
 Rules:
 - Return exactly one captions element that spans the whole timeline (start 0, duration = timeline duration), with text, sub and items empty, behind false and position lower (bottom for 16:9).
@@ -122,5 +122,6 @@ export async function claudeTemplate({templateId,mode,brief,ctx,dataDir,useFrame
  const plan=response.parsed_output;if(!plan||!Array.isArray(plan.elements))err(502,'AI returned an unusable plan. Try again.');
  const template=Catalog.sanitize({id:mode==='apply'?base.id:'custom',name:mode==='apply'?base.name:plan.name,style:plan.style,grade:plan.grade,elements:groundElements(plan.elements.slice(0,12),ctx),engine:'claude',brief,needsSubject:mode==='apply'?base.needsSubject:undefined});
  if(!template.elements.length)err(502,'AI returned no usable elements. Try again.');
+ if(mode==='apply'&&base?.design)for(const e of template.elements)if(e.type==='captions'){e.design=base.design;e.variant=base.caption||e.variant}
  return {template,engine:'claude',model:response.model,credits:claudeCredits(response.model||CLAUDE_MODEL,response.usage),message:String(plan.message||'').slice(0,400)||`${template.name} designed with AI.`,frames:images.length};
 }

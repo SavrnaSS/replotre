@@ -269,7 +269,7 @@ function pillCaption(c,e,g,info){const D=designFor(e),{w,h}=info,s=info.template
   else if(D.line==='bar'){c.fillStyle='rgba(0,0,0,.58)';rr(c,x0,y-unit*.7,x1-x0,unit*1.4,unit*.14);c.fill()}
   else{c.fillStyle='rgba(8,8,10,.7)';rr(c,x0,y-unit*.74,x1-x0,unit*1.48,unit*.1);c.fill()}c.restore()});
  // The highlight for word pi, behind its text.
- const H=pi>=0&&pos[pi]?pos[pi]:null,since=H?Math.max(0,t-words[pi].ws):0,lit=H&&(follow||t>=words[pi].ws-.03),wipe=ease(since/.18);
+ const settle=!!info.exporting,H=pi>=0&&pos[pi]?pos[pi]:null,since=H?(settle?9:Math.max(0,t-words[pi].ws)):0,lit=H&&(follow||t>=words[pi].ws-.03),wipe=ease(since/.18);
  let hx=H?.x,hw=H?.w;if(H&&D.motion==='slide'&&pi>0&&pos[pi-1]?.li===H.li&&since<.14){const k=ease(since/.14),P=pos[pi-1];hx=P.x+(H.x-P.x)*k;hw=P.w+(H.w-P.w)*k}
  const hy=H?H.y-(D.bounce?unit*.16*Math.exp(-since*12):0):0,pop=D.motion==='pop'||D.motion==='slide'?1+.1*Math.exp(-since*14):1;
  if(lit&&D.hi!=='fill'&&D.hi!=='text'&&D.hi!=='glow'){c.save();c.translate(hx+hw/2,hy);c.scale(pop,pop);
@@ -293,7 +293,7 @@ function pillCaption(c,e,g,info){const D=designFor(e),{w,h}=info,s=info.template
   else if(D.text==='plain'&&!lined){c.shadowColor='rgba(0,0,0,.5)';c.shadowBlur=unit*.25}
   c.fillStyle=fill;c.fillText(label,x,y);c.restore()};
  words.forEach((it,i)=>{const P=pos[i];if(!P)return;let label=it.label;
-  if(D.reveal==='letter'){if(i>cur)return;if(i===cur){const n=Math.ceil(label.length*Math.min(1,(t-it.ws)/Math.min(.28,it.d)));label=label.slice(0,Math.max(1,n))}}
+  if(D.reveal==='letter'){if(i>cur)return;if(i===cur&&!settle){const n=Math.ceil(label.length*Math.min(1,(t-it.ws)/Math.min(.28,it.d)));label=label.slice(0,Math.max(1,n))}}
   const spoken=t>=it.ws-.03,isHi=i===pi&&lit;c.save();if(D.dim&&!spoken)c.globalAlpha*=D.dim;
   let y=P.y,fill=ink;
   if(isHi){if(D.bounce)y=hy;
@@ -301,7 +301,7 @@ function pillCaption(c,e,g,info){const D=designFor(e),{w,h}=info,s=info.template
    if(D.hi==='marker')fill=dark?'#111111':'#ffffff';
    if(D.hi==='text'||D.hi==='outline')fill=s.accent;
    if(D.hi==='glow'){c.save();c.shadowColor=s.accent;c.shadowBlur=unit*1.1;if(D.motion==='flicker'&&since<.22&&Math.sin(since*80)<0)c.globalAlpha*=.4;c.fillStyle=s.accent;c.fillText(label,P.tx,y);c.fillText(label,P.tx,y);c.restore();c.restore();return}}
-  if(D.hi==='fill'&&spoken&&i===cur){base(label,P.tx,y,ink);const pr=Math.min(1,(t-it.ws)/Math.max(.12,it.d));c.save();c.beginPath();c.rect(P.tx-2,y-unit,(wid[i]+4)*pr,unit*2);c.clip();c.fillStyle=s.accent;c.fillText(label,P.tx,y);c.restore();c.restore();return}
+  if(D.hi==='fill'&&spoken&&i===cur){base(label,P.tx,y,ink);const pr=settle?1:Math.min(1,(t-it.ws)/Math.max(.12,it.d));c.save();c.beginPath();c.rect(P.tx-2,y-unit,(wid[i]+4)*pr,unit*2);c.clip();c.fillStyle=s.accent;c.fillText(label,P.tx,y);c.restore();c.restore();return}
   base(label,P.tx,y,fill);c.restore()});
  c.restore()}
 function captionGroups(e){let g=groupCache.get(e);if(g)return g;g=[];let cur=null;
@@ -463,9 +463,9 @@ const AI_IDEAS=['Neon night drive','Warm film look','Bold creator captions','Plu
 function aiMarkup(){const ready=claudeReady(),signedIn=!!Cloud()?.isConnected?.();
  if(!ready)return `<section class="tpl-ai tpl-ai-locked"><span class="tpl-ai-mark" aria-hidden="true">${ico('sparkles')}</span><div class="tpl-ai-copy"><strong>Design with AI</strong><small>${signedIn?'Not set up on this server':'Sign in to unlock'}</small></div>
   ${signedIn?`<span class="tpl-ai-info" tabindex="0" role="note" aria-label="${esc(claudeHint())}" title="${esc(claudeHint())}">${ico('circle-help')}</span>`:`<button class="tpl-ai-signin" type="button" data-tpl-action="sign-in">Sign in</button>`}</section>`;
- if(!ui.aiOpen&&!ui.brief&&ui.busy!=='custom')return `<button class="tpl-ai tpl-ai-collapsed" type="button" data-tpl-action="ai-open"><span class="tpl-ai-mark" aria-hidden="true">${ico('sparkles')}</span><span class="tpl-ai-placeholder">Describe a look…</span><span class="tpl-ai-kbd" aria-hidden="true">${ico('arrow-up')}</span></button>`;
+ if(!ui.aiOpen&&!ui.brief&&ui.busy!=='custom')return `<button class="tpl-ai tpl-ai-collapsed" type="button" data-tpl-action="ai-open"><span class="tpl-ai-mark" aria-hidden="true">${ico('sparkles')}</span><span class="tpl-ai-placeholder">Describe a caption style…</span><span class="tpl-ai-kbd" aria-hidden="true">${ico('arrow-up')}</span></button>`;
  return `<section class="tpl-ai tpl-ai-open"><div class="tpl-ai-bar"><span class="tpl-ai-mark" aria-hidden="true">${ico('sparkles')}</span>
-  <textarea rows="1" maxlength="400" data-tpl-brief="create" aria-label="Describe a look for AI" placeholder="Describe a look…">${esc(ui.brief)}</textarea>
+  <textarea rows="1" maxlength="400" data-tpl-brief="create" aria-label="Describe a caption style for AI" placeholder="e.g. bold yellow, one word at a time">${esc(ui.brief)}</textarea>
   <button class="tpl-ai-go" type="button" data-tpl-action="create" ${ui.busy?'disabled':''} aria-label="Design with AI">${ui.busy==='custom'?'<span class="tpl-spin"></span>':ico('arrow-up')}</button></div>
   ${ui.brief?'':`<div class="tpl-ai-ideas" role="group" aria-label="Ideas">${AI_IDEAS.map(x=>`<button type="button" data-tpl-action="ai-idea" data-value="${esc(x)}">${esc(x)}</button>`).join('')}</div>`}
   <div class="tpl-ai-meta"><label class="tpl-switch" title="Let AI tailor templates to your footage when applying them"><input type="checkbox" data-tpl-action="toggle-claude" ${ui.claudeOn?'checked':''}><span></span>Fit templates</label><span class="tpl-ai-model">AI ready</span></div></section>`}
