@@ -2,6 +2,7 @@
  *  The server only plans; the browser validates and runs the edits (instant, one undo step, same UI as local edits),
  *  and footage-analysis edits are applied by the server's applyOperations via the director route. */
 import {err} from './core.mjs';
+import {noteClaudeStatus} from './template-ai.mjs';
 import {claudeCredits} from './credits.mjs';
 /* Cost-aware routing. Most Director requests are one clear change or a quick question: Claude Haiku 5.5 handles
    those at about $0.001 each. Writing, footage judgment and multi-step requests go to Claude Sonnet 5.5.
@@ -95,7 +96,8 @@ export async function claudeDirector({prompt,project,analyses,context,history,si
  const ask=async t=>{const sonnetOrOpus=!t.model.startsWith('claude-haiku');// Haiku has no server-side refusal fallback
   try{return await client.beta.messages.parse({model:t.model,max_tokens:t.thinking?3000:6000,...(sonnetOrOpus?{betas:['server-side-fallback-2026-07-01'],fallbacks:'default'}:{}),...(t.thinking?{thinking:t.thinking}:{}),
     output_config:{effort:process.env.DIRECTOR_EFFORT||t.effort,format:betaJSONSchemaOutputFormat(SCHEMA)},system:[{type:'text',text:SYSTEM,cache_control:{type:'ephemeral'}}],messages:[{role:'user',content}]},{signal})}
-  catch(e){if(signal?.aborted)err(499,'Request cancelled');const status=e?.status;console.warn('Claude director request failed',t.model,status||'',e?.message||e);
+  catch(e){if(signal?.aborted)err(499,'Request cancelled');const status=e?.status;console.warn('Claude director request failed',t.model,status||'',e?.message||e);noteClaudeStatus(status);
+   if(status===401||status===403)err(503,'The AI Director is unavailable right now. Try again later.');
    if(status===429)err(429,'The AI Director is busy right now. Try again in a moment.');err(502,'The AI Director couldn’t plan that. Try again.')}};
  let tier=first,response=await ask(tier),credits=claudeCredits(response.model||tier.model,response.usage);
  const usable=r=>r.stop_reason!=='refusal'&&r.stop_reason!=='max_tokens'&&Array.isArray(r.parsed_output?.operations)&&(r.parsed_output.operations.length||r.parsed_output.suggestions?.length||tier.tier==='question');

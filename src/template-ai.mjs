@@ -8,7 +8,18 @@ import '../templates-catalog.js';
 const Catalog=globalThis.ReplotreTemplateCatalog;
 // Templates are structured layout work: Claude Sonnet 5.5 does it well at half Opus's price. TEMPLATE_MODEL overrides.
 export const CLAUDE_MODEL=process.env.TEMPLATE_MODEL||'claude-sonnet-5-5';
-export const claudeConfigured=()=>!!(process.env.ANTHROPIC_API_KEY||process.env.ANTHROPIC_AUTH_TOKEN);
+const claudeKeySet=()=>!!(process.env.ANTHROPIC_API_KEY||process.env.ANTHROPIC_AUTH_TOKEN);
+/* Key health: 'unknown' until checked, 'ok' once Anthropic accepts it, 'rejected' after a 401/403.
+   A rejected key turns Claude features off (the studio shows "AI unavailable") instead of failing every request. */
+let keyState='unknown';
+export const claudeKeyState=()=>claudeKeySet()?keyState:'missing';
+export const claudeConfigured=()=>claudeKeySet()&&keyState!=='rejected';
+export function noteClaudeStatus(status){if(status===401||status===403){if(keyState!=='rejected')console.warn('[replotre] Anthropic key rejected: Claude features are marked unavailable');keyState='rejected'}}
+/** Free check (lists one model, no tokens): run at startup and every so often while the key is rejected. */
+export async function verifyClaudeKey(){if(!claudeKeySet())return 'missing';
+ try{const c=await anthropic();await c.models.list({limit:1});if(keyState==='rejected')console.log('[replotre] Anthropic key accepted again');keyState='ok'}
+ catch(e){if(e?.status===401||e?.status===403)noteClaudeStatus(e.status);else console.warn('[replotre] Anthropic key check inconclusive',e?.status||'',e?.message||e)}
+ return keyState}
 
 const clipLength=c=>(c.out-c.in)/(c.speed||1);
 const round=n=>Math.round(n*1000)/1000;
@@ -112,7 +123,7 @@ export async function claudeTemplate({templateId,mode,brief,ctx,dataDir,useFrame
    output_config:{effort:'medium',format:betaJSONSchemaOutputFormat(OUTPUT_SCHEMA)},system:SYSTEM,messages:[{role:'user',content}]},{signal});
  }catch(e){
   if(signal?.aborted)err(499,'Request cancelled');
-  const status=e?.status;console.warn('Claude template request failed',status||'',e?.message||e);
+  const status=e?.status;console.warn('Claude template request failed',status||'',e?.message||e);noteClaudeStatus(status);
   if(status===429)err(429,'AI styling is busy right now. Try again in a minute.');
   if(status===401||status===403)err(503,'AI styling is unavailable: the server key was rejected.');
   err(502,'AI couldn\'t plan this template. Try again.');

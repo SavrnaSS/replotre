@@ -402,7 +402,7 @@ const FILTERS=[['all','All'],['key','Key word'],['word','Each word'],['vertical'
 const inFilter=(d,f)=>f==='all'||(f==='key'&&d.caption!=='pillword')||(f==='word'&&d.caption==='pillword')||(f==='vertical'&&d.ratio==='9:16')||(f==='wide'&&d.ratio!=='9:16');
 async function loadStatus(){if(ui.statusLoaded)return ui.status;ui.statusLoaded=true;try{const r=await fetch('/api/status',{credentials:'same-origin'});ui.status=await r.json()}catch{ui.status={}}rerender();return ui.status}
 const claudeReady=()=>!!ui.status?.claude&&!!Cloud()?.isConnected?.();
-function claudeHint(){if(!Cloud()?.isConnected?.())return 'Sign in to let AI pick the key words and colours from your footage.';if(!ui.status?.claude)return 'AI styling is not set up on this server yet. Caption templates still caption your transcript and highlight its key words.';return `AI reads your transcript and sampled frames, then picks the key words to highlight and a colour that suits the footage.`}
+function claudeHint(){if(!Cloud()?.isConnected?.())return 'Sign in to let AI pick the key words and colours from your footage.';if(ui.status?.claudeIssue==='key-rejected')return 'AI is unavailable right now. Caption templates still caption your transcript and highlight its key words.';if(!ui.status?.claude)return 'AI styling is not set up on this server yet. Caption templates still caption your transcript and highlight its key words.';return `AI reads your transcript and sampled frames, then picks the key words to highlight and a colour that suits the footage.`}
 let panelRoot=null;
 function rerender(){if(panelRoot&&panelRoot.isConnected&&panelRoot.querySelector('.tpl-panel'))renderPanel(panelRoot)}
 const PREVIEW_BASE='/assets/templates/',PV='?v=3';// bump when previews are re-rendered
@@ -461,7 +461,7 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
  </div>`:''}</li>`}
 const AI_IDEAS=['Neon night drive','Warm film look','Bold creator captions','Plum studio, serif titles','Keyword behind me on the beat'];
 function aiMarkup(){const ready=claudeReady(),signedIn=!!Cloud()?.isConnected?.();
- if(!ready)return `<section class="tpl-ai tpl-ai-locked"><span class="tpl-ai-mark" aria-hidden="true">${ico('sparkles')}</span><div class="tpl-ai-copy"><strong>Design with AI</strong><small>${signedIn?'Not set up on this server':'Sign in to unlock'}</small></div>
+ if(!ready)return `<section class="tpl-ai tpl-ai-locked"><span class="tpl-ai-mark" aria-hidden="true">${ico('sparkles')}</span><div class="tpl-ai-copy"><strong>Design with AI</strong><small>${signedIn?(ui.status?.claudeIssue==='key-rejected'?'AI unavailable right now':'Not set up on this server'):'Sign in to unlock'}</small></div>
   ${signedIn?`<span class="tpl-ai-info" tabindex="0" role="note" aria-label="${esc(claudeHint())}" title="${esc(claudeHint())}">${ico('circle-help')}</span>`:`<button class="tpl-ai-signin" type="button" data-tpl-action="sign-in">Sign in</button>`}</section>`;
  if(!ui.aiOpen&&!ui.brief&&ui.busy!=='custom')return `<button class="tpl-ai tpl-ai-collapsed" type="button" data-tpl-action="ai-open"><span class="tpl-ai-mark" aria-hidden="true">${ico('sparkles')}</span><span class="tpl-ai-placeholder">Describe a caption style…</span><span class="tpl-ai-kbd" aria-hidden="true">${ico('arrow-up')}</span></button>`;
  return `<section class="tpl-ai tpl-ai-open"><div class="tpl-ai-bar"><span class="tpl-ai-mark" aria-hidden="true">${ico('sparkles')}</span>

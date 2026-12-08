@@ -20,7 +20,7 @@ import {initRetentionSchema,lapseSweep,orphanSweep} from './src/retention.mjs';
 import {initGoogleSchema,googleRoutes,googleConfigured} from './src/google-auth.mjs';
 import {initResetSchema,resetRoutes,resetConfigured,sendWithResend} from './src/password-reset.mjs';
 import {inboundRoutes} from './src/inbound-mail.mjs';
-import {claudeConfigured,claudeTemplate,localTemplate,timelineContext,CLAUDE_MODEL} from './src/template-ai.mjs';
+import {claudeConfigured,claudeKeyState,verifyClaudeKey,claudeTemplate,localTemplate,timelineContext,CLAUDE_MODEL} from './src/template-ai.mjs';
 import {claudeDirector,directorEstimate} from './src/director-claude.mjs';
 import {FLAT} from './src/credits.mjs';
 import {readActiveWorkspace,readProjectWorkspace,saveWorkspace} from './src/workspace.mjs';
@@ -161,7 +161,7 @@ const server=http.createServer(async(req,res)=>{
   if(method==='GET'&&pathname===`/${GOOGLE_VERIFY_FILE}`){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600'});return res.end(`google-site-verification: ${GOOGLE_VERIFY_FILE}`)}
   if(method==='GET'&&pathname===`/${INDEXNOW_KEY}.txt`){res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=86400'});return res.end(INDEXNOW_KEY)}
   if(method==='GET'&&pathname==='/api/healthz')return json(res,200,{status:'ok',service:'replotre',version:'2.1.0'});
-  if(method==='GET'&&pathname==='/api/status')return json(res,200,{cloud:true,authenticated:!!currentUser(req),ai:!!process.env.OPENAI_API_KEY,mp4:true,realtime:true,analysis:true,transcription:!!process.env.OPENAI_API_KEY,vision:!!process.env.OPENAI_API_KEY,director:true,maxRenderClips:120,signup:process.env.ALLOW_SIGNUP!=='false',google:googleConfigured(),inviteRequired:!!process.env.SIGNUP_INVITE_CODE,passwordReset:resetConfigured(),claude:claudeConfigured(),claudeModel:claudeConfigured()?CLAUDE_MODEL:null,directorModels:claudeConfigured()?{fast:process.env.DIRECTOR_MODEL||'claude-haiku-5-5',smart:process.env.DIRECTOR_SMART_MODEL||'claude-sonnet-5-5'}:null});
+  if(method==='GET'&&pathname==='/api/status')return json(res,200,{cloud:true,authenticated:!!currentUser(req),ai:!!process.env.OPENAI_API_KEY,mp4:true,realtime:true,analysis:true,transcription:!!process.env.OPENAI_API_KEY,vision:!!process.env.OPENAI_API_KEY,director:true,maxRenderClips:120,signup:process.env.ALLOW_SIGNUP!=='false',google:googleConfigured(),inviteRequired:!!process.env.SIGNUP_INVITE_CODE,passwordReset:resetConfigured(),claude:claudeConfigured(),claudeIssue:claudeKeyState()==='rejected'?'key-rejected':null,claudeModel:claudeConfigured()?CLAUDE_MODEL:null,directorModels:claudeConfigured()?{fast:process.env.DIRECTOR_MODEL||'claude-haiku-5-5',smart:process.env.DIRECTOR_SMART_MODEL||'claude-sonnet-5-5'}:null});
   if(method==='GET'&&pathname==='/api/events'){const user=authorized(req);return hub.connect(req,res,user,()=>!!currentUser(req))}
   if(method==='GET'&&pathname==='/api/auth/me'){const user=currentUser(req);return json(res,200,{user:user?publicUser(user):null})}
   if(pathname==='/api/workspace'){
@@ -360,7 +360,8 @@ const server=http.createServer(async(req,res)=>{
  }catch(e){if(!res.headersSent){const status=e instanceof ApiError?e.status:500;res.setHeader('X-Robots-Tag','noindex, nofollow');if(status===404&&!String(req.url||'').startsWith('/api/')&&['GET','HEAD'].includes(req.method)){const html=applySeo(renderNotFound(),new URL(req.url||'/',origin).pathname,origin,{indexable:false});return publicResponse(req,res,html,'text/html; charset=utf-8',404)}if(status>=500)console.error('[server]',e);return json(res,status,{error:status===500?'Internal server error':String(e.message||'Request failed'),...(e.feature?{feature:e.feature}:{}),...(e.code?{code:e.code}:{}),...(e.assets?{assets:e.assets}:{})})}res.destroy()}
 });
 server.headersTimeout=25000;server.requestTimeout=10*60*1000;server.maxRequestsPerSocket=250;
-server.listen(port,'0.0.0.0',()=>console.log(`[replotre] ready on port ${port}, origin=${origin}, data=${dataDir}`));
+server.listen(port,'0.0.0.0',()=>{console.log(`[replotre] ready on port ${port}, origin=${origin}, data=${dataDir}`);
+ if(process.env.NODE_ENV!=='test'&&process.env.SKIP_KEY_CHECK!=='1'){verifyClaudeKey().then(s=>console.log(`[replotre] Anthropic key: ${s}`));setInterval(()=>{if(claudeKeyState()==='rejected')verifyClaudeKey()},15*60_000).unref()}});
 let shuttingDown=false;
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{
  if(shuttingDown)return;shuttingDown=true;console.log(`[replotre] ${signal}: shutting down`);
