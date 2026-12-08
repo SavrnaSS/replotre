@@ -858,9 +858,12 @@ function renderDirector(root){const cloud=window.ReplotreCloud?.isConnected?.(),
  `<div class="composer-hint">${cloud?'Edits save automatically. Undo anytime.':'Runs on this device. Sign in for footage analysis, captions and the AI planner.'}</div></div>`;
  const list=$('#aiMessageList');list.scrollTop=list.scrollHeight;autosizeChat($('#chatInput'));scheduleChatSave()}
 function autosizeChat(el){if(!el)return;el.style.height='auto';const cap=parseFloat(getComputedStyle(el).maxHeight)||160,min=parseFloat(getComputedStyle(el).minHeight)||36;el.style.height=`${Math.min(cap,Math.max(min,el.scrollHeight))}px`;el.style.overflowY=el.scrollHeight>cap?'auto':'hidden'}
+window.addEventListener('replotre:edit-captions',()=>{state.rightTab='properties';if(innerWidth<=980&&!$('#rightPanel').classList.contains('is-open'))$('#mobileAI')?.click();state.rightTab='properties';renderRightPanel()});
 function renderRightPanel(){ const rp=$('#rightPanel');rp.classList.add('is-ai');if(innerWidth>700)rp.classList.add('is-expanded');rp.classList.toggle('is-props',state.rightTab==='properties');if(innerWidth<=700)updateAiDock?.();$$('.right-tab').forEach(b=>b.classList.toggle('active',b.dataset.right===state.rightTab));const root=$('#rightContent');
  if(state.rightTab==='ai')renderDirector(root);
- else root.innerHTML=renderProperties();
+ else{root.innerHTML=renderProperties();
+  // Captions in use: their editor (style, font, words) sits at the top of Properties.
+  if(state.template&&window.ReplotreTemplates?.renderActive){const sc=root.querySelector('.property-scroll')||root,host=document.createElement('div');host.className='pp-captions tpl-panel';sc.prepend(host);window.ReplotreTemplates.renderActive(host)}}
 }
 /* ---------- Properties panel ---------- */
 const ppSlider=(change,value,min,max,{step=1,unit='',reset=null,label}={})=>{const pct=((value-min)/(max-min)*100).toFixed(1);return `<div class="pp-slider"><div class="pp-slider-top"><span class="pp-label">${label}</span><span class="pp-value" data-unit="${unit}">${value}${unit}</span></div><div class="pp-slider-track"><input class="pp-range" type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-change="${change}" style="--fill:${pct}%" aria-label="${escapeHTML(label)}"${reset!==null?` data-reset="${reset}" title="Double-click to reset"`:''}/></div></div>`};

@@ -404,7 +404,17 @@ async function loadStatus(){if(ui.statusLoaded)return ui.status;ui.statusLoaded=
 const claudeReady=()=>!!ui.status?.claude&&!!Cloud()?.isConnected?.();
 function claudeHint(){if(!Cloud()?.isConnected?.())return 'Sign in to let AI pick the key words and colours from your footage.';if(ui.status?.claudeIssue==='key-rejected')return 'AI is unavailable right now. Captions still follow your speech and highlight its key words.';if(!ui.status?.claude)return 'AI styling is not set up on this server yet. Captions still follow your speech and highlight its key words.';return `AI reads your transcript and sampled frames, then picks the key words to highlight and a colour that suits the footage.`}
 let panelRoot=null;
-function rerender(){if(panelRoot&&panelRoot.isConnected&&panelRoot.querySelector('.tpl-panel'))renderPanel(panelRoot)}
+function rerender(){if(panelRoot&&panelRoot.isConnected&&panelRoot.querySelector('.tpl-panel'))renderPanel(panelRoot);if(activeHost?.isConnected)renderActive(activeHost)}
+/* The in-use captions editor lives in the right panel's Properties tab (app.js gives it a host). */
+let activeHost=null;
+function renderActive(host){if(!host)return;activeHost=host;bind(host);const t=E()?.template?.get?.();
+ const active=document.activeElement,keep=active&&host.contains(active)&&active.dataset.tplBrief?`[data-tpl-brief="${active.dataset.tplBrief}"]`:null;
+ host.hidden=!t;host.innerHTML=t?activeMarkup(t):'';mountSwatches(host);
+ if(keep){const el=host.querySelector(keep);if(el){el.focus({preventScroll:true});const n=el.value.length;el.setSelectionRange?.(n,n)}}}
+function inUseMarkup(t){const d=Catalog.get(t.id),label=d?designLabel(d):(CAP_DESIGNS[t.elements.find(e=>e.type==='captions')?.design]?.label||'Custom');
+ return `<div class="tpl-inuse">${d?`<span class="tpl-inuse-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" aria-hidden="true"></canvas></span>`:`<span class="tpl-inuse-swatch tpl-active-custom">${ico('wand-sparkles')}</span>`}
+  <div class="tpl-inuse-text"><span>In use · ${esc(label)}</span><strong>${esc(t.name)}</strong></div>
+  <button class="tpl-inuse-edit" type="button" data-tpl-action="edit-in-props" title="Edit colours, font and words in Properties">${ico('sliders-horizontal')}<span>Edit</span></button></div>`}
 const PREVIEW_BASE='/assets/templates/',PV='?v=3';// bump when previews are re-rendered
 function previewMarkup(d){const poster=PREVIEW_BASE+(d.preview?.poster||`${d.id}.jpg`)+PV,video=PREVIEW_BASE+(d.preview?.video||`${d.id}.mp4`)+PV;
  return `<img class="tpl-poster" src="${esc(poster)}" alt="" loading="lazy" decoding="async" width="360" height="640"><video class="tpl-video" data-tpl-video="${esc(d.id)}" data-src="${esc(video)}" poster="${esc(poster)}" muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video><span class="tpl-preview-progress" aria-hidden="true"><i></i></span>`}
@@ -476,7 +486,7 @@ function renderPanel(root){panelRoot=root;loadStatus();const t=E()?.template?.ge
  <div class="tpl-top"><label class="tpl-search">${ico('search')}<input type="search" value="${esc(ui.query)}" placeholder="Search styles" aria-label="Search caption styles" autocomplete="off"></label>
   <button class="tpl-gallery-btn" type="button" data-tpl-action="gallery" aria-label="Show all caption styles" title="Show all">${ico('maximize')}</button></div>
  ${aiMarkup()}
- ${t?activeMarkup(t):''}
+ ${t?inUseMarkup(t):''}
  <div class="tpl-browse"><div class="tpl-browse-head"><span>${t?'Change style':'Styles'}</span><small class="tpl-count" role="status"></small><div class="tpl-view" role="group" aria-label="Layout"><button type="button" data-tpl-action="view" data-value="grid" aria-pressed="${ui.view==='grid'}" title="Grid">${ico('grid')}</button><button type="button" data-tpl-action="view" data-value="list" aria-pressed="${ui.view==='list'}" title="List">${ico('list')}</button></div></div>${filterMarkup(ui.filter)}</div>
  <div class="tpl-grid${ui.view==='list'?' is-list':''}">${Catalog.TEMPLATES.map(d=>cardMarkup(d)).join('')}</div>
  <p class="tpl-empty" hidden>No caption styles match. <button type="button" data-tpl-action="clear-search">Clear search</button></p></div>`;
@@ -657,6 +667,7 @@ function onClick(ev){const a=ev.target.closest('[data-tpl-action]');if(!a)return
   case 'create':{const brief=(document.querySelector('[data-tpl-brief="create"]')?.value||'').trim();ui.brief=brief;if(!brief)return E().notify('Describe the look you want first');claudeRun('create',brief);break}
   case 'refit':{const brief=(document.querySelector('[data-tpl-brief="refit"]')?.value||'').trim();claudeRun('apply',brief);break}
   case 'remove':E().template.set(null,'Removed captions');ui.selected=null;rerender();break;
+  case 'edit-in-props':window.dispatchEvent(new CustomEvent('replotre:edit-captions'));break;
   case 'select-element':{const e=E().template.get()?.elements[idx];ui.selected=ui.selected===e?.id?null:e?.id;rerender();if(e&&ui.selected)E().template.seek(e.start+Math.min(.6,e.duration/2));break}
   case 'seek-element':{const e=E().template.get()?.elements[idx];if(e)E().template.seek(e.start+.05,true);break}
   case 'delete-element':editTemplate(t=>t.elements.splice(idx,1),{label:'Remove template element',final:true});ui.selected=null;rerender();break;
@@ -733,7 +744,7 @@ function mountSwatches(root){if(!root)return;SW.still=matchMedia('(prefers-reduc
  root.querySelectorAll('canvas.mt-cap[data-tpl]').forEach((cv,k)=>{if(SW.items.has(cv))return;const sp=swatchSpec(cv.dataset.tpl);if(!sp)return;
   const it={cv,sp,state:SW.still?-1:0,visible:false,t0:performance.now()/1000-k*.37};SW.items.set(cv,it);SW.io.observe(cv);SW.ro.observe(cv);sizeSwatch(it)});
  if(!SW.timer&&SW.items.size)SW.timer=setInterval(tickSwatches,100)}
-window.ReplotreTemplates={designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
+window.ReplotreTemplates={designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},renderActive,openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
  workspace:()=>({filter:ui.filter,query:ui.query,view:ui.view}),
  restoreWorkspace:settings=>{const s=window.ReplotreWorkspaceState?.sanitize({templates:settings}).templates;if(s){ui.filter=s.filter;ui.query=s.query;ui.view=s.view}},
  invalidate:()=>{templateRevision++},rerender,_paintPreview:paintPreview,_previewInstance:previewInstance};

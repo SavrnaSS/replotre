@@ -476,3 +476,18 @@ html[data-theme="light"] .dr-mode.is-live i{background:#2ea064;box-shadow:0 0 6p
 .tpl-active-head{gap:8px}
 .tpl-active-title .tpl-kicker{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tpl-active-title strong{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2}
+
+/* Left panel: compact "in use" bar; the full editor is in Properties. */
+.tpl-inuse{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;margin:0 0 12px;padding:8px;border-radius:12px;background:#1b1c1e;box-shadow:0 0 0 1px var(--tp-acc,#e2ab77) inset}
+.tpl-inuse-swatch{position:relative;width:42px;height:42px;border-radius:8px;overflow:hidden;background:var(--bg,#1b1c1e);display:grid;place-items:center;color:var(--tp-acc)}
+.tpl-inuse-swatch .mt-cap{position:absolute;inset:0;width:100%;height:100%}
+.tpl-inuse-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tpl-inuse-text span{font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--tp-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tpl-inuse-text strong{font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tpl-panel button.tpl-inuse-edit{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 10px;border-radius:8px;border:1px solid #3a3b3e;background:#232426;color:inherit;font:700 11.5px/1 inherit;cursor:pointer}
+.tpl-panel button.tpl-inuse-edit:hover{border-color:var(--tp-acc)}
+.tpl-inuse-edit svg{width:13px;height:13px}
+@container tpl (max-width:260px){.tpl-inuse-edit span{display:none}.tpl-panel button.tpl-inuse-edit{width:32px;padding:0;justify-content:center}.tpl-inuse{gap:7px}}
+/* Properties tab: the captions editor card. */
+.pp-captions{margin:0 0 14px}
+.pp-captions .tpl-active{margin:0}
