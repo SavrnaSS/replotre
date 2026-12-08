@@ -13,10 +13,10 @@ export const PLANS=[
  {id:'free',name:'No plan',tagline:'Subscribe to open the studio',price:{month:0,year:0},internal:true,
   limits:{aiDaily:0,storageGB:0,maxFileMB:0,maxExport:0,renderMinutes:0,projects:0},
   features:[]},
- {id:'creator',name:'Creator',tagline:'For weekly creators',price:{month:25,year:234},popular:true,
+ {id:'creator',name:'Creator',tagline:'For weekly creators',price:{month:29,year:276},popular:true,
   limits:{aiDaily:150,storageGB:100,maxFileMB:2048,maxExport:1080,renderMinutes:5,projects:100},
   features:['4,500 AI credits every month, topped up daily','AI Director edits from just 1 credit','100 GB cloud storage with instant playback','Crisp 1080p MP4 exports','Upload files up to 2 GB','AI-fitted templates and Design with AI','Auto captions synced to speech']},
- {id:'pro',name:'Pro',tagline:'For editors on deadline',price:{month:64,year:608},
+ {id:'pro',name:'Pro',tagline:'For editors on deadline',price:{month:69,year:660},
   limits:{aiDaily:375,storageGB:300,maxFileMB:4096,maxExport:1080,renderMinutes:5,projects:1000},
   features:['Everything in Creator','11,250 AI credits every month (2.5× Creator)','300 GB cloud storage for your whole library','Upload files up to 4 GB','Room for 1,000 projects','Built for daily publishing and client work']}
 ];
