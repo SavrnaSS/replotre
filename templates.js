@@ -106,7 +106,9 @@ const R={
   c.font=font(kind,h*.1);let lines=wrap(c,text,w*.84,3);const maxSize=(lines.length>1?h*.085:h*.115)*(minimal?.55:1);
   const size=fitSize(c,lines,kind,w*.86,maxSize);c.font=font(kind,size);lines=wrap(c,text,w*.88,3);
   const lh=size*(kind==='condensed'?.98:1.08),total=lines.length*lh,cy=h*POS_Y[e.position],safe=h*(.06+info.template.style.letterbox),subH=e.sub?size*1.05:0;
-  let top=cy-total/2+size*.8;top=Math.max(top,safe+subH+size*.8);top=Math.min(top,h-safe-total+size*.8);
+  let top=cy-total/2+size*.8;if(info.headY!=null)top=info.headY+size*.3-(lines.length-1)*lh;// last line sits ~40% behind the head
+  else if(info.faceSafeY!=null&&e.behind)top=Math.max(top,info.faceSafeY-total/2+size*.8);// close-up: in front, below the face
+  top=Math.max(top,safe+subH+size*.8);top=Math.min(top,h-safe-total+size*.8);
   if(e.sub){c.save();spaced(c,'0px');const ss=Math.max(10,size*(minimal?.5:.26));c.font=font('sans',ss,{weight:500});c.textAlign='center';c.fillStyle=rgba(s.ink,.92);textShadow(c,info,.6);const sa=ease((lt-.05)/.5);c.globalAlpha*=sa;c.fillText(e.sub,w/2,top-size*.95-(1-sa)*ss*.6);c.restore()}
   let wi=0;
   lines.forEach((line,li)=>{const words=line.split(' ');const widths=words.map(wd=>{const ac=emph.has(cleanWord(wd))&&s.accentFont!==kind;c.font=ac?font(s.accentFont,size*(s.accentFont==='script'?1.05:1),{italic:s.accentFont==='serif'}):font(kind,size);return c.measureText(wd).width});
@@ -120,10 +122,17 @@ const R={
   c.restore()},
  keyword(c,e,lt,info){const {w,h}=info,s=info.template.style,{a}=envelope(lt,e.duration,.3,.3);if(a<=0)return;const items=e.items.length?e.items:[e.text||'BOLD'];
   const beats=(e.beats||[]).filter(b=>b>=e.start&&b<=info.time);const idx=Math.max(0,beats.length-1)%items.length;const since=beats.length?info.time-beats[beats.length-1]:lt;const word=items[idx].toUpperCase();
-  const punch=1+.14*Math.exp(-since*11);c.save();c.globalAlpha*=a;c.textAlign='center';c.textBaseline='middle';
-  const size=fitSize(c,[word],s.font==='script'?'condensed':s.font,w*.92,h*.24);const cy=h*POS_Y[e.position];
-  c.translate(w/2,cy);c.scale(punch,punch);c.font=font(s.font==='script'?'condensed':s.font,size);textShadow(c,info,1.2);c.fillStyle=s.accent;c.fillText(word,0,0);c.restore();
-  if(e.sub){c.save();c.globalAlpha*=a;c.textAlign='center';c.font=font('sans',Math.max(10,size*.16),{weight:600});c.fillStyle=s.ink;textShadow(c,info,.6);c.fillText(e.sub,w/2,cy-size*.55);c.restore()}},
+  const punch=1+.14*Math.exp(-since*11),kind=s.font==='script'?'condensed':s.font;c.save();c.globalAlpha*=a;c.textAlign='center';c.textBaseline='middle';
+  const size=fitSize(c,[word],kind,w*.92,h*.24);c.font=font(kind,size);
+  // Measure the real glyphs (fallback fonts differ a lot in cap height) so placement and the kicker never collide.
+  const m=c.measureText(word),asc=m.actualBoundingBoxAscent||size*.38,desc=m.actualBoundingBoxDescent||size*.38,gh=asc+desc;
+  const subS=e.sub?Math.max(10,size*.16):0,safe=h*(.05+s.letterbox)+(e.sub?subS*1.6:0);
+  let cy=h*POS_Y[e.position];
+  if(info.headY!=null)cy=info.headY-gh*.6+asc;// head covers the lower ~40% of the letters
+  else if(info.faceSafeY!=null&&e.behind)cy=Math.max(cy,info.faceSafeY);// close-up: in front, below the face
+  cy=Math.max(cy,safe+asc*(1+.14));
+  c.translate(w/2,cy);c.scale(punch,punch);textShadow(c,info,1.2);c.fillStyle=s.accent;c.fillText(word,0,0);c.restore();
+  if(e.sub){c.save();c.globalAlpha*=a;c.textAlign='center';c.textBaseline='alphabetic';c.font=font('sans',subS,{weight:600});c.fillStyle=s.ink;textShadow(c,info,.6);c.fillText(e.sub,w/2,cy-asc*1.14-subS*.55);c.restore()}},
  glassCard(c,e,lt,info){const {w,h}=info,s=info.template.style,{a,p}=envelope(lt,e.duration,.6,.35);if(a<=0)return;
   const cw=w*.8,ts=w*.068;c.font=font(s.font==='condensed'?'condensed':'serif',ts);const lines=wrap(c,e.text,cw*.84,3);const ch=ts*1.25*lines.length+(e.sub?ts*1.1:0)+ts*1.4;
   const x=(w-cw)/2,y=h*POS_Y[e.position]-ch/2+(1-p)*h*.05;c.save();c.globalAlpha*=a;glassPanel(c,info,x,y,cw,ch,w*.045);
@@ -214,6 +223,34 @@ function tooHidden(e,cut,info){const key=`${templateRevision}:${e.id}:${e.start}
  const y0=Math.max(0,Math.round(cy-half)),bh=Math.max(1,Math.min(h-y0,Math.round(half*2))),x0=Math.round(w*.12),bw=Math.round(w*.76);
  let covered=0,total=0;try{const d=cut.getContext('2d').getImageData(x0,y0,bw,bh).data;for(let i=3;i<d.length;i+=4*7){total++;if(d[i]>110)covered++}}catch{return false}
  const hide=total>0&&covered/total>.5;hiddenCache.set(key,hide);if(hiddenCache.size>200)hiddenCache.delete(hiddenCache.keys().next().value);return hide}
+/* Head-aware depth: find where the person's head starts so big text can sit just behind it (the head covers the lower
+   part of the letters, the rest stays readable). Low fuel: the cutout is shrunk to a 48-px-wide probe (~4k pixels),
+   read at most every half second of timeline time, and the result is eased so the text never jitters. */
+let probeCv=null;const headState=new Map();
+function probeHead(cut,info){
+ const PW=48,PH=Math.max(24,Math.round(PW*info.h/info.w));if(!probeCv)probeCv=document.createElement('canvas');if(probeCv.width!==PW||probeCv.height!==PH){probeCv.width=PW;probeCv.height=PH}
+ const p=probeCv.getContext('2d',{willReadFrequently:true});p.clearRect(0,0,PW,PH);p.drawImage(cut,0,0,PW,PH);let d;try{d=p.getImageData(0,0,PW,PH).data}catch{return null}
+ const x0=Math.round(PW*.2),x1=Math.round(PW*.8),need=Math.max(4,Math.round((x1-x0)*.13));// head-wide, so a raised arm or hat brim doesn't count
+ const tx0=Math.round(PW*.06),tx1=Math.round(PW*.94),rows=new Float32Array(PH);let top=null;// rows: share of the text's width the person covers
+ for(let y=0;y<PH;y++){let n=0,m=0;for(let x=tx0;x<tx1;x++)if(d[(y*PW+x)*4+3]>140){m++;if(x>=x0&&x<x1)n++}rows[y]=m/(tx1-tx0);if(top==null&&n>=need)top=y/PH*info.h}
+ return top==null||top>=info.h*.72?null:{top,rows}}
+/** Share of a horizontal band [y0,y1] (canvas px) the person covers, from the last probe. */
+function bandCover(rows,y0,y1,h){const n=rows.length,a=Math.max(0,Math.floor(y0/h*n)),b=Math.min(n-1,Math.ceil(y1/h*n));let s=0,k=0;for(let i=a;i<=b;i++){s+=rows[i];k++}return k?s/k:0}
+function headY(cut,info){
+ const key=info.srcKey?String(info.srcKey).split(':')[0].replace(/\d+$/,''):'clip',st=headState.get(key),t=info.time;
+ if(!st||Math.abs(t-st.t)>.5){const p=probeHead(cut,info),target=p?p.top:null;const near=st&&Math.abs(t-st.t)<1.2&&st.y!=null&&target!=null;
+  const next={t,target,rows:p?p.rows:null,y:near?st.y:target};headState.set(key,next);if(headState.size>24)headState.delete(headState.keys().next().value)}
+ const cur=headState.get(key);if(cur.target==null)return null;
+ cur.y=(info.playing||info.exporting)&&cur.y!=null?cur.y+(cur.target-cur.y)*.2:cur.target;return {y:cur.y,rows:cur.rows}}
+/* Where big text goes: tucked behind the head when the letters stay readable there (the person covers at most about a
+   third of the text band), otherwise in front at chest height so the face stays clear. Decided once per element and
+   clip, so text never jumps between layers mid-shot. */
+const modeCache=new Map();
+function depthMode(e,head,info){const key=`${templateRevision}:${e.id}:${String(info.srcKey||'').split(':')[0].replace(/\d+$/,'')}`;if(modeCache.has(key))return modeCache.get(key);
+ const {h}=info,gh=h*(e.type==='keyword'?.19:.1),safe=h*(.09+(info.template.style.letterbox||0));
+ let y0=head.y-gh*.6;if(y0<safe)y0=safe;const above=(head.y-y0)/gh,cover=head.rows?bandCover(head.rows,y0,y0+gh,h):0;
+ // Readable behind only if most of each letter stays above the head and the person doesn't cover much of the line.
+ const m=above>=.45&&cover<=.34?'behind':'front';modeCache.set(key,m);if(modeCache.size>200)modeCache.delete(modeCache.keys().next().value);return m}
 /** Under-layer: backdrop, elements behind the subject, the subject cutout, then front elements. Called before user text layers. */
 function drawUnder(c,info){
  const t=info.template;if(!t)return;const s=t.style,{w,h}=info,els=active(t,info);
@@ -226,11 +263,13 @@ function drawUnder(c,info){
  drawLeak(c,s,w,h,info.time);drawFlicker(c,s,w,h,info.time);
  const cut=depth?subjectCutout(info,mask):null;
  // Occlusion-aware depth: text behind the person only stays behind while it can still be read.
- const behind=depth?els.filter(e=>e.behind&&BEHIND_OK.has(e.type)&&((e.type!=='headline'&&e.type!=='keyword')||!tooHidden(e,cut,info))):[];
- for(const e of behind)R[e.type]?.(c,e,info.time-e.start,info);
+ const big=depth?els.filter(e=>e.behind&&(e.type==='headline'||e.type==='keyword')):[],head=big.length?headY(cut,info):null;
+ const mode=e=>head?depthMode(e,head,info):null;
+ const behind=depth?els.filter(e=>e.behind&&BEHIND_OK.has(e.type)&&((e.type!=='headline'&&e.type!=='keyword')||(head?mode(e)==='behind':!tooHidden(e,cut,info)))):[];
+ for(const e of behind){info.headY=head&&(e.type==='headline'||e.type==='keyword')?head.y:null;R[e.type]?.(c,e,info.time-e.start,info)}info.headY=null;
  if(depth&&(behind.length||s.backdrop>.01)){c.save();c.globalAlpha=clamp(1-(info.fade||0));c.drawImage(cut,0,0);c.restore()}
  drawVignette(c,s,w,h);
- for(const e of els)if(!behind.includes(e)&&e.type!=='flash')R[e.type]?.(c,e,info.time-e.start,info);
+ for(const e of els)if(!behind.includes(e)&&e.type!=='flash'){info.faceSafeY=head&&e.behind&&mode(e)==='front'?h*.6:null;R[e.type]?.(c,e,info.time-e.start,info)}info.faceSafeY=null;
  c.restore();
 }
 /** Over-layer: film treatments that sit on top of everything, including the user's own text layers. */

@@ -560,8 +560,12 @@ function textLayersAt(time){
  if(time<lastOverlayTime){previewTextCursor=0;previewTextActive=[]}
  lastOverlayTime=time;previewTextActive=previewTextActive.filter(t=>t.start+t.duration>=time);
  while(previewTextCursor<sortedPreviewTexts.length&&sortedPreviewTexts[previewTextCursor].start<=time){const t=sortedPreviewTexts[previewTextCursor++];if(t.start+t.duration>=time)previewTextActive.push(t)}
+ // A template with its own word-synced captions takes over while they're on screen, so speech is never captioned twice.
+ // The project's caption layers stay on the timeline and come back when the template is removed.
+ if(templateCaptionsAt(time))return previewTextActive.filter(t=>t.kind!=='caption');
  return previewTextActive;
 }
+function templateCaptionsAt(time){const els=state.template?.elements;if(!els)return false;for(const e of els)if(e.type==='captions'&&e.words?.length&&time>=e.start&&time<e.start+e.duration)return true;return false}
 /* ---------- On-canvas text editing ---------- */
 let textMeasureCtx=null;
 // Text block bounds in canvas pixels, using exactly the layout drawTextOverlay uses.

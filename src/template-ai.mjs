@@ -87,6 +87,7 @@ Renderer elements (choose from these only):
 Rules:
 - Ground copy in the transcript, script, titles and frame descriptions. Quote or tighten the speaker's own words; never invent facts, names, prices or claims about the footage. If there is no speech, write short neutral copy that fits the visuals.
 - Keep on-screen copy short: headlines 1-5 words, keywords single words, chips/steps 1-2 words each.
+- Keywords must be strong content words that carry meaning (nouns, verbs, names), in the speaker's own language. Never pick pronouns, fillers or function words in any language (e.g. you, this, really, tumhe, mujhe, hai, matlab, yaar).
 - Cover the whole timeline, not just the opening. For talking footage, pop a headline on 3-8 key spoken words at the moment each is said (start about 0.1s before the word), using the few words before it as the kicker (sub).
 - Time elements to the speech and scene cuts supplied: start titles in the first second, avoid stacking more than three elements at once, keep elements inside the timeline duration, and leave captions running across speech.
 - Use behind=true only for headline, keyword, glassCard or phoneCard, and only when a person is likely in frame.

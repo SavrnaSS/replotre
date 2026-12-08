@@ -66,11 +66,11 @@ window.prepare=(id,shot,duration)=>{
  window.inst=C.sanitize(inst);window.zoom=shot.zoom||1;window.filter=filterFor(window.inst.grade);return window.inst.elements.map(e=>e.type);
 };
 window.depth=async()=>{await T.loadDepth();return T.segmentation()};
-window.frame=(url,time,index)=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{
+window.frame=(url,time,index)=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{try{
  const z=window.zoom||1,g={iw:img.naturalWidth,ih:img.naturalHeight,w:${W},h:${H},flip:false};const s=Math.max(${W}/g.iw,${H}/g.ih);g.dw=g.iw*s*z;g.dh=g.ih*s*z;g.x=(${W}-g.dw)/2;g.y=z<1?${H}-g.dh:(${H}-g.dh)/2;
  ctx.clearRect(0,0,${W},${H});ctx.save();if(z<1){ctx.filter='blur(14px) '+window.filter;ctx.drawImage(img,-20,-20,${W}+40,${H}+40)}ctx.filter=window.filter;ctx.drawImage(img,g.x,g.y,g.dw,g.dh);ctx.restore();
  const info={w:${W},h:${H},time,template:window.inst,clip:{kind:'image'},src:img,srcKey:'f'+index,geom:g,filter:window.filter,playing:false,exporting:true,fade:0};
- T.drawUnder(ctx,info);T.drawOver(ctx,info);resolve(cv.toDataURL('image/jpeg',.9).slice(23))};img.onerror=reject;img.src=url});
+ T.drawUnder(ctx,info);T.drawOver(ctx,info);resolve(cv.toDataURL('image/jpeg',.9).slice(23))}catch(e){reject(e)}};img.onerror=reject;img.src=url});
 </script>`;
 
 const work=mkdtempSync(path.join(tmpdir(),'tpl-previews-'));
@@ -89,7 +89,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let ws,seq=0;const pending=new Map();
 for(let i=0;i<60&&!ws;i++){try{const t=(await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x=>x.type==='page');if(t){ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r)}}catch{}if(!ws)await sleep(250)}
 if(!ws)throw Error('Could not start Chrome');
-ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.id&&pending.has(d.id)){pending.get(d.id)(d);pending.delete(d.id)}};
+ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.id&&pending.has(d.id)){pending.get(d.id)(d);pending.delete(d.id)}if(d.method==='Runtime.exceptionThrown')console.error('page error:',d.params.exceptionDetails?.exception?.description||d.params.exceptionDetails?.text);if(d.method==='Runtime.consoleAPICalled'&&/error|warn/.test(d.params.type))console.error('page',d.params.type+':',d.params.args.map(a=>a.value??a.description).join(' '))};
 const send=(method,params={})=>new Promise(r=>{const id=++seq;pending.set(id,r);ws.send(JSON.stringify({id,method,params}))});
 const ev=async expr=>{const r=await send('Runtime.evaluate',{expression:expr,awaitPromise:true,returnByValue:true});if(r.result?.exceptionDetails)throw Error(r.result.exceptionDetails.exception?.description||r.result.exceptionDetails.text);return r.result.result.value};
 
