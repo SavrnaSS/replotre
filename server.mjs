@@ -8,7 +8,8 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {openDatabase,assetPublic,projectPublic,renderPublic,taskPublic} from './src/database.mjs';
 import {hashPassword,verifyPassword,emailValid,uuid,randomToken,hashToken,json,bodyJSON,ApiError,err,now,safeName,publicUser,validateProject} from './src/core.mjs';
-import {receiveAsset,streamFile} from './src/media.mjs';
+import {receiveAsset,streamFile,streamStored} from './src/media.mjs';
+import {MediaStore} from './src/storage.mjs';
 import {RenderQueue} from './src/render.mjs';
 import {EventHub} from './src/realtime.mjs';
 import {AnalysisQueue,readAnalysis} from './src/analysis.mjs';
@@ -41,6 +42,26 @@ initAccountSchema(db);initGoogleSchema(db);initResetSchema(db);
 const hub=new EventHub(db);
 const queue=new RenderQueue(db,dataDir,hub);
 const analysisQueue=new AnalysisQueue(db,dataDir,hub,{require:requireCredits,charge:chargeCredits});
+/* Media storage (src/storage.mjs): bucket when configured, the volume as a cache; the disk is never allowed to fill. */
+const store=new MediaStore(dataDir);
+store.isRemote=name=>!!db.prepare('SELECT 1 FROM assets WHERE stored_name=? AND remote=1 UNION ALL SELECT 1 FROM renders WHERE stored_name=? AND remote=1 LIMIT 1').get(name,name);
+analysisQueue.store=store;queue.store=store;
+const offloadAsset=id=>{const a=db.prepare('SELECT id,stored_name,mime FROM assets WHERE id=?').get(id);if(a)offload('assets',a.id,a.stored_name,a.mime)};
+const offload=(table,id,name,mime)=>{if(!store.remote)return;store.upload(name,mime).then(()=>{db.prepare(`UPDATE ${table} SET remote=1 WHERE id=? AND stored_name=?`).run(id,name);return store.evict()}).catch(e=>console.warn('[storage] upload failed, will retry',name,e.message))};
+queue.onStored=offload;
+// Exports are kept 7 days (the project and its media stay; exporting again recreates the file).
+const EXPORT_DAYS=Number(process.env.EXPORT_RETENTION_DAYS||7);
+async function storageSweep(){
+ try{for(const r of db.prepare("SELECT id,stored_name,remote FROM renders WHERE status='completed' AND stored_name IS NOT NULL AND updated_at<?").all(now()-EXPORT_DAYS*86400000)){await store.remove(r.stored_name,r.remote);db.prepare('UPDATE renders SET stored_name=NULL,remote=0 WHERE id=?').run(r.id)}
+  if(store.remote){// files from before the bucket existed, or uploads that failed: move them over, oldest first
+   for(const [table,mime] of [['assets',null],['renders','video/mp4']])for(const r of db.prepare(`SELECT id,stored_name${table==='assets'?',mime':''} FROM ${table} WHERE remote=0 AND stored_name IS NOT NULL ORDER BY created_at LIMIT 200`).all()){
+    try{await stat(path.join(dataDir,r.stored_name))}catch{continue}
+    try{await store.upload(r.stored_name,mime||r.mime);db.prepare(`UPDATE ${table} SET remote=1 WHERE id=?`).run(r.id)}catch(e){console.warn('[storage] migrate failed',r.stored_name,e.message);break}}
+   await store.evict()}
+ }catch(e){console.warn('[storage] sweep failed',e.message)}
+}
+setTimeout(storageSweep,20000).unref();setInterval(storageSweep,30*60*1000).unref();
+async function ensureDiskFor(bytes){if(!await store.makeRoom(bytes,store.isRemote))err(507,'Storage on the server is full right now. Please try again shortly.')}
 const maxFileBytes=Number(process.env.MAX_FILE_MB||300)*1024*1024;
 const maxUserBytes=Number(process.env.USER_STORAGE_GB||2)*1024**3;
 const maxUsers=Number(process.env.MAX_USERS||10000);
@@ -157,7 +178,7 @@ const server=http.createServer(async(req,res)=>{
    if(method==='GET'){const assets=db.prepare('SELECT * FROM assets WHERE project_id=? AND user_id=? ORDER BY created_at').all(p.id,user.id).map(assetPublic);return json(res,200,{project:{...projectPublic(p),data:JSON.parse(p.data_json)},assets,workspace:readProjectWorkspace(db,user.id,p.id)})}
    if(method==='PUT'){const b=await bodyJSON(req),data=validateProject(b.data);if(!Number.isInteger(b.version))err(400,'Version required');return json(res,200,{project:commitProject(db,hub,p,user,data,b.version,'Timeline edit',String(b.clientId||'').slice(0,100))})
    }
-   if(method==='DELETE'){const assets=db.prepare('SELECT id,stored_name FROM assets WHERE project_id=?').all(p.id);const renders=db.prepare('SELECT stored_name FROM renders WHERE project_id=?').all(p.id);queue.cancelProject(p.id);analysisQueue.cancelProject(p.id);db.prepare('DELETE FROM projects WHERE id=?').run(p.id);for(const f of [...assets,...renders])if(f.stored_name)await rm(path.join(dataDir,f.stored_name),{force:true}).catch(()=>{});for(const a of assets)await rm(path.join(dataDir,'analysis',a.id),{recursive:true,force:true}).catch(()=>{});hub.publish(user.id,'project.deleted',{projectId:p.id},p.id);return json(res,200,{ok:true})}
+   if(method==='DELETE'){const assets=db.prepare('SELECT id,stored_name,remote FROM assets WHERE project_id=?').all(p.id);const renders=db.prepare('SELECT stored_name,remote FROM renders WHERE project_id=?').all(p.id);queue.cancelProject(p.id);analysisQueue.cancelProject(p.id);db.prepare('DELETE FROM projects WHERE id=?').run(p.id);for(const f of [...assets,...renders])if(f.stored_name)await store.remove(f.stored_name,f.remote);for(const a of assets)await rm(path.join(dataDir,'analysis',a.id),{recursive:true,force:true}).catch(()=>{});hub.publish(user.id,'project.deleted',{projectId:p.id},p.id);return json(res,200,{ok:true})}
   }
   // Sample footage: copied server-side from assets/demo (no upload from the browser), then treated like any upload.
   const sampleRoute=pathname.match(new RegExp(`^/api/projects/(${idRegex})/assets/sample$`));
@@ -166,17 +187,17 @@ const server=http.createServer(async(req,res)=>{
    const existing=db.prepare('SELECT * FROM assets WHERE project_id=? AND user_id=? AND name=?').get(p.id,user.id,smp[1]);if(existing)return json(res,200,{asset:assetPublic(existing),reused:true});
    const ent=entitlements(db,user.id),src=path.join(root,'assets','demo',smp[0]),stream=fs.createReadStream(src);
    stream.headers={'content-type':'video/mp4'};stream.url=`/sample?name=${encodeURIComponent(smp[1])}`;
-   const asset=await receiveAsset({req:stream,db,user,projectId:p.id,dataDir,maxFileBytes:ent.maxFileBytes,maxUserBytes:ent.maxStorageBytes});hub.publish(user.id,'asset.created',{asset,projectId:p.id},p.id);
+   await ensureDiskFor(fs.statSync(src).size);const asset=await receiveAsset({req:stream,db,user,projectId:p.id,dataDir,maxFileBytes:ent.maxFileBytes,maxUserBytes:ent.maxStorageBytes});hub.publish(user.id,'asset.created',{asset,projectId:p.id},p.id);offloadAsset(asset.id);
    let task=null;try{task=analysisQueue.request(p,user,ownAsset(asset.id,p.id,user),'analyze')}catch{}return json(res,201,{asset,task})}
   const assetsList=pathname.match(new RegExp(`^/api/projects/(${idRegex})/assets$`));
   if(assetsList){const user=authorized(req),p=ownProject(assetsList[1],user);
    if(method==='GET')return json(res,200,{assets:db.prepare('SELECT * FROM assets WHERE project_id=? ORDER BY created_at').all(p.id).map(assetPublic)});
-   if(method==='POST'){rate(`upload:${user.id}`,60,3600000);const ent=entitlements(db,user.id);if(Number(req.headers['content-length']||0)>ent.maxFileBytes)upgradeErr(`Files over ${Math.round(ent.maxFileBytes/1048576)} MB need a bigger plan.`,'upload');const used=db.prepare('SELECT COALESCE(SUM(size),0) n FROM assets WHERE user_id=?').get(user.id).n;if(used+Number(req.headers['content-length']||0)>ent.maxStorageBytes)upgradeErr(`You've reached your ${Math.round(ent.maxStorageBytes/1024**3)} GB storage. Upgrade or delete media to upload more.`,'storage');const asset=await receiveAsset({req,db,user,projectId:p.id,dataDir,maxFileBytes:ent.maxFileBytes,maxUserBytes:ent.maxStorageBytes});hub.publish(user.id,'asset.created',{asset,projectId:p.id},p.id);let task=null;try{task=analysisQueue.request(p,user,ownAsset(asset.id,p.id,user),'analyze')}catch{}return json(res,201,{asset,task})}
+   if(method==='POST'){rate(`upload:${user.id}`,60,3600000);const ent=entitlements(db,user.id);if(Number(req.headers['content-length']||0)>ent.maxFileBytes)upgradeErr(`Files over ${Math.round(ent.maxFileBytes/1048576)} MB need a bigger plan.`,'upload');const used=db.prepare('SELECT COALESCE(SUM(size),0) n FROM assets WHERE user_id=?').get(user.id).n;if(used+Number(req.headers['content-length']||0)>ent.maxStorageBytes)upgradeErr(`You've reached your ${Math.round(ent.maxStorageBytes/1024**3)} GB storage. Upgrade or delete media to upload more.`,'storage');await ensureDiskFor(Number(req.headers['content-length']||0));const asset=await receiveAsset({req,db,user,projectId:p.id,dataDir,maxFileBytes:ent.maxFileBytes,maxUserBytes:ent.maxStorageBytes});hub.publish(user.id,'asset.created',{asset,projectId:p.id},p.id);offloadAsset(asset.id);let task=null;try{task=analysisQueue.request(p,user,ownAsset(asset.id,p.id,user),'analyze')}catch{}return json(res,201,{asset,task})}
   }
   const assetRoute=pathname.match(new RegExp(`^/api/projects/(${idRegex})/assets/(${idRegex})$`));
   if(assetRoute){const user=authorized(req),p=ownProject(assetRoute[1],user),a=db.prepare('SELECT * FROM assets WHERE id=? AND project_id=? AND user_id=?').get(assetRoute[2],p.id,user.id);if(!a)err(404,'Asset not found');
-   if(method==='GET'||method==='HEAD')return await streamFile(req,res,path.join(dataDir,a.stored_name),a.mime,a.name,false,86400);// an asset's file never changes
-   if(method==='DELETE'){const projectData=JSON.parse(p.data_json);if(projectData.clips.some(c=>c.mediaId===a.id)||projectData.music?.mediaId===a.id)err(409,'Remove the asset from the timeline before deleting it');analysisQueue.cancelAsset(a.id);db.prepare('DELETE FROM assets WHERE id=?').run(a.id);await rm(path.join(dataDir,a.stored_name),{force:true});await rm(path.join(dataDir,'analysis',a.id),{recursive:true,force:true});hub.publish(user.id,'asset.deleted',{assetId:a.id,projectId:p.id},p.id);return json(res,200,{ok:true})}
+   if(method==='GET'||method==='HEAD')return await streamStored(req,res,store,a,a.mime,a.name,false,86400);// an asset's file never changes
+   if(method==='DELETE'){const projectData=JSON.parse(p.data_json);if(projectData.clips.some(c=>c.mediaId===a.id)||projectData.music?.mediaId===a.id)err(409,'Remove the asset from the timeline before deleting it');analysisQueue.cancelAsset(a.id);db.prepare('DELETE FROM assets WHERE id=?').run(a.id);await store.remove(a.stored_name,a.remote);await rm(path.join(dataDir,'analysis',a.id),{recursive:true,force:true});hub.publish(user.id,'asset.deleted',{assetId:a.id,projectId:p.id},p.id);return json(res,200,{ok:true})}
   }
   const intelligenceRoute=pathname.match(new RegExp(`^/api/projects/(${idRegex})/intelligence$`));
   if(intelligenceRoute&&method==='GET'){
@@ -257,7 +278,7 @@ const server=http.createServer(async(req,res)=>{
   if(projectRenders){const user=authorized(req),p=ownProject(projectRenders[1],user);if(method==='POST'){rate(`render:${user.id}`,20,3600000);const b=await bodyJSON(req,10000);const range=b.range&&typeof b.range==='object'?{start:Number(b.range.start),end:Number(b.range.end)}:null;if(range&&!(Number.isFinite(range.start)&&Number.isFinite(range.end)&&range.end>range.start))err(400,'Invalid export range');const resolution=Number(b.resolution||720),ent=entitlements(db,user.id);if(resolution>ent.maxExport)upgradeErr(`${resolution}p export is included with ${planById('creator').name} and above.`,'export');{const d=JSON.parse(p.data_json),secs=(range?range.end-range.start:(d.clips||[]).reduce((n,c)=>n+(c.out-c.in)/(c.speed||1),0));if(secs>ent.renderMinutes*60+.5)upgradeErr(`Your plan exports up to ${ent.renderMinutes} minutes per video. Upgrade for longer exports.`,'export-length')}return json(res,202,{render:queue.request(p,user,resolution,null,range)})}
    if(method==='GET')return json(res,200,{renders:db.prepare('SELECT * FROM renders WHERE project_id=? ORDER BY created_at DESC LIMIT 50').all(p.id).map(renderPublic)})
   }
-  const renderFile=pathname.match(new RegExp(`^/api/renders/(${idRegex})/file$`));if(renderFile&&(method==='GET'||method==='HEAD')){const user=authorized(req),job=ownRender(renderFile[1],user);if(job.status!=='completed'||!job.stored_name)err(404,'Render is not ready');return await streamFile(req,res,path.join(dataDir,job.stored_name),'video/mp4',`replotre-${job.id}.mp4`,true)}
+  const renderFile=pathname.match(new RegExp(`^/api/renders/(${idRegex})/file$`));if(renderFile&&(method==='GET'||method==='HEAD')){const user=authorized(req),job=ownRender(renderFile[1],user);if(job.status==='completed'&&!job.stored_name)err(410,`Exports are kept for ${EXPORT_DAYS} days. Export again to download it.`);if(job.status!=='completed')err(404,'Render is not ready');return await streamStored(req,res,store,job,'video/mp4',`replotre-${job.id}.mp4`,true)}
   const renderRoute=pathname.match(new RegExp(`^/api/renders/(${idRegex})$`));if(renderRoute&&method==='GET'){const user=authorized(req),job=ownRender(renderRoute[1],user);return json(res,200,{render:renderPublic(job)})}
   if(pathname.startsWith('/api/'))err(404,'Endpoint not found');
   if(method!=='GET'&&method!=='HEAD')err(405,'Method not allowed');

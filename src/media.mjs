@@ -24,6 +24,19 @@ export async function receiveAsset({req,db,user,projectId,dataDir,maxFileBytes,m
  try{await pipeline(req,limiter,createWriteStream(part,{flags:'wx',mode:0o600}));const fd=await open(part,'r');const header=Buffer.alloc(32);let bytes=0;try{bytes=(await fd.read(header,0,32,0)).bytesRead}finally{await fd.close()}if(bytes<12||!magicGood(header,mime))err(422,'File content does not match its media type');const meta=await probe(part);if(t[0]==='video'&&!meta.hasVideo||t[0]==='audio'&&!meta.hasAudio||t[0]==='image'&&!meta.hasVideo)err(422,'Unexpected media stream');if(meta.duration>3600)err(413,'Maximum media duration is 1 hour');await rename(part,full);const asset={id,project_id:projectId,user_id:user.id,name,kind:t[0],mime,size,stored_name:storedName,duration:t[0]==='image'?5:meta.duration,width:meta.width,height:meta.height,created_at:now()};db.prepare('INSERT INTO assets(id,project_id,user_id,name,kind,mime,size,stored_name,duration,width,height,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(asset.id,asset.project_id,asset.user_id,asset.name,asset.kind,asset.mime,asset.size,asset.stored_name,asset.duration,asset.width,asset.height,asset.created_at);return assetPublic(asset);
  }catch(e){await rm(part,{force:true}).catch(()=>{});await rm(full,{force:true}).catch(()=>{});throw e}
 }
+/** Serve a stored upload/export: the local (cached) copy when present, else proxied from the bucket with the same Range. */
+export async function streamStored(req,res,store,row,mime,filename,download=false,maxAge=60){
+ const file=path.join(store.dataDir,row.stored_name);
+ try{await stat(file);return streamFile(req,res,file,mime,filename,download,maxAge)}catch{}
+ if(!row.remote||!store.remote)err(404,'File unavailable');
+ const r=await store.openRemote(row.stored_name,req.headers.range);
+ const headers={'Content-Type':mime,'Accept-Ranges':'bytes','Cache-Control':`private, max-age=${maxAge}`,'Content-Disposition':`${download?'attachment':'inline'}; filename="${safeName(filename).replace(/[^\x20-\x7e]/g,'_')}"`};
+ for(const h of ['content-length','content-range'])if(r.headers.get(h))headers[h.replace(/\b\w/g,c=>c.toUpperCase())]=r.headers.get(h);
+ res.writeHead(r.status===206?206:200,headers);if(req.method==='HEAD'){await r.body?.cancel();return res.end()}
+ const {Readable}=await import('node:stream');Readable.fromWeb(r.body).on('error',()=>res.destroy()).pipe(res);
+ // warm the cache in the background for files people are actively using
+ if(!req.headers.range||/^bytes=0-/.test(req.headers.range))store.ensureLocal(row.stored_name,true).catch(()=>{});
+}
 export async function streamFile(req,res,file,mime,filename,download=false,maxAge=60){
  let size;try{size=(await stat(file)).size}catch{err(404,'File unavailable')}
  const range=req.headers.range;const headers={'Content-Type':mime,'Accept-Ranges':'bytes','Cache-Control':`private, max-age=${maxAge}`,'Content-Disposition':`${download?'attachment':'inline'}; filename="${safeName(filename).replace(/[^\x20-\x7e]/g,'_')}"`};

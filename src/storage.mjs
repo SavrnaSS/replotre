@@ -1,0 +1,94 @@
+/** Media storage: an S3-compatible bucket (Railway Storage Buckets) is the permanent home of uploads and exports;
+ *  the server volume is a fast, size-limited cache of recently used files.
+ *
+ *  Why: a Railway volume costs $0.15/GB-month and Hobby caps it at 5 GB for the whole server, while a bucket costs
+ *  $0.015/GB-month with free egress. Without bucket credentials everything stays on the volume, exactly as before,
+ *  guarded so the disk can never fill up.
+ *
+ *  Railway bucket variables: BUCKET, ENDPOINT, REGION, ACCESS_KEY_ID, SECRET_ACCESS_KEY (S3_* / AWS_* names also work). */
+import {createReadStream,createWriteStream} from 'node:fs';
+import {mkdir,rename,rm,stat,statfs,utimes,readdir} from 'node:fs/promises';
+import {createHash,createHmac} from 'node:crypto';
+import {Readable} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
+import path from 'node:path';
+
+const env=(...names)=>names.map(n=>process.env[n]).find(Boolean)||'';
+export function bucketConfig(){
+ const bucket=env('S3_BUCKET','BUCKET','AWS_S3_BUCKET'),endpoint=env('S3_ENDPOINT','ENDPOINT','AWS_ENDPOINT_URL_S3','AWS_ENDPOINT_URL'),key=env('S3_ACCESS_KEY_ID','ACCESS_KEY_ID','AWS_ACCESS_KEY_ID'),secret=env('S3_SECRET_ACCESS_KEY','SECRET_ACCESS_KEY','AWS_SECRET_ACCESS_KEY');
+ if(!bucket||!endpoint||!key||!secret)return null;
+ return {bucket,endpoint:endpoint.replace(/\/+$/,''),region:env('S3_REGION','REGION','AWS_REGION','AWS_DEFAULT_REGION')||'auto',key,secret,pathStyle:/^(1|true|path)$/i.test(env('S3_PATH_STYLE','S3_FORCE_PATH_STYLE'))};
+}
+
+/* ---------- minimal AWS Signature V4 (S3, unsigned payload) ---------- */
+const sha=s=>createHash('sha256').update(s).digest('hex'),hmac=(k,s)=>createHmac('sha256',k).update(s).digest();
+const enc=s=>encodeURIComponent(s).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
+export function signedRequest(cfg,method,key,{headers={},query={},now=new Date()}={}){
+ const base=new URL(cfg.endpoint),host=cfg.pathStyle?base.host:`${cfg.bucket}.${base.host}`;
+ const canonicalPath=(cfg.pathStyle?`/${cfg.bucket}`:'')+(key?'/'+key.split('/').map(enc).join('/'):'/');
+ const amz=now.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''),day=amz.slice(0,8);
+ const h={...Object.fromEntries(Object.entries(headers).map(([k,v])=>[k.toLowerCase(),String(v).trim()])),host,'x-amz-content-sha256':'UNSIGNED-PAYLOAD','x-amz-date':amz};
+ const names=Object.keys(h).sort(),qs=Object.keys(query).sort().map(k=>`${enc(k)}=${enc(query[k])}`).join('&');
+ const canonical=[method,canonicalPath,qs,names.map(n=>`${n}:${h[n]}\n`).join(''),names.join(';'),'UNSIGNED-PAYLOAD'].join('\n');
+ const scope=`${day}/${cfg.region}/s3/aws4_request`,toSign=['AWS4-HMAC-SHA256',amz,scope,sha(canonical)].join('\n');
+ const kSign=hmac(hmac(hmac(hmac('AWS4'+cfg.secret,day),cfg.region),'s3'),'aws4_request');
+ h.authorization=`AWS4-HMAC-SHA256 Credential=${cfg.key}/${scope}, SignedHeaders=${names.join(';')}, Signature=${createHmac('sha256',kSign).update(toSign).digest('hex')}`;
+ delete h.host;return {url:`${base.protocol}//${host}${canonicalPath}${qs?'?'+qs:''}`,headers:h};
+}
+
+export class MediaStore{
+ constructor(dataDir,{cacheBytes,reserveBytes}={}){
+  this.dataDir=dataDir;this.cfg=bucketConfig();this.downloads=new Map();
+  // the volume keeps this much media as a cache (when a bucket is configured) and always this much free space
+  this.cacheBytes=cacheBytes??Number(process.env.MEDIA_CACHE_BYTES||2.5*1024**3);this.reserveBytes=reserveBytes??Number(process.env.DISK_RESERVE_BYTES||400*1024**2);
+ }
+ get remote(){return !!this.cfg}
+ local(name){return path.join(this.dataDir,name)}
+ async s3(method,key,{body,headers={},length}={}){
+  const r=signedRequest(this.cfg,method,key,{headers:{...headers,...(length!=null?{'content-length':length}:{})}});
+  const res=await fetch(r.url,{method,headers:r.headers,body,...(body?{duplex:'half'}:{}),signal:AbortSignal.timeout(method==='PUT'?30*60*1000:120000)});
+  if(!res.ok&&!(method==='DELETE'&&res.status===404)&&!(method==='GET'&&res.status===206)){const text=await res.text().catch(()=>'');const e=Error(`Storage ${method} failed (${res.status}) ${text.slice(0,160)}`);e.status=res.status;throw e}
+  return res;
+ }
+ /** Copy a local file to the bucket. Resolves true when stored remotely. */
+ async upload(name,mime='application/octet-stream'){
+  if(!this.cfg)return false;const file=this.local(name),{size}=await stat(file);
+  await this.s3('PUT',name,{body:Readable.toWeb(createReadStream(file)),length:size,headers:{'content-type':mime}});return true;
+ }
+ /** A local path for ffmpeg/ffprobe: served from the cache, or fetched from the bucket once (concurrent callers share it). */
+ async ensureLocal(name,remote){
+  const file=this.local(name);
+  try{await stat(file);const t=new Date();utimes(file,t,t).catch(()=>{});return file}catch{}
+  if(!remote||!this.cfg){const e=Error('This media file is missing from storage');e.status=410;throw e}
+  if(!this.downloads.has(name))this.downloads.set(name,(async()=>{
+   const res=await this.s3('GET',name);const size=Number(res.headers.get('content-length')||0);await this.makeRoom(size);
+   await mkdir(path.dirname(file),{recursive:true});const part=`${file}.dl-${process.pid}`;
+   try{await pipeline(Readable.fromWeb(res.body),createWriteStream(part,{mode:0o600}));await rename(part,file)}catch(e){await rm(part,{force:true});throw e}
+   return file})().finally(()=>this.downloads.delete(name)));
+  return this.downloads.get(name);
+ }
+ /** Stream a stored file to an HTTP response: the cached copy if present, otherwise proxied from the bucket with the same Range. */
+ async openRemote(name,range){return this.s3('GET',name,{headers:range?{range}:{}})}
+ async remove(name,remote){await rm(this.local(name),{force:true}).catch(()=>{});if(remote&&this.cfg)await this.s3('DELETE',name).catch(e=>console.warn('[storage] delete failed',name,e.message))}
+ async freeBytes(){try{const s=await statfs(this.dataDir);return s.bavail*s.bsize}catch{return Infinity}}
+ /** Make sure `need` bytes fit while keeping the reserve free: evict cached copies that live in the bucket, oldest first. */
+ async makeRoom(need=0,isRemote=()=>false){
+  if(await this.freeBytes()-need>=this.reserveBytes)return true;
+  if(this.cfg)await this.evict(need,isRemote);
+  return await this.freeBytes()-need>=this.reserveBytes;
+ }
+ /** Trim the cache to cacheBytes (and further when the disk is short), never touching files not yet in the bucket. */
+ async evict(need=0,isRemote=this.isRemote||(()=>false)){
+  if(!this.cfg)return 0;const files=[];
+  for(const dir of ['assets','renders']){const root=this.local(dir);let entries=[];try{entries=await readdir(root,{recursive:true,withFileTypes:true})}catch{continue}
+   for(const e of entries){if(!e.isFile()||/\.(part|dl-\d+)$/.test(e.name))continue;const full=path.join(e.parentPath||e.path,e.name),name=path.relative(this.dataDir,full).split(path.sep).join('/');
+    try{const s=await stat(full);files.push({full,name,size:s.size,used:s.mtimeMs})}catch{}}}
+  let total=files.reduce((n,f)=>n+f.size,0),free=await this.freeBytes(),removed=0;
+  for(const f of files.sort((a,b)=>a.used-b.used)){
+   if(total<=this.cacheBytes&&free-need>=this.reserveBytes)break;
+   if(this.downloads.has(f.name)||!isRemote(f.name))continue;
+   await rm(f.full,{force:true}).catch(()=>{});total-=f.size;free+=f.size;removed+=f.size;
+  }
+  return removed;
+ }
+}

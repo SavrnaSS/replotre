@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS user_workspaces(user_id TEXT PRIMARY KEY REFERENCES u
 CREATE TABLE IF NOT EXISTS project_workspaces(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,data_json TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(user_id,project_id));
 `);
  if(!db.prepare('PRAGMA table_info(ai_usage)').all().some(c=>c.name==='kind'))db.exec("ALTER TABLE ai_usage ADD COLUMN kind TEXT NOT NULL DEFAULT 'ai'");
+ for(const t of ['assets','renders'])if(!db.prepare(`PRAGMA table_info(${t})`).all().some(c=>c.name==='remote'))db.exec(`ALTER TABLE ${t} ADD COLUMN remote INTEGER NOT NULL DEFAULT 0`);
  if(!db.prepare('PRAGMA table_info(ai_usage)').all().some(c=>c.name==='credits'))db.exec('ALTER TABLE ai_usage ADD COLUMN credits INTEGER NOT NULL DEFAULT 1');
  if(!db.prepare('PRAGMA table_info(tasks)').all().some(c=>c.name==='options_json'))db.exec('ALTER TABLE tasks ADD COLUMN options_json TEXT');
  if(!db.prepare('PRAGMA table_info(renders)').all().some(c=>c.name==='snapshot_json'))db.exec('ALTER TABLE renders ADD COLUMN snapshot_json TEXT');
@@ -33,5 +34,5 @@ CREATE TABLE IF NOT EXISTS project_workspaces(user_id TEXT NOT NULL REFERENCES u
 }
 export function assetPublic(a){return {id:a.id,name:a.name,kind:a.kind,mime:a.mime,size:a.size,duration:a.duration,width:a.width,height:a.height,url:`/api/projects/${a.project_id}/assets/${a.id}`,createdAt:a.created_at}}
 export function projectPublic(p){const out={id:p.id,name:p.name,version:p.version,createdAt:p.created_at,updatedAt:p.updated_at};if(typeof p.data_json==='string'){try{const d=JSON.parse(p.data_json),clips=Array.isArray(d.clips)?d.clips:[];out.summary={aspect:d.aspect||'9:16',clips:clips.length,texts:Array.isArray(d.texts)?d.texts.length:0,duration:+clips.reduce((t,c)=>t+Math.max(0,((+c.out||0)-(+c.in||0))/(+c.speed||1)),0).toFixed(2)}}catch{}}return out}
-export function renderPublic(r){return {id:r.id,projectId:r.project_id,status:r.status,resolution:r.resolution,progress:r.progress,error:r.error||null,downloadUrl:r.status==='completed'?`/api/renders/${r.id}/file`:null,createdAt:r.created_at,updatedAt:r.updated_at}}
+export function renderPublic(r){return {id:r.id,projectId:r.project_id,status:r.status,resolution:r.resolution,progress:r.progress,error:r.error||null,downloadUrl:r.status==='completed'&&r.stored_name?`/api/renders/${r.id}/file`:null,expired:r.status==='completed'&&!r.stored_name,createdAt:r.created_at,updatedAt:r.updated_at}}
 export function taskPublic(t){return {id:t.id,projectId:t.project_id,assetId:t.asset_id,kind:t.kind,status:t.status,progress:t.progress,stage:t.stage,error:t.error||null,createdAt:t.created_at,updatedAt:t.updated_at}}

@@ -52,6 +52,9 @@ export class RenderQueue{
  cancelProject(id){for(const row of this.db.prepare("SELECT id FROM renders WHERE project_id=? AND status IN ('queued','running')").all(id))this.cancel(row.id)}
  async pump(){if(this.active||this.closing)return;const id=this.jobs.shift();if(!id)return;let release;this.idle=new Promise(resolve=>release=resolve);this.active=id;try{await this.execute(id)}catch(e){const row=this.db.prepare('SELECT status FROM renders WHERE id=?').get(id);if(row&&row.status!=='cancelled'){console.error('[render]',id,e.message);this.db.prepare("UPDATE renders SET status='failed',error=?,updated_at=? WHERE id=?").run(String(e.message||'Rendering failed').slice(0,250),now(),id);this.emit(id)}}finally{this.active=null;this.currentProcess=null;release();this.idle=null;this.pump()}}
  async execute(id){const job=this.db.prepare('SELECT * FROM renders WHERE id=?').get(id);if(!job||job.status!=='queued')return;const project=this.db.prepare('SELECT * FROM projects WHERE id=? AND user_id=?').get(job.project_id,job.user_id);const user=this.db.prepare('SELECT id FROM users WHERE id=?').get(job.user_id);if(!project||!user)throw Error('Project was removed');const data=JSON.parse(job.snapshot_json||project.data_json);const {source,music,duration}=validateRender(this.db,project,user,data);
+ // sources may live only in the bucket: bring them into the local cache first, and keep room for the output
+ if(this.store){for(const m of new Map([...source.map(s=>[s.media.id,s.media]),...(music?[[music.id,music]]:[])]).values())await this.store.ensureLocal(m.stored_name,m.remote);if(!await this.store.makeRoom(Math.min(2*1024**3,duration*1.5e6),this.store.isRemote))throw Error('The server is short on storage right now. Try the export again in a few minutes.')}
+ if(this.db.prepare('SELECT status FROM renders WHERE id=?').get(id)?.status!=='queued')return;// cancelled while sources were being fetched
  this.db.prepare("UPDATE renders SET status='running',updated_at=? WHERE id=?").run(now(),id);
  this.emit(id);
  const temp=await mkdtemp(path.join(os.tmpdir(),'replotre-render-'));const outputName=`renders/${id}.mp4`,output=path.join(this.dataDir,outputName);await mkdir(path.dirname(output),{recursive:true});
@@ -118,7 +121,7 @@ export class RenderQueue{
  await this.ffmpeg(args,id,duration);
  if(this.db.prepare('SELECT status FROM renders WHERE id=?').get(id)?.status!=='running')throw Error('Render cancelled');
  const st=await stat(output);if(st.size<1000)throw Error('Render output is empty');
- this.db.prepare("UPDATE renders SET status='completed',stored_name=?,progress=100,updated_at=? WHERE id=?").run(outputName,now(),id);
+ this.db.prepare("UPDATE renders SET status='completed',stored_name=?,progress=100,updated_at=? WHERE id=?").run(outputName,now(),id);this.onStored?.('renders',id,outputName,'video/mp4');
  this.emit(id);
  }catch(e){await rm(output,{force:true}).catch(()=>{});throw e}finally{await rm(temp,{recursive:true,force:true}).catch(()=>{})}
  }
