@@ -19,20 +19,20 @@ const W=360,H=640,FPS=24,SECONDS=6;
 
 /* Footage (Mixkit free licence, see assets/demo/CREDITS.md) and demo copy for each template. */
 const SHOTS={
- 'crimson':{zoom:.74,clip:'vlog.mp4',title:'matter how much',hero:'content',caption:'it does not matter how much content you post'},
- 'candlelit':{zoom:.74,clip:'looks.mp4',title:'every move is',hero:'minimal.',title2:'keep it',hero2:'simple.',card:'',caption:'keep every move simple and minimal'},
- 'motion-deck':{clip:'vlog.mp4',title:'I bet I could do a',hero:'SHORTER',items:['Essay','Draft','Edit','Post'],chips:['Essay','13 rules'],caption:'a lot of people never start'},
- 'beat-keyword':{clip:'export.mp4',title:'dressed in',items:['LOVE','BOLD','RED','LOUD'],caption:'dressed in love every single day'},
- 'hero-float':{clip:'friends.mp4',title:'Introducing',hero:'Made to glow',cta:'Shop now'},
- 'field-journal':{clip:'looks.mp4',hero:'The moments between',caption:'the small moments are the whole story'},
- 'editorial':{clip:'friends.mp4',hero:'Nothing extra',lower:'Chapter one',caption:'nothing extra just the two of us'},
- 'cinematic-wide':{clip:'friends.mp4',hero:'A different perspective',lower:'Chapter I',caption:'see it from a different angle'},
- 'neon-pulse':{clip:'export.mp4',items:['NIGHT','DRIVE','GLOW','LOUD'],caption:'turn it up all night long'},
- 'pop-captions':{clip:'vlog.mp4',cta:'Follow for more',caption:'watch this before you post your next video'},
- 'documentary':{clip:'vlog.mp4',hero:'Field notes',quote:'Every place keeps a story.',caption:'this is where it all started for me'},
- 'quote-card':{clip:'looks.mp4',quote:'Make it simple, but significant.',caption:''},
- 'interview-glow':{clip:'vlog.mp4',title:'make your words',hero:'powerful',title2:'and your story',hero2:'unique',caption:'make your words powerful and your story unique'},
- 'property-reel':{zoom:.74,clip:'looks.mp4',title:'your next chapter',items:['HOME','LIGHT','SPACE','CALM'],cta:'Book a viewing',caption:'step inside your next chapter'}
+ 'interview-glow':{clip:'vlog.mp4',caption:'I only have followers because I post every single day',emph:['followers','post','day']},
+ 'pop-captions':{clip:'vlog.mp4',caption:'watch this before you post your next video'},
+ 'crimson':{clip:'vlog.mp4',caption:'it does not matter how much content you post',emph:['content','post']},
+ 'beat-keyword':{clip:'export.mp4',caption:'dressed in love every single day'},
+ 'hero-float':{clip:'looks.mp4',caption:'this colour changed my whole look',emph:['colour','look']},
+ 'property-reel':{clip:'looks.mp4',caption:'step inside your next chapter today',emph:['inside','chapter']},
+ 'neon-pulse':{clip:'export.mp4',caption:'turn it up all night long'},
+ 'motion-deck':{clip:'vlog.mp4',caption:'most people never start so just begin',emph:['start','begin']},
+ 'editorial':{clip:'friends.mp4',caption:'nothing extra just the two of us',emph:['nothing','two']},
+ 'candlelit':{clip:'looks.mp4',caption:'keep every move simple and soft',emph:['simple','soft']},
+ 'field-journal':{clip:'looks.mp4',caption:'the small moments are the whole story',emph:['moments','story']},
+ 'cinematic-wide':{clip:'friends.mp4',caption:'see it from a different angle',emph:['different','angle']},
+ 'documentary':{clip:'vlog.mp4',caption:'this is where it all started for me',emph:['started']},
+ 'quote-card':{clip:'looks.mp4',caption:'make it simple but make it count',emph:['simple','count']}
 };
 
 const page=`<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000">
@@ -47,6 +47,7 @@ window.prepare=(id,shot,duration)=>{
  const inst=C.build(id,{duration,title:shot.title||shot.hero||'',words:words(shot.caption,.4,duration-.2),beats});
  const heads=inst.elements.filter(e=>e.type==='headline');
  for(const e of inst.elements){
+  if(e.type==='captions'&&shot.emph)e.emphasis=shot.emph;
   // Templates with two headlines show them one after the other: keep that order, never stack them.
   // In a short preview, two headlines share the loop evenly.
   if(e.type==='headline'){const k=heads.indexOf(e),half=duration/2;

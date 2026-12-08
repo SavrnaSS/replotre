@@ -2,7 +2,7 @@
 (function(root){
 'use strict';
 const TOOLS=['media','intelligence','templates','text','audio','brand','variants','effects','transitions'];
-const FILTERS=['all','depth','captions','ads','film'];
+const FILTERS=['all','key','word','vertical','wide'];
 const record=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const pick=(v,values,fallback)=>values.includes(v)?v:fallback;
 const number=(v,min,max,fallback=0)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;

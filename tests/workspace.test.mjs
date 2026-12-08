@@ -49,6 +49,6 @@ test('project and account deletion remove saved workspace access',t=>{const {db}
 });
 
 test('the active project and workspace survive a database restart',t=>{const {db,file}=fixture(t);
- saveWorkspace(db,'alice','b',{version:1,tool:'templates',playhead:7.5,templates:{filter:'ads',view:'list'}},{activate:true});db.close();
- const reopened=openDatabase(file);try{const saved=readActiveWorkspace(reopened,'alice');assert.equal(saved.projectId,'b');assert.equal(saved.state.tool,'templates');assert.equal(saved.state.playhead,7.5);assert.equal(saved.state.templates.filter,'ads');assert.equal(saved.state.templates.view,'list')}finally{reopened.close()}
+ saveWorkspace(db,'alice','b',{version:1,tool:'templates',playhead:7.5,templates:{filter:'word',view:'list'}},{activate:true});db.close();
+ const reopened=openDatabase(file);try{const saved=readActiveWorkspace(reopened,'alice');assert.equal(saved.projectId,'b');assert.equal(saved.state.tool,'templates');assert.equal(saved.state.playhead,7.5);assert.equal(saved.state.templates.filter,'word');assert.equal(saved.state.templates.view,'list')}finally{reopened.close()}
 });

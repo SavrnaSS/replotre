@@ -177,7 +177,7 @@ function authBody(){if(isRecovery())return recoveryBody();const reg=S.authMode==
 const WALL=['crimson','editorial','neon-pulse','candlelit','pop-captions','documentary','hero-float','field-journal','beat-keyword','cinematic-wide','motion-deck','quote-card'];
 function wall(){if(document.documentElement.classList.contains('lite'))return '';const phone=!matchMedia('(min-width:721px)').matches;
  const cols=(phone?[0,1,2]:[0,1,2,3,4,5]).map(c=>[0,1,2,3].map(r=>(phone?WALL.slice(0,6):WALL)[(c*5+r*3)%(phone?6:WALL.length)]));
- return `<div class="au-wall${phone?' is-phone':''}" aria-hidden="true"><div class="au-wall-grid">${cols.map((col,c)=>`<div class="au-col" style="--d:${55+c%3*12}s;--o:${-(c*7)}s">${[...col,...col].map(id=>`<img src="/assets/templates/${id}.jpg" alt="" loading="lazy" decoding="async" width="360" height="640">`).join('')}</div>`).join('')}</div></div>`}
+ return `<div class="au-wall${phone?' is-phone':''}" aria-hidden="true"><div class="au-wall-grid">${cols.map((col,c)=>`<div class="au-col" style="--d:${55+c%3*12}s;--o:${-(c*7)}s">${[...col,...col].map(id=>`<img src="/assets/templates/${id}.jpg?v=3" alt="" loading="lazy" decoding="async" width="360" height="640">`).join('')}</div>`).join('')}</div></div>`}
 /* The backdrop (glow + drifting template wall) is drawn once and kept: taps and tab switches only redraw the card,
    so the wall never restarts or reloads its images. */
 function stageOf(el){let st=el.querySelector(':scope>.ob-stage');if(st)return st;
@@ -212,10 +212,10 @@ function readyBody(){const d=S.ob.data,C=window.ReplotreTemplateCatalog,[w,h]=(d
   <div class="rd-next"><p class="ob-label">Start with</p><div class="rd-starts">${starts.map(([a,i,t,sub])=>`<button type="button" class="rd-start${a===firstStart?' is-rec':''}" data-ob="finish" data-start="${a}"><span class="rd-start-ico">${ico(i)}</span><span><strong>${t}</strong><small>${sub}</small></span>${a===firstStart?'<em>Suggested</em>':''}</button>`).join('')}</div></div>
   <div class="rd-setup"><p class="ob-label">Your setup</p>
   <div class="rd-card">
-   <div class="rd-stage" aria-hidden="true"><div class="obp-frame" style="--fw:${(w*k).toFixed(0)}px;--fh:${(h*k).toFixed(0)}px"><img src="/assets/templates/${esc(previewPoster(d))}.jpg" alt=""><span class="obp-cap obp-cap-${cs}">${CAP_DEMO[cs]}</span><span class="obp-ar">${esc(d.aspect||'9:16')}</span></div></div>
+   <div class="rd-stage" aria-hidden="true"><div class="obp-frame" style="--fw:${(w*k).toFixed(0)}px;--fh:${(h*k).toFixed(0)}px"><img src="/assets/templates/${esc(previewPoster(d))}.jpg?v=3" alt=""><span class="obp-cap obp-cap-${cs}">${CAP_DEMO[cs]}</span><span class="obp-ar">${esc(d.aspect||'9:16')}</span></div></div>
    <div class="rd-rows">
     ${row('image','Look',d.aspect?`<span>${esc(d.aspect)} ${esc(LABEL.aspect[d.aspect])}</span>${d.captionStyle?`<span>${esc(LABEL.captionStyle[d.captionStyle])} captions</span>`:''}`:'','style')}
-    ${row('sparkles','Pinned templates',favs.length?`<span class="rd-thumbs">${favs.map(t=>`<img src="/assets/templates/${esc(t.id)}.jpg" alt="" title="${esc(t.name)}">`).join('')}</span><span class="rd-plain">${esc(favs.map(t=>t.name).join(', '))}</span>`:'','style')}
+    ${row('sparkles','Pinned templates',favs.length?`<span class="rd-thumbs">${favs.map(t=>`<img src="/assets/templates/${esc(t.id)}.jpg?v=3" alt="" title="${esc(t.name)}">`).join('')}</span><span class="rd-plain">${esc(favs.map(t=>t.name).join(', '))}</span>`:'','style')}
     ${row('clapperboard','You make',chips('goals'),'work')}
     ${row('shield-check','Plan',`<span class="${plan.id!=='free'?'is-paid':''}">${esc(plan.name)}</span>`,'plan',plan.id==='free'?`<button type="button" class="rd-edit is-up" data-ob="edit" data-step="${stepOf('plan')}">Upgrade</button>`:'')}
    </div>
@@ -271,7 +271,7 @@ function obPreview(){const d=S.ob.data,i=S.ob.step,id=STEPS[i].id;
  const tpls=(d.favoriteTemplates||[]).map(x=>window.ReplotreTemplateCatalog?.get(x)?.name).filter(Boolean);
  return `<aside class="obp" aria-label="Your studio preview"><div class="obp-card">
   <div class="obp-head"><span class="obp-avatar" aria-hidden="true">${esc((name||'R')[0].toUpperCase())}</span><div><strong class="obp-name">${esc(name||'Your studio')}</strong><small>${esc(role||'Live preview')}</small></div><span class="obp-live" aria-hidden="true"><i></i>Live</span></div>
-  <div class="obp-stage${id==='about'?' is-active':''}" aria-hidden="true"><div class="obp-frame" style="--fw:${(w*k).toFixed(0)}px;--fh:${(h*k).toFixed(0)}px"><img src="/assets/templates/${esc(poster)}.jpg" alt=""><span class="obp-cap obp-cap-${cs}">${CAP_DEMO[cs]}</span><span class="obp-ar">${esc(d.aspect||'9:16')}</span></div></div>
+  <div class="obp-stage${id==='about'?' is-active':''}" aria-hidden="true"><div class="obp-frame" style="--fw:${(w*k).toFixed(0)}px;--fh:${(h*k).toFixed(0)}px"><img src="/assets/templates/${esc(poster)}.jpg?v=3" alt=""><span class="obp-cap obp-cap-${cs}">${CAP_DEMO[cs]}</span><span class="obp-ar">${esc(d.aspect||'9:16')}</span></div></div>
   <dl class="obp-facts">
    ${row('Look',d.aspect?`<span>${esc(d.aspect)} ${esc(LABEL.aspect[d.aspect])}</span>${d.captionStyle?`<span>${esc(LABEL.captionStyle[d.captionStyle])}</span>`:''}${tpls.length?`<span>${esc(tpls.length)} favourite${tpls.length>1?'s':''}</span>`:''}`:'',id==='about')}
   </dl>${obSummary(d)}</div>

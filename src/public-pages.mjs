@@ -64,17 +64,17 @@ export const publicPages = [
   {
     path: '/video-templates', label: 'Video editing templates', kind: 'feature',
     title: 'Editable Video Templates & Motion Styles | Replotre',
-    description: 'Apply editable video templates, color looks and motion titles to your footage. Explore caption styles, cinematic frames and AI-assisted styling in Replotre.',
+    description: 'Apply caption templates to your footage: bold word-by-word captions with a coloured highlight on the key words, plus a matching colour grade. AI-assisted styling in Replotre.',
     heading: 'Give your footage a look you can make your own.',
     intro: 'Start with a video template, then edit the color, text and motion to fit your footage. Replotre’s template gallery brings visual starting points into the same timeline as the rest of your edit.',
     sections: [
       { id: 'looks', title: 'Start with the story and choose a style', paragraphs: [
-        'The gallery includes looks such as Crimson Studio, Candlelit, Motion Deck, Beat Keyword and Hero Float. Some are built around expressive titles; others emphasize caption treatments, a documentary feel or cinematic framing. Choose a style that supports your message before adjusting its details.',
-        'Templates can add a color grade, a backdrop treatment and timed motion elements. Depending on the look, these can include kinetic headlines, keyword changes, caption highlights, lower thirds, progress elements or film treatments. The available elements appear in the template panel for editing.',
+        'The gallery is a set of caption styles such as Lime Pop, Word Pop, Electric Blue, Cream Reel and Cinema Captions. Each one sets bold captions over your speech and puts the key word of every line in a coloured highlight, or moves the highlight word by word as you talk. Choose a style that suits your footage before adjusting its details.',
+        'Each template adds a caption track timed to your transcript and a matching colour grade. You can change the highlight colour, font, caption style and key words in the template panel.',
       ] },
       { id: 'customize', title: 'Refine the result on your timeline', paragraphs: [
         'Replace sample wording with your message, check text placement around faces and adjust color for the source shot. A template is a starting point, so preview the opening, every cut and the ending after applying it. Applying or removing a template is an undoable action.',
-        'Templates marked Depth can place type behind a person using an on-device segmentation model. Segmentation quality depends on the footage; inspect hair, hands and movement against the background before publishing.',
+        'Captions follow the transcript, so check spelling of names and terms before publishing. Templates keep the frame clear: captions sit in the lower part of the picture, away from most faces.',
       ] },
       { id: 'workflow', title: 'How to apply a video template', steps: [
         'Sign in to Studio, choose a plan and add footage to your project.',

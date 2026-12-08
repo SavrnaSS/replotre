@@ -15,17 +15,17 @@ const analyses=()=>new Map([['m1',{hasAudio:true,beats:[2.5,3,3.5,11,12],scenes:
 test('every catalog template builds a valid, renderable instance', ()=>{
  for(const t of Catalog.TEMPLATES){
   const inst=Catalog.build(t.id,{duration:12,title:'Hello there',words:[{w:'consistency',t:1,d:.4}],beats:[.5,1,1.5]});
-  assert.ok(inst.elements.length>=2,t.id);
+  assert.equal(inst.elements.length,1,t.id);assert.equal(inst.elements[0].type,'captions');assert.equal(inst.needsSubject,false);
   for(const e of inst.elements){assert.ok(Catalog.ELEMENT_TYPES.includes(e.type));assert.ok(e.start>=0&&e.start<12);assert.ok(e.start+e.duration<=12.001,`${t.id} ${e.type} overruns`)}
   assert.deepEqual(Catalog.sanitize(inst),inst,'sanitize is idempotent');
  }
 });
 
 test('sanitize clamps hostile input and project validation stores the clean template', ()=>{
- const dirty={id:'crimson',style:{accent:'red',backdrop:9,font:'comic'},grade:{brightness:999},elements:[{type:'script',start:0},{type:'headline',start:-4,duration:1e9,text:'x'.repeat(900),position:'sideways'}]};
+ const dirty={id:'crimson',style:{accent:'red',backdrop:9,font:'comic'},grade:{brightness:999},elements:[{type:'script',start:0},{type:'headline',start:0,duration:2,text:'big'},{type:'captions',start:-4,duration:1e9,text:'x'.repeat(900),position:'sideways',variant:'stack'}]};
  const clean=Catalog.sanitize(dirty);
- assert.equal(clean.elements.length,1);assert.equal(clean.elements[0].text.length,160);assert.equal(clean.elements[0].position,'center');
- assert.equal(clean.style.accent,Catalog.get('crimson').style.accent);assert.equal(clean.style.backdrop,1);assert.equal(clean.grade.brightness,140);
+ assert.equal(clean.elements.length,1,'only captions survive');assert.equal(clean.elements[0].type,'captions');assert.equal(clean.elements[0].text.length,160);assert.equal(clean.elements[0].position,'center');assert.equal(clean.elements[0].variant,'pill');
+ assert.equal(clean.style.accent,Catalog.get('crimson').style.accent);assert.equal(clean.style.backdrop,1);assert.equal(clean.needsSubject,false);assert.equal(clean.grade.brightness,140);
  const p={...baseProject(),template:dirty};validateProject(p);assert.equal(p.template.elements.length,1);
  assert.throws(()=>validateProject({...baseProject(),template:'nope'}),/Invalid template/);
 });
@@ -38,7 +38,7 @@ test('timeline context maps transcript words, beats and scenes through trims and
  assert.ok(ctx.scenes.includes(4)&&ctx.scenes.includes(2));
  const local=localTemplate('crimson',ctx);
  const captions=local.template.elements.find(e=>e.type==='captions');
- assert.equal(captions.words.length,4);assert.equal(local.template.elements[0].text,'consistency');
+ assert.equal(captions.words.length,4);assert.ok(captions.emphasis.includes('consistency'),'key words get the highlight');
 });
 
 test('Claude planner sends a grounded structured-output request and grounds the reply', async()=>{
@@ -68,26 +68,18 @@ test('Claude planner sends a grounded structured-output request and grounds the 
   assert.equal(sent.body.thinking,undefined);
   const text=sent.body.messages[0].content.at(-1).text;
   assert.match(text,/consistency/);assert.match(text,/<editor_data>/);
-  assert.equal(result.engine,'claude');assert.equal(result.template.id,'crimson');assert.equal(result.template.name,'Crimson Studio');
+  assert.equal(result.engine,'claude');assert.equal(result.template.id,'crimson');assert.equal(result.template.name,'Crimson Pop');
   const cap=result.template.elements.find(e=>e.type==='captions');
   assert.equal(cap.duration,6,'clamped to the timeline');assert.equal(cap.words.length,4,'word timings come from the transcript, not the model');
-  const kw=result.template.elements.find(e=>e.type==='keyword');assert.deepEqual(kw.beats,[1,1.5,4.5],'beats come from analysis');
+  assert.ok(!result.template.elements.some(e=>e.type!=='captions'),'big-text elements from the model are dropped');
  }finally{server.close();if(prev.key===undefined)delete process.env.ANTHROPIC_API_KEY;else process.env.ANTHROPIC_API_KEY=prev.key;if(prev.url===undefined)delete process.env.ANTHROPIC_BASE_URL;else process.env.ANTHROPIC_BASE_URL=prev.url}
 });
 
-test('templates fill the timeline: headlines pop on spoken key words, placeholder copy without a transcript', ()=>{
+test('caption templates: one track over the whole timeline, highlight on spoken key words', ()=>{
  const words='so it does not matter how much content you post if nobody watches consistency is everything and honestly growth takes time'.split(' ').map((w,i)=>({w,t:+(.3+i*.38).toFixed(2),d:.33}));
- const synced=Catalog.build('crimson',{duration:9,words});
- const heads=synced.elements.filter(e=>e.type==='headline');
- assert.ok(heads.length>=2,'several headline pops');
- const content=heads.find(e=>e.text==='content');assert.ok(content,'picks a spoken key word');
- assert.ok(Math.abs(content.start-(words.find(w=>w.w==='content').t-.12))<.01,'pops just before the word is spoken');
- assert.match(content.sub,/how much$/,'kicker is the words leading into it');
- for(const e of heads)assert.ok(!['does','much','about'].includes(e.text.toLowerCase()),'filler words are never headlines');
+ for(const t of Catalog.TEMPLATES){const inst=Catalog.build(t.id,{duration:9,words});const [cap]=inst.elements;
+  assert.equal(cap.start,0);assert.equal(cap.duration,9);assert.equal(cap.words.length,words.length);assert.ok(['pill','pillword'].includes(cap.variant),t.id);
+  for(const k of cap.emphasis)assert.ok(!['so','it','does','not','how','much','you','if','is','and'].includes(k),'fillers never get the highlight')}
  const plain=Catalog.build('interview-glow',{duration:9,title:'',words:[]});
- const pops=plain.elements.filter(e=>e.type==='headline');
- assert.ok(pops.length>=3,'placeholder pops spread across the clip');
- assert.ok(pops.at(-1).start>5,'motion reaches the end of the timeline');
- const kw=Catalog.build('beat-keyword',{duration:9,words}).elements.find(e=>e.type==='keyword');
- assert.equal(kw.items.length,kw.beats.length,'keyword swaps exactly when each word is spoken');
+ assert.equal(plain.elements.length,1);assert.equal(plain.elements[0].words.length,0,'waits for a transcript instead of inventing captions');
 });

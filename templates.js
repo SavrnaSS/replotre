@@ -154,7 +154,7 @@ const R={
   c.strokeStyle=s.ink;c.beginPath();c.moveTo(x+pad,by);c.lineTo(x+pad+(pw-pad*2)*prog,by);c.stroke();c.fillStyle=s.ink;c.beginPath();c.arc(x+pad+(pw-pad*2)*prog,by,pw*.025,0,7);c.fill();
   c.restore()},
  captions(c,e,lt,info){const {w,h}=info,s=info.template.style,t=info.time;const groups=captionGroups(e);if(!groups.length)return;
-  const g=groups.find(x=>t>=x.start&&t<x.end+.12);if(!g)return;if(e.variant==='stack')return stackCaption(c,e,g,info);const emph=new Set(e.emphasis);const v=e.variant==='standard'?'minimal':e.variant;
+  const g=groups.find(x=>t>=x.start&&t<x.end+.12);if(!g)return;if(e.variant==='pill'||e.variant==='pillword'||e.variant==='standard'||e.variant==='stack')return pillCaption(c,e,g,info);const emph=new Set(e.emphasis);const v=e.variant==='standard'?'minimal':e.variant;
   const base=w*(v==='box'||v==='outline'?.075:.058),upper=v==='box'||v==='outline';c.save();c.textBaseline='middle';
   const fontFor=(wd,active)=>{const ac=emph.has(cleanWord(wd));if(v==='script'&&ac)return font(s.accentFont==='script'?'script':'serif',base*1.35,{italic:s.accentFont!=='script'});return font(v==='minimal'?'sans':'sans',base*(active&&v!=='minimal'?1.06:1),{weight:v==='minimal'?600:900})};
   const words=g.words.map(([wd,ws,wdur])=>({wd:upper?wd.toUpperCase():wd,ws,active:t>=ws&&t<ws+Math.max(wdur,.12),spoken:t>=ws}));
@@ -208,32 +208,42 @@ const R={
   if(e.sub){c.font=font('mono',w*.028,{weight:600});c.fillText(e.sub.toUpperCase(),x,y+(top?w*.05:-w*.055))}if(e.variant!=='minimal'&&Math.floor(info.time*1.6)%2===0){c.textAlign=top?'right':'left';c.fillStyle='#ff4040';c.shadowColor='rgba(255,40,40,.7)';c.fillText('● REC',top?w*.94:w*.06,y)}c.restore()}
 };
 const groupCache=new WeakMap();
-/* Reel-style stacked captions: each phrase becomes a small block, left-aligned, with one hero word set huge in the
-   accent colour and the words around it small, bold and lowercase. Words rise in one by one as they're spoken. Pure
-   canvas text, so it costs nothing beyond the captions that were already drawn. */
-const STACK_SKIP=new Set(['the','and','but','that','this','with','from','have','just','your','you','are','was','were','they','them','then','than','what','when','its','it’s',"it's",'our','for','not','all','can','will','into','out','about','been','very','really','like','some','because','recently','actually','literally','basically','something','everything','going','gonna','there','their','here','where','which','would','could','should']);
-function heroIndex(words,emph){let best=-1,score=-1;words.forEach(([wd],i)=>{const k=cleanWord(wd);if(!k)return;const sc=(emph.has(k)?100:0)+(STACK_SKIP.has(k)?-50:0)+k.length;if(sc>score){score=sc;best=i}});return best}
-function stackCaption(c,e,g,info){const {w,h}=info,s=info.template.style,t=info.time,emph=new Set(e.emphasis);
- const hi=heroIndex(g.words,emph),parts=[g.words.slice(0,hi),[g.words[hi]],g.words.slice(hi+1)];
- const kind=s.font==='script'?'condensed':s.font,maxW=w*.84,x0=w*.08;
- const hero=g.words[hi][0].replace(/[.,!?;:]+$/,'').toUpperCase();
- const big=fitSize(c,[hero],kind,maxW,h*.092);c.font=font(kind,big);const hm=c.measureText(hero),hAsc=hm.actualBoundingBoxAscent||big*.72,hDesc=hm.actualBoundingBoxDescent||big*.04;
- const line=ws=>ws.map(x=>x[0].toLowerCase()).join(' ');
- let small=Math.min(big*.5,w*.082);small=Math.min(small,fitSize(c,[line(parts[0]),line(parts[2])].filter(Boolean),'sans',maxW,small,{weight:800}));
- const sAsc=small*.74,gapS=small*.18,lines=[];
- if(parts[0].length)lines.push({ws:parts[0],size:small,asc:sAsc,desc:small*.22,hero:false});
- lines.push({ws:parts[1],size:big,asc:hAsc,desc:hDesc,hero:true});
- if(parts[2].length)lines.push({ws:parts[2],size:small,asc:sAsc,desc:small*.22,hero:false});
- const total=lines.reduce((n,l)=>n+l.asc+l.desc,0)+gapS*(lines.length-1),ctaOn=info.template.elements.some(x=>x.type==='cta'&&t>=x.start&&t<x.start+x.duration),anchor=ctaOn?.95:e.position==='lower'?.76:e.position==='center'?.55:.84;
- let y=Math.min(h*anchor,h*(.95-(s.letterbox||0)))-total;
- const out=Math.max(0,Math.min(1,(t-g.end)/.12));c.save();c.globalAlpha*=1-out;c.textBaseline='alphabetic';c.textAlign='left';
- for(const l of lines){y+=l.asc;let x=x0;
-  for(const [wd,ws] of l.ws){const label=l.hero?hero:wd.toLowerCase();c.font=l.hero?font(kind,l.size):font('sans',l.size,{weight:800});const ww=c.measureText(label).width;
-   const k=ease(Math.max(0,Math.min(1,(t-ws+.04)/.16)));if(k>0){c.save();c.globalAlpha*=k;const lift=(1-k)*l.size*.35;
-    if(l.hero){const punch=1+.06*Math.exp(-Math.max(0,t-ws)*12);c.translate(x,y+lift);c.scale(punch,punch);textShadow(c,info,1.1);c.fillStyle=s.accent;c.fillText(label,0,0)}
-    else{textShadow(c,info,.7);c.fillStyle=emph.has(cleanWord(wd))?s.accent:s.ink;c.fillText(label,x,y+lift)}c.restore()}
-   x+=ww+l.size*.26}
-  y+=l.desc+gapS}
+/* Highlight captions: bold white uppercase lines, one word set in an accent-coloured pill.
+   pill:     the phrase's key word (a transcript keyword, else its strongest word) gets the pill, on its own line,
+             and the pill pops on the instant that word is spoken.
+   pillword: the pill jumps to each word as it is spoken.
+   Text colour on the pill is picked for contrast, sizes follow the frame (vertical or widescreen), and nothing here
+   needs segmentation or any network call, so it costs nothing beyond drawing text. */
+const CAP_SKIP=new Set(['the','and','but','that','this','with','from','have','just','your','you','are','was','were','they','them','then','than','what','when','its','it’s',"it's",'our','for','not','all','can','will','into','out','about','been','very','really','like','some','because','recently','actually','literally','basically','going','gonna','there','their','here','where','which','would','could','should','yeah','okay','so','a','an','i','im',"i'm",'to','of','in','on','at','is','it','my','me','we','he','she','do','be','if','or','as','by','up','um','uh']);
+function heroIndex(words,emph){let best=-1,score=2;words.forEach(([wd],i)=>{const k=cleanWord(wd);if(!k)return;const sc=(emph.has(k)?100:0)+(CAP_SKIP.has(k)?-50:0)+Math.min(k.length,10);if(sc>score){score=sc;best=i}});return best}
+const lum=hex=>{const n=parseInt(String(hex).slice(1),16);if(!Number.isFinite(n))return 1;const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(n>>16&255)+.7152*f(n>>8&255)+.0722*f(n&255)};
+function pillCaption(c,e,g,info){const {w,h}=info,s=info.template.style,t=info.time,emph=new Set(e.emphasis),follow=e.variant==='pillword';
+ const unit=Math.min(w,h*.75)*.084,kind=s.font==='condensed'?'condensed':'sans',fnt=sz=>font(kind,sz,{weight:900});
+ const words=g.words.map(([wd,ws,d])=>({label:String(wd).replace(/[,.;:"“”]+$/g,'').replace(/^["“]+/,'').toUpperCase(),ws,end:ws+Math.max(d,.12)})).filter(x=>x.label);if(!words.length)return;
+ // Which word wears the pill right now.
+ let pi=-1;if(follow){for(let i=0;i<words.length;i++)if(t>=words[i].ws-.03)pi=i}else pi=heroIndex(g.words,emph);
+ const hero=follow?-1:pi;// pill mode: the key word sits on its own line
+ const maxW=Math.min(w*.88,unit*13),gap=unit*.3,padX=unit*.3;c.font=fnt(unit);
+ const wid=words.map(x=>c.measureText(x.label).width);
+ const lines=[];let cur=[],cw=0;const push=()=>{if(cur.length)lines.push({idx:cur,w:cw});cur=[];cw=0};
+ words.forEach((x,i)=>{const ww=wid[i]+(i===pi?padX*2:0);
+  if(i===hero&&i>0&&words.length>2)push();// break before the key word: "I ONLY HAVE / FOLLOWERS"
+  if(cur.length&&cw+gap+ww>maxW)push();cw+=(cur.length?gap:0)+ww;cur.push(i)});push();
+ const lh=unit*1.42,total=lines.length*lh,letter=h*(s.letterbox||0);
+ let top=h*(POS_Y[e.position]??.7)-total/2;top=Math.max(letter+unit,Math.min(top,h-letter-unit*.9-total));
+ const k=ease((t-g.start)/.14),out=Math.max(0,Math.min(1,(t-g.end-.05)/.1)),dark=lum(s.accent)>.45;
+ c.save();c.globalAlpha*=k*(1-out);c.textBaseline='middle';c.textAlign='left';c.font=fnt(unit);c.lineJoin='round';
+ const sc=.9+.1*k;c.translate(w/2,top+total/2);c.scale(sc,sc);c.translate(-w/2,-(top+total/2));
+ lines.forEach((l,li)=>{let x=w/2-l.w/2;const y=top+li*lh+lh/2;
+  for(const i of l.idx){const it=words[i],on=i===pi,ww=wid[i]+(on?padX*2:0);
+   if(on){const since=Math.max(0,t-it.ws),grow=follow?1:ease(since/.12),pop=1+.1*Math.exp(-since*14);
+    if(t>=it.ws-.03||follow){c.save();c.translate(x+ww/2,y);c.scale(pop*(.6+.4*grow),pop);
+     if(s.glow>.3){c.shadowColor=s.accent;c.shadowBlur=unit*.9*s.glow}else{c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=unit*.35;c.shadowOffsetY=unit*.06}
+     c.fillStyle=s.accent;rr(c,-ww/2,-unit*.66,ww,unit*1.3,unit*.26);c.fill();c.shadowColor='transparent';
+     c.fillStyle=dark?'#111111':'#ffffff';c.fillText(it.label,-ww/2+padX,unit*.04);c.restore();x+=ww+gap;continue}}
+   // Plain word (also the key word before it is spoken, drawn where the pill will appear).
+   const px=on?x+padX:x;c.save();c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=unit*.3;c.shadowOffsetY=unit*.05;c.lineWidth=unit*.17;c.strokeStyle='rgba(0,0,0,.82)';c.strokeText(it.label,px,y);c.restore();
+   c.fillStyle=s.ink||'#ffffff';c.fillText(it.label,px,y);x+=ww+gap}});
  c.restore()}
 function captionGroups(e){let g=groupCache.get(e);if(g)return g;g=[];let cur=null;
  for(const wd of e.words||[]){const [text,t,d]=wd;if(!cur||t-cur.end>.55||cur.words.length>=4||/[.!?]$/.test(cur.words.at(-1)[0])){cur={start:t,end:t+d,words:[]};g.push(cur)}cur.words.push(wd);cur.end=t+d}
@@ -329,15 +339,15 @@ function paintPreview(canvas,def,time,instance){const w=canvas.width,h=canvas.he
 
 /* ---------- Panel ---------- */
 const ui={filter:'all',query:'',busy:null,brief:'',claudeOn:true,status:null,statusLoaded:false,selected:null,editSession:false,open:{look:true,effects:false,elements:true,refit:false},aiOpen:false,view:(()=>{try{return localStorage.getItem('replotre_tpl_view')||'grid'}catch{return 'grid'}})()};
-const FILTERS=[['all','All'],['depth','Behind you'],['captions','Captions'],['ads','Product'],['film','Cinematic']];
-const inFilter=(d,f)=>f==='all'||(f==='depth'&&d.needsSubject)||(f==='captions'&&['pop-captions','crimson','neon-pulse','editorial','interview-glow','property-reel'].includes(d.id))||(f==='ads'&&['hero-float','quote-card','pop-captions','property-reel'].includes(d.id))||(f==='film'&&['field-journal','cinematic-wide','documentary','editorial','candlelit','property-reel'].includes(d.id));
+const FILTERS=[['all','All'],['key','Key word'],['word','Word by word'],['vertical','Vertical'],['wide','Widescreen']];
+const inFilter=(d,f)=>f==='all'||(f==='key'&&d.caption!=='pillword')||(f==='word'&&d.caption==='pillword')||(f==='vertical'&&d.ratio==='9:16')||(f==='wide'&&d.ratio!=='9:16');
 async function loadStatus(){if(ui.statusLoaded)return ui.status;ui.statusLoaded=true;try{const r=await fetch('/api/status',{credentials:'same-origin'});ui.status=await r.json()}catch{ui.status={}}rerender();return ui.status}
 const claudeReady=()=>!!ui.status?.claude&&!!Cloud()?.isConnected?.();
 function claudeHint(){if(!Cloud()?.isConnected?.())return 'Sign in to let AI fit templates to your transcript, beats and frames.';if(!ui.status?.claude)return 'AI styling is not set up on this server yet. Templates still lay out against your transcript and beats.';return `AI reads your transcript, beats, scene cuts and sampled frames, then writes copy and timing that match.`}
 let panelRoot=null;
 function rerender(){if(panelRoot&&panelRoot.isConnected&&panelRoot.querySelector('.tpl-panel'))renderPanel(panelRoot)}
-const PREVIEW_BASE='/assets/templates/';
-function previewMarkup(d){const poster=PREVIEW_BASE+(d.preview?.poster||`${d.id}.jpg`),video=PREVIEW_BASE+(d.preview?.video||`${d.id}.mp4`);
+const PREVIEW_BASE='/assets/templates/',PV='?v=3';// bump when previews are re-rendered
+function previewMarkup(d){const poster=PREVIEW_BASE+(d.preview?.poster||`${d.id}.jpg`)+PV,video=PREVIEW_BASE+(d.preview?.video||`${d.id}.mp4`)+PV;
  return `<img class="tpl-poster" src="${esc(poster)}" alt="" loading="lazy" decoding="async" width="360" height="640"><video class="tpl-video" data-tpl-video="${esc(d.id)}" data-src="${esc(video)}" poster="${esc(poster)}" muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video><span class="tpl-preview-progress" aria-hidden="true"><i></i></span>`}
 const PT_GLYPH='<span class="tpl-pt-ring" aria-hidden="true"></span><svg class="tpl-pt-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="tpl-pt-play" d="M7.6 4.6v14.8a1.2 1.2 0 0 0 1.84 1.02l11.6-7.4a1.2 1.2 0 0 0 0-2.04L9.44 3.58A1.2 1.2 0 0 0 7.6 4.6z"/><g class="tpl-pt-pause"><rect x="5.4" y="4.4" width="5" height="15.2" rx="1.6"/><rect x="13.6" y="4.4" width="5" height="15.2" rx="1.6"/></g></svg>';
 const ratioWord=r=>r==='16:9'?'Landscape':r==='4:5'?'Portrait':r==='1:1'?'Square':'Vertical';
@@ -359,10 +369,10 @@ function activeMarkup(t){const types=Catalog.ELEMENT_TYPES;const s=t.style;const
  const fx=`<div class="tpl-ranges">${[['backdrop','Backdrop',100],['wash','Colour wash',100],['vignette','Vignette',100],['grain','Grain',100],['glow','Glow',100],['leak','Light leak',100],['letterbox','Letterbox',20]].map(([k,l,max])=>`<label class="tpl-range"><span>${l}</span><input type="range" min="0" max="${max}" value="${Math.round(s[k]*100)}" data-tpl-style="${k}" style="--fill:${(Math.round(s[k]*100)/max*100).toFixed(1)}%"><output>${Math.round(s[k]*100)}</output></label>`).join('')}</div>
   <div class="tpl-toggles"><label class="tpl-pill-check"><input type="checkbox" data-tpl-style="flicker" ${s.flicker?'checked':''}><span>Candle flicker</span></label><label class="tpl-pill-check"><input type="checkbox" data-tpl-style="scanlines" ${s.scanlines?'checked':''}><span>Scanlines</span></label></div>`;
  const els=`<ol class="tpl-els">${t.elements.map((e,i)=>elementMarkup(e,i)).join('')}</ol>
-  <label class="tpl-add"><span>${ico('plus')} Add element</span><select data-tpl-action="add-element" aria-label="Add element"><option value="">Choose…</option>${types.map(x=>`<option value="${x}">${x.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase())}</option>`).join('')}</select></label>`;
- const refit=`<div class="tpl-refit"><textarea rows="2" maxlength="400" placeholder="Optional direction, e.g. punchier copy, keyword on every beat" data-tpl-brief="refit">${esc(t.brief||'')}</textarea><button class="tpl-claude" type="button" data-tpl-action="refit" ${claudeReady()&&t.id!=='custom'&&!ui.busy?'':'disabled'}>${ui.busy&&ui.busy===t.id?'<span class="tpl-spin"></span>Refitting…':`${ico('sparkles')} Auto-refine with AI`}</button>${claudeReady()?'':`<p class="tpl-hint">${esc(claudeHint())}</p>`}</div>`;
+  ${t.elements.some(e=>e.type==='captions')?'':`<label class="tpl-add"><span>${ico('plus')} Add captions</span><select data-tpl-action="add-element" aria-label="Add element"><option value="">Choose…</option>${types.map(x=>`<option value="${x}">${x.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase())}</option>`).join('')}</select></label>`}`;
+ const refit=`<div class="tpl-refit"><textarea rows="2" maxlength="400" placeholder="Optional direction, e.g. highlight product names, softer colours" data-tpl-brief="refit">${esc(t.brief||'')}</textarea><button class="tpl-claude" type="button" data-tpl-action="refit" ${claudeReady()&&t.id!=='custom'&&!ui.busy?'':'disabled'}>${ui.busy&&ui.busy===t.id?'<span class="tpl-spin"></span>Refitting…':`${ico('sparkles')} Auto-refine with AI`}</button>${claudeReady()?'':`<p class="tpl-hint">${esc(claudeHint())}</p>`}</div>`;
  return `<section class="tpl-active" aria-label="Active template">
- <div class="tpl-active-head">${d?`<img class="tpl-active-thumb" src="${esc(PREVIEW_BASE+(d.preview?.poster||d.id+'.jpg'))}" alt="" width="36" height="64">`:`<span class="tpl-active-thumb tpl-active-custom">${ico('wand-sparkles')}</span>`}
+ <div class="tpl-active-head">${d?`<img class="tpl-active-thumb" src="${esc(PREVIEW_BASE+(d.preview?.poster||d.id+'.jpg')+PV)}" alt="" width="36" height="64">`:`<span class="tpl-active-thumb tpl-active-custom">${ico('wand-sparkles')}</span>`}
   <div class="tpl-active-title"><span class="tpl-kicker">Applied${t.engine==='claude'?' · AI':''}</span><strong>${esc(t.name)}</strong><span class="tpl-seg" data-seg-status="${Seg.status}" title="${esc(segLabel())}">${esc(segShort())}</span></div>
   <button class="tpl-icon" type="button" data-tpl-action="remove" title="Remove template" aria-label="Remove template">${ico('trash-2')}</button></div>
  ${txStripMarkup()}${section('look','Look',look)}${section('effects','Effects',fx)}${section('elements','Elements',els,`<small>${t.elements.length}</small>`)}${section('refit','Auto-refine with AI',refit)}
@@ -380,7 +390,7 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
   ${e.type==='counter'?`<label>Count to<input type="number" value="${e.value}" data-tpl-el="value" data-index="${i}"></label>`:''}
   <div class="tpl-el-grid"><label>Start<input type="number" step="0.1" min="0" value="${e.start}" data-tpl-el="start" data-index="${i}"></label><label>Length<input type="number" step="0.1" min="0.3" value="${e.duration}" data-tpl-el="duration" data-index="${i}"></label>
   <label>Position<select data-tpl-el="position" data-index="${i}">${Catalog.POSITIONS.map(p=>`<option ${p===e.position?'selected':''}>${p}</option>`).join('')}</select></label>
-  ${['captions','headline','phoneCard','dateStamp'].includes(e.type)?`<label>Style<select data-tpl-el="variant" data-index="${i}">${Catalog.VARIANTS.map(p=>`<option ${p===e.variant?'selected':''}>${p}</option>`).join('')}</select></label>`:''}</div>
+  ${['captions','headline','phoneCard','dateStamp'].includes(e.type)?`<label>Style<select data-tpl-el="variant" data-index="${i}">${Catalog.VARIANTS.map(p=>`<option value="${p}" ${p===e.variant?'selected':''}>${VARIANT_LABEL[p]||p}</option>`).join('')}</select></label>`:''}</div>
   ${BEHIND_OK.has(e.type)?`<label class="tpl-check"><input type="checkbox" ${e.behind?'checked':''} data-tpl-el="behind" data-index="${i}"> Place behind the person</label>`:''}
   <div class="tpl-el-actions"><button type="button" data-tpl-action="seek-element" data-index="${i}">${ico('play')} Preview</button><button type="button" data-tpl-action="delete-element" data-index="${i}">${ico('trash-2')} Remove</button></div>
  </div>`:''}</li>`}
@@ -416,6 +426,7 @@ function autosize(ta){if(!ta)return;ta.style.height='auto';ta.style.height=Math.
 function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role="group" aria-label="Filter templates">${FILTERS.map(([v,l])=>`<button type="button" aria-pressed="${value===v}" class="${value===v?'is-on':''}" data-tpl-action="${gallery?'gallery-filter':'filter'}" data-value="${v}">${l}</button>`).join('')}</div>`}
 
 /* ---------- Detail sheet: big preview, what's inside, apply ---------- */
+const VARIANT_LABEL={pill:'Key-word highlight',pillword:'Word-by-word highlight',box:'Box',karaoke:'Karaoke',minimal:'Minimal',outline:'Outline'};
 const ELEMENT_LABEL={headline:'Kinetic headline',keyword:'Beat keyword',glassCard:'Frosted card',phoneCard:'Phone card',captions:'Captions',steps:'Progress steps',counter:'Counter',chips:'Tag chips',streaks:'Light streaks',lowerThird:'Lower third',cta:'Call to action',badge:'Badge',flash:'Beat flash',quote:'Pull quote',dateStamp:'Date stamp'};
 const EL_ICON={headline:'type',keyword:'zap',glassCard:'layout',phoneCard:'monitor-play',captions:'captions',steps:'sliders-horizontal',counter:'grid',chips:'link',streaks:'sparkles',lowerThird:'overlay',cta:'mouse-pointer-2',badge:'plus',flash:'zap',quote:'pencil',dateStamp:'film'};
 function detailMarkup(d){const current=E()?.template?.get?.()?.id===d.id;const inside=[...new Set((Catalog.build(d.id,{duration:12,title:'Preview'})?.elements||[]).map(e=>e.type))];
