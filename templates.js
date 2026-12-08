@@ -339,7 +339,7 @@ function paintPreview(canvas,def,time,instance){const w=canvas.width,h=canvas.he
 
 /* ---------- Panel ---------- */
 const ui={filter:'all',query:'',busy:null,brief:'',claudeOn:true,status:null,statusLoaded:false,selected:null,editSession:false,open:{look:true,effects:false,elements:true,refit:false},aiOpen:false,view:(()=>{try{return localStorage.getItem('replotre_tpl_view')||'grid'}catch{return 'grid'}})()};
-const FILTERS=[['all','All'],['key','Key word'],['word','Word by word'],['vertical','Vertical'],['wide','Widescreen']];
+const FILTERS=[['all','All'],['key','Key word'],['word','Each word'],['vertical','Vertical'],['wide','Widescreen']];
 const inFilter=(d,f)=>f==='all'||(f==='key'&&d.caption!=='pillword')||(f==='word'&&d.caption==='pillword')||(f==='vertical'&&d.ratio==='9:16')||(f==='wide'&&d.ratio!=='9:16');
 async function loadStatus(){if(ui.statusLoaded)return ui.status;ui.statusLoaded=true;try{const r=await fetch('/api/status',{credentials:'same-origin'});ui.status=await r.json()}catch{ui.status={}}rerender();return ui.status}
 const claudeReady=()=>!!ui.status?.claude&&!!Cloud()?.isConnected?.();
@@ -358,12 +358,13 @@ function capChip(d,withLabel=true){const a=/^#[0-9a-f]{6}$/i.test(d.style?.accen
  return `<span class="tpl-cap" title="Captions · ${esc(k.long)}"><i style="--a:${a};--ai:${dark?'#111':'#fff'}">${k.tag}</i>${withLabel?`<span>Captions</span>`:''}</span>`}
 function cardMarkup(d,big=false){const current=E()?.template?.get?.()?.id===d.id;
  return `<article class="tpl-card${big?' tpl-card-big':''}${current?' is-current':''}" data-tpl="${esc(d.id)}" data-ratio="${esc(d.ratio)}">
- <div class="tpl-thumb">${previewMarkup(d)}
+ <div class="tpl-thumb${big?'':' tpl-swatch'}"${big?'':` style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"`}>${big?previewMarkup(d):`<canvas class="mt-cap" data-tpl="${esc(d.id)}" aria-hidden="true"></canvas>`}
   <button class="tpl-open" type="button" data-tpl-action="detail" data-id="${esc(d.id)}" aria-label="Preview ${esc(d.name)}: ${esc(d.desc)}"></button>
-  <div class="tpl-badges" aria-hidden="true">${capChip(d,false)}<span class="tpl-ratio" title="${ratioWord(d.ratio)} ${esc(d.ratio)}">${esc(d.ratio)}</span>${d.needsSubject?`<span class="tpl-depth" title="Type goes behind the person">${ico('layers')}<b>Depth</b></span>`:''}</div>
+  <div class="tpl-badges" aria-hidden="true">${big?capChip(d,false):''}<span class="tpl-ratio" title="${ratioWord(d.ratio)} ${esc(d.ratio)}">${esc(d.ratio)}</span>${d.needsSubject?`<span class="tpl-depth" title="Type goes behind the person">${ico('layers')}<b>Depth</b></span>`:''}</div>
   <div class="tpl-overlay"><div class="tpl-overlay-text"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">Applied</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div>
    <button class="tpl-apply" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} aria-label="${current?'Re-apply':'Use'} ${esc(d.name)}">${applyLabel(d,current)}</button></div>
  </div>
+ ${big?'':`<div class="tpl-under"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">Applied</em>':''}${capChip(d)}</div>`}
  ${big?`<div class="tpl-info">${capChip(d)}<p>${esc(d.desc)}</p></div>`:`<div class="tpl-meta"><div class="tpl-meta-head"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">Applied</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div><p>${esc(d.desc)}</p><div class="tpl-meta-foot"><span class="tpl-meta-tags">${capChip(d)}${d.ratio!=='9:16'?`<span>${esc(d.ratio)}</span>`:''}${d.needsSubject?`<span>${ico('layers')}Depth</span>`:''}</span><button class="tpl-apply tpl-apply-list" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} aria-label="${current?'Re-apply':'Use'} ${esc(d.name)}">${applyLabel(d,current)}</button></div></div>`}</article>`}
 function section(key,title,body,extra=''){const open=ui.open[key];return `<section class="tpl-sec${open?' is-open':''}" data-sec="${key}"><button type="button" class="tpl-sec-head" data-tpl-action="toggle-sec" data-sec="${key}" aria-expanded="${open}"><span>${title}</span>${extra}<i aria-hidden="true">${ico('chevron-down')}</i></button>${open?`<div class="tpl-sec-body">${body}</div>`:''}</section>`}
 function activeMarkup(t){const types=Catalog.ELEMENT_TYPES;const s=t.style;const d=Catalog.get(t.id);
@@ -416,15 +417,15 @@ function renderPanel(root){panelRoot=root;loadStatus();const t=E()?.template?.ge
   <button class="tpl-gallery-btn" type="button" data-tpl-action="gallery" aria-label="Open template gallery" title="Open gallery">${ico('maximize')}</button></div>
  ${aiMarkup()}
  ${t?activeMarkup(t):''}
- <div class="tpl-browse"><div class="tpl-browse-head"><span>${t?'Switch caption style':'Caption templates'}</span><small class="tpl-count" role="status"></small><div class="tpl-view" role="group" aria-label="Layout"><button type="button" data-tpl-action="view" data-value="grid" aria-pressed="${ui.view==='grid'}" title="Grid">${ico('grid')}</button><button type="button" data-tpl-action="view" data-value="list" aria-pressed="${ui.view==='list'}" title="List">${ico('list')}</button></div></div>${filterMarkup(ui.filter)}</div>
+ <div class="tpl-browse"><div class="tpl-browse-head"><span>${t?'Switch style':'Caption styles'}</span><small class="tpl-count" role="status"></small><div class="tpl-view" role="group" aria-label="Layout"><button type="button" data-tpl-action="view" data-value="grid" aria-pressed="${ui.view==='grid'}" title="Grid">${ico('grid')}</button><button type="button" data-tpl-action="view" data-value="list" aria-pressed="${ui.view==='list'}" title="List">${ico('list')}</button></div></div>${filterMarkup(ui.filter)}</div>
  <div class="tpl-grid${ui.view==='list'?' is-list':''}">${Catalog.TEMPLATES.map(d=>cardMarkup(d)).join('')}</div>
  <p class="tpl-empty" hidden>No templates match. <button type="button" data-tpl-action="clear-search">Clear search</button></p></div>`;
- applyPanelFilter(root,false);paintThumbs(root);
+ applyPanelFilter(root,false);paintThumbs(root);mountSwatches(root);
  if(refocus){const el=root.querySelector(refocus);if(el){el.focus({preventScroll:true});if(el.setSelectionRange){const n=el.value.length;el.setSelectionRange(n,n)}}}
  autosize(root.querySelector('[data-tpl-brief="create"]'))}
 function matchesQuery(d,q){if(!q)return true;q=q.toLowerCase();return (d.name+' '+d.desc+' '+(d.needsSubject?'depth behind':'')).toLowerCase().includes(q)}
 function applyPanelFilter(root=panelRoot,reconcile=true){if(!root)return;let n=0;root.querySelectorAll('.tpl-grid .tpl-card').forEach(card=>{const d=Catalog.get(card.dataset.tpl);card.hidden=!(d&&inFilter(d,ui.filter)&&matchesQuery(d,ui.query));if(!card.hidden)n++});
- const c=root.querySelector('.tpl-count');if(c)c.textContent=`${n} of ${Catalog.TEMPLATES.length}`;const empty=root.querySelector('.tpl-empty');if(empty)empty.hidden=n>0;
+ const c=root.querySelector('.tpl-count');if(c)c.textContent=n===Catalog.TEMPLATES.length?`${n}`:`${n} of ${Catalog.TEMPLATES.length}`;const empty=root.querySelector('.tpl-empty');if(empty)empty.hidden=n>0;
  root.querySelectorAll('[data-tpl-action="filter"]').forEach(b=>{const on=b.dataset.value===ui.filter;b.classList.toggle('is-on',on);b.setAttribute('aria-pressed',String(on))});if(reconcile)reconcilePreviews()}
 function autosize(ta){if(!ta)return;ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,120)+'px'}
 function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role="group" aria-label="Filter templates">${FILTERS.map(([v,l])=>`<button type="button" aria-pressed="${value===v}" class="${value===v?'is-on':''}" data-tpl-action="${gallery?'gallery-filter':'filter'}" data-value="${v}">${l}</button>`).join('')}</div>`}
