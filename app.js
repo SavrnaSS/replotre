@@ -269,6 +269,11 @@ async function getMediaMetadata(file,kind,url){
 const MEDIA_EXT={video:/\.(mp4|m4v|mov|webm|ogv|mkv|avi|3gp)$/i,image:/\.(jpe?g|png|gif|webp|avif|bmp|svg)$/i,audio:/\.(mp3|wav|m4a|aac|ogg|oga|opus|flac)$/i};
 function mediaKindOf(f){const t=(f.type||'').split('/')[0];if(t==='video'||t==='image'||t==='audio')return t;for(const k in MEDIA_EXT)if(MEDIA_EXT[k].test(f.name||''))return k;return null}
 const fileSig=f=>`${f.name}|${f.size}|${f.lastModified||0}`;
+// What Replotre Cloud accepts (mirrors src/media.mjs). Anything else is refused before any bytes are sent.
+const CLOUD_TYPES={mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg'};
+const CLOUD_MIMES=new Set(Object.values(CLOUD_TYPES).concat(['audio/x-m4a','audio/x-wav','audio/webm']));
+function cloudMime(f){const t=(f.type||'').toLowerCase();if(CLOUD_MIMES.has(t))return t;const ext=((f.name||'').match(/\.([a-z0-9]+)$/i)||[])[1]?.toLowerCase();if(ext==='webm'&&t.startsWith('audio/'))return 'audio/webm';return CLOUD_TYPES[ext]||null}
+const PROJECT_ASSET_CAP=120;
 const fmtBytes=n=>!n?'':n<1048576?`${Math.max(1,Math.round(n/1024))} KB`:n<1073741824?`${(n/1048576).toFixed(n<10485760?1:0)} MB`:`${(n/1073741824).toFixed(1)} GB`;
 const importJobs=[];let importActive=0,importCleanupTimer=null,importTrayFrame=null;
 const IMPORT_BUSY=new Set(['queued','reading','uploading']);
@@ -277,6 +282,9 @@ function importFiles(files){
  if(!ok.length){toast(all.length?`${all.length===1?'That file isn’t':'Those files aren’t'} a video, image or audio file`:'Choose a video, image, or audio file');return Promise.resolve()}
  if(rejected)toast(`Skipped ${rejected} unsupported file${rejected===1?'':'s'}`);
  ok.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}));
+ if(window.ReplotreCloud?.isConnected?.()){const room=PROJECT_ASSET_CAP-state.media.length-importJobs.filter(j=>IMPORT_BUSY.has(j.status)).length;
+  if(room<=0){toast(`This project is full (${PROJECT_ASSET_CAP} files). Start a new project for more footage.`);return Promise.resolve()}
+  if(ok.length>room){toast(`Only ${room} more file${room===1?'':'s'} fit in this project; importing the first ${room}`);ok.length=room}}
  const batch=newImportBatch();
  for(const file of ok){const job={id:uid('imp'),file,name:file.name,size:file.size,kind:mediaKindOf(file),status:'queued',progress:0,error:'',batch,ctrl:null,media:null};batch.jobs.push(job);importJobs.push(job)}
  clearTimeout(importCleanupTimer);
@@ -294,7 +302,10 @@ async function runImport(job){const {file,kind}=job,sig=fileSig(file);
  const connected=window.ReplotreCloud?.isConnected?.();
  if(meta.failed&&!connected){URL.revokeObjectURL(url);job.status='error';job.error='This browser can’t play this format';return}
  if(connected){job.status='uploading';job.ctrl=new AbortController();renderImportTray();
-  try{const asset=await window.ReplotreCloud.upload(file,{signal:job.ctrl.signal,onProgress:p=>{job.progress=p;renderImportTray()}});id=asset.id;URL.revokeObjectURL(url);url=asset.url;meta={...meta,duration:asset.duration||meta.duration};cloud=true}
+  const type=cloudMime(file);
+  if(!type){URL.revokeObjectURL(url);job.ctrl=null;job.status='error';job.error=`${((file.name.match(/\.([^.]+)$/)||[])[1]||'This format').toUpperCase()} isn’t supported. Use ${kind==='video'?'MP4, MOV or WebM':kind==='image'?'JPG, PNG or WebP':'MP3, M4A or WAV'}`;return}
+  try{let asset=null;for(let attempt=0;;attempt++){try{asset=await window.ReplotreCloud.upload(file,{type,signal:job.ctrl.signal,onProgress:p=>{job.progress=p;job.retrying=false;renderImportTray()}});break}
+    catch(e){const transient=e.name!=='AbortError'&&(!e.status||e.status>=500);if(!transient||attempt>=2)throw e;job.retrying=true;job.progress=0;renderImportTray();await new Promise(r=>setTimeout(r,1500*(attempt+1)**2));if(job.ctrl.signal.aborted)throw Object.assign(Error('Cancelled'),{name:'AbortError'})}}id=asset.id;const local=url;if(kind==='video')requestPoster({id,kind,url:asset.url,duration:meta.duration},local,()=>URL.revokeObjectURL(local));else URL.revokeObjectURL(local);url=asset.url;meta={...meta,duration:asset.duration||meta.duration};cloud=true}
   catch(e){URL.revokeObjectURL(url);job.ctrl=null;if(e.name==='AbortError')job.status='cancelled';else{job.status='error';job.error=e.message||'Upload failed'}return}
   job.ctrl=null}
  job.media={id,name:file.name,kind,url,duration:Math.max(.2,meta.duration||5),width:meta.width,height:meta.height,cloud,sig,size:file.size};
@@ -321,7 +332,7 @@ function commitImports(batch){const ready=[];
  renderImportTray()}
 function cancelImport(job){if(!job)return;if(job.status==='uploading')job.ctrl?.abort();else if(job.status==='queued'||job.status==='reading'){job.status='cancelled';commitImports(job.batch);pumpImports()}}
 function retryImport(job){if(!job||job.status!=='error'&&job.status!=='cancelled')return;const b=newImportBatch();Object.assign(job,{status:'queued',error:'',progress:0,batch:b,committed:false});b.jobs.push(job);clearTimeout(importCleanupTimer);pumpImports()}
-function importStatusText(j){return j.status==='queued'?'Waiting':j.status==='reading'?'Reading':j.status==='uploading'?(j.progress>=.995?'Processing':`Uploading ${Math.round(j.progress*100)}%`):j.status==='done'?(j.reused?'Already in library':'Added'):j.status==='cancelled'?'Cancelled':j.error||'Failed'}
+function importStatusText(j){return j.status==='queued'?'Waiting':j.status==='reading'?'Reading':j.status==='uploading'?(j.retrying?'Reconnecting…':j.progress>=.995?'Processing':`Uploading ${Math.round(j.progress*100)}%`):j.status==='done'?(j.reused?'Already in library':'Added'):j.status==='cancelled'?'Cancelled':j.error||'Failed'}
 function importTrayMarkup(){if(!importJobs.length)return '';
  const busy=importJobs.filter(j=>IMPORT_BUSY.has(j.status)),live=importJobs.filter(j=>j.status!=='cancelled'),done=live.filter(j=>j.status==='done').length,failed=live.filter(j=>j.status==='error').length;
  const weight=j=>Math.max(j.size||0,1),total=live.reduce((s,j)=>s+weight(j),0)||1,pct=Math.round(100*live.reduce((s,j)=>s+weight(j)*(j.status==='done'||j.status==='error'?1:j.status==='reading'?.15:j.progress),0)/total);
@@ -331,7 +342,7 @@ function importTrayMarkup(){if(!importJobs.length)return '';
   const p=j.status==='done'?100:j.status==='reading'?15:Math.round(j.progress*100);
   return `<li class="it-row is-${j.status}"><span class="it-ico">${j.status==='reading'||j.status==='uploading'?`<i class="it-spin"></i>`:ico(icon)}</span><div class="it-main"><div class="it-name" title="${escapeHTML(j.name)}">${escapeHTML(j.name)}</div><div class="it-meta"><span class="it-status">${escapeHTML(importStatusText(j))}</span>${j.size?`<span class="it-size">${fmtBytes(j.size)}</span>`:''}</div>${IMPORT_BUSY.has(j.status)?`<div class="it-prog"><i style="width:${p}%"></i></div>`:''}</div><button class="it-act" data-action="${act[0]}" data-id="${j.id}" title="${act[2]}" aria-label="${act[2]} ${escapeHTML(j.name)}">${ico(act[1])}</button></li>`}).join('');
  return `<div class="import-tray ${busy.length?'is-busy':'is-idle'}" role="status" aria-live="polite"><div class="it-head"><span class="it-title">${title}</span>${busy.length?`<span class="it-pct">${pct}%</span>`:''}<button class="it-clear" data-action="${busy.length?'import-cancel-all':'import-clear'}">${busy.length?'Cancel all':'Clear'}</button></div>${busy.length?`<div class="it-bar"><i style="width:${pct}%"></i></div>`:''}<ul class="it-list">${rows}</ul></div>`}
-function renderImportTray(){if(importTrayFrame)return;importTrayFrame=requestAnimationFrame(()=>{importTrayFrame=null;const host=$('#importTrayHost');if(host)host.innerHTML=importTrayMarkup();
+function renderImportTray(){if(importTrayFrame)return;importTrayFrame=requestAnimationFrame(()=>{importTrayFrame=null;const host=$('#importTrayHost');if(host){const h=importTrayMarkup();if(host.__html!==h){host.__html=h;host.innerHTML=h}}
  const rail=document.querySelector('.rail-item[data-tab="media"]');rail?.classList.toggle('is-importing',importJobs.some(j=>IMPORT_BUSY.has(j.status)))})}
 // Dropped folders are walked (up to 500 files, 6 levels deep); entries must be taken synchronously in the drop event.
 function filesFromDrop(dt){const entries=[...(dt?.items||[])].filter(i=>i.kind==='file').map(i=>i.webkitGetAsEntry?.()).filter(Boolean),plain=[...(dt?.files||[])];
@@ -603,19 +614,32 @@ function seekFrame(v,time){return new Promise(res=>{let done=false;const finish=
  v.addEventListener('seeked',()=>{if(v.requestVideoFrameCallback){v.requestVideoFrameCallback(()=>finish());setTimeout(finish,300)}else requestAnimationFrame(()=>requestAnimationFrame(finish))},{once:true});v.currentTime=Math.max(0,time)})}
 function frameLuma(v){const c=document.createElement('canvas');c.width=16;c.height=9;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(v,0,0,16,9);const d=x.getImageData(0,0,16,9).data;let sum=0;for(let i=0;i<d.length;i+=4)sum+=d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722;return sum/(d.length/4)}
 // Poster: try a few moments and keep the first that isn't (nearly) black, e.g. clips that fade in from black.
-function requestPoster(m){if(m.kind!=='video'||!m.url||posterCache.has(m.id)||posterPending.has(m.id))return;posterPending.add(m.id);
- (async()=>{const v=frameGrabVideo(m);let url=null;try{await loadGrabVideo(v,m.url);const d=v.duration||m.duration||1;let best=null,bestLuma=-1;
+// Posters are grabbed two at a time (top of the library first), kept in IndexedDB so a reload shows them
+// instantly, and a failed grab isn't retried on every re-render.
+const posterQueue=[],posterFailed=new Set();let posterActive=0,posterDbP=null;
+function posterDb(){return posterDbP||=new Promise(res=>{try{const r=indexedDB.open('replotre_posters_v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
+async function posterIdb(id,value){const db=await posterDb();if(!db)return null;return new Promise(res=>{try{const tx=db.transaction('p',value===undefined?'readonly':'readwrite'),st=tx.objectStore('p'),r=value===undefined?st.get(id):st.put(value,id);r.onsuccess=()=>res(value===undefined?r.result||null:true);r.onerror=()=>res(null)}catch(e){res(null)}})}
+async function grabPoster(m,src){const v=frameGrabVideo(m);let url=null;try{await loadGrabVideo(v,src);const d=v.duration||m.duration||1;let best=null,bestLuma=-1;
   for(const f of [.12,.3,.5,.72,.04]){await seekFrame(v,Math.min(d-.05,d*f));const l=frameLuma(v);if(l>bestLuma){bestLuma=l;best=v.currentTime}if(l>40)break}
   if(Math.abs(v.currentTime-best)>.01)await seekFrame(v,best);
-  const c=document.createElement('canvas'),scale=Math.min(1,360/(v.videoWidth||360));c.width=Math.max(1,Math.round((v.videoWidth||320)*scale));c.height=Math.max(1,Math.round((v.videoHeight||180)*scale));c.getContext('2d').drawImage(v,0,0,c.width,c.height);url=c.toDataURL('image/jpeg',.82)}catch(e){url=null}finally{releaseGrabVideo(v)}
-  posterPending.delete(m.id);if(!url)return;posterCache.set(m.id,url);$$(`.asset-card[data-id="${CSS.escape(m.id)}"] .asset-thumb`).forEach(t=>{t.classList.add('has-poster');let img=t.querySelector('img.poster');if(!img){img=document.createElement('img');img.className='poster';img.alt='';img.draggable=false;t.prepend(img)}img.src=url})})()}
+  const c=document.createElement('canvas'),scale=Math.min(1,360/(v.videoWidth||360));c.width=Math.max(1,Math.round((v.videoWidth||320)*scale));c.height=Math.max(1,Math.round((v.videoHeight||180)*scale));c.getContext('2d').drawImage(v,0,0,c.width,c.height);url=c.toDataURL('image/jpeg',.82)}catch(e){url=null}finally{releaseGrabVideo(v)}return url}
+function applyPoster(m,url){posterCache.set(m.id,url);posterPending.delete(m.id);
+ $$(`.asset-card[data-id="${CSS.escape(m.id)}"] .asset-thumb`).forEach(t=>{t.classList.add('has-poster');let img=t.querySelector('img.poster');if(!img){img=document.createElement('img');img.className='poster';img.alt='';img.draggable=false;img.decoding='async';t.prepend(img)}img.src=url});
+ const rec=mediaCardEls.get(m.id),live=getMedia(m.id);if(rec&&live)rec.html=assetCardMarkup(live)}
+// src lets an import grab the poster from the local file it already has (a blob URL) instead of downloading the
+// uploaded copy; done() runs once the source is no longer needed.
+function requestPoster(m,src,done){if(m.kind!=='video'||posterCache.has(m.id)||posterPending.has(m.id)||posterFailed.has(m.id)||!(src||m.url)){done?.();return}posterPending.add(m.id);
+ posterIdb(m.id).then(hit=>{if(hit){applyPoster(m,hit);done?.();return}posterQueue.push({m,src:src||m.url,done});pumpPosters()})}
+function pumpPosters(){while(posterActive<2&&posterQueue.length){const job=posterQueue.shift();posterActive++;
+ const probe=job.src.startsWith('blob:')?{...job.m,cloud:false}:job.m;
+ grabPoster(probe,job.src).then(url=>{if(url){applyPoster(job.m,url);posterIdb(job.m.id,url)}else{posterPending.delete(job.m.id);posterFailed.add(job.m.id)}}).finally(()=>{posterActive--;job.done?.();pumpPosters()})}}
 function assetCardMarkup(m){const poster=m.kind==='image'?m.url:(m.analysis?.thumbnail||posterCache.get(m.id));if(!poster)requestPoster(m);
  const used=mediaUsage(m.id),res=resolutionLabel(m),kindIcon=m.kind==='video'?'film':m.kind==='audio'?'music':'image',kindName=m.kind[0].toUpperCase()+m.kind.slice(1);
  const meta=[kindName,res].filter(Boolean).join(' · ');
  const ext=(m.name.match(/\.[^.]+$/)||[''])[0],base=ext?m.name.slice(0,-ext.length):m.name;
  const bars=m.kind==='audio'?`<span class="thumb-wave">${Array.from({length:22},(_,i)=>`<i style="height:${18+Math.round(Math.abs(Math.sin(i*1.7+m.name.length))*62)}%"></i>`).join('')}</span>`:'';
  return `<button class="asset-card kind-${m.kind} ${used?'in-use':''}" data-action="add-media" data-id="${escapeHTML(m.id)}" draggable="true" title="${escapeHTML(m.name)} — click to add, or drag onto the timeline">`+
- `<div class="asset-thumb ${poster?'has-poster':''}">${poster?`<img class="poster" src="${escapeHTML(poster)}" alt="" loading="lazy" draggable="false">`:''}${bars}`+
+ `<div class="asset-thumb ${poster?'has-poster':''}">${poster?`<img class="poster" src="${escapeHTML(poster)}" alt="" loading="lazy" decoding="async" draggable="false">`:''}${bars}`+
  `${m.kind==='video'?'<video class="hover-preview" muted playsinline preload="none" aria-hidden="true"></video><span class="scrub-bar"><i></i></span>':''}`+
  `<span class="thumb-kind" aria-hidden="true">${ico(kindIcon)}</span>`+
  `${used?`<span class="thumb-used" title="On timeline${used>1?` ×${used}`:''}">${ico('check')}${used>1?`<b>${used}</b>`:''}</span>`:''}`+
@@ -623,16 +647,39 @@ function assetCardMarkup(m){const poster=m.kind==='image'?m.url:(m.analysis?.thu
  `${m.kind==='image'?'':`<span class="thumb-time">${fmt(m.duration)}</span>`}</div>`+
  `<div class="asset-name"><span class="asset-base">${escapeHTML(base)}</span><span class="asset-ext">${escapeHTML(ext)}</span></div>`+
  `<div class="asset-sub">${escapeHTML(meta)}</div></button>`}
+/* The media tab is patched in place rather than rebuilt on every edit: unchanged cards keep their decoded
+   thumbnails and loaded hover previews, template previews keep playing, and only new cards animate in. */
+const mediaCardEls=new Map();
+function patchPart(body,name,html,after){const el=body.querySelector(`:scope>[data-part="${name}"]`);if(!el||el.__html===html)return;el.__html=html;el.innerHTML=html;after?.(el)}
+function renderMediaPanel(body,{zone,head,list,empty,tpl,project}){
+ const fresh=!body.querySelector(':scope>[data-part="grid"]');
+ if(fresh){body.innerHTML='<div data-part="zone"></div><div id="importTrayHost" data-part="tray"></div><div data-part="head"></div><div data-part="grid"></div><div data-part="tpl"></div><div data-part="project"></div>';mediaCardEls.clear()}
+ patchPart(body,'zone',zone);patchPart(body,'tray',importTrayMarkup());patchPart(body,'head',head);
+ const part=body.querySelector(':scope>[data-part="grid"]');
+ if(!list.length)patchPart(body,'grid',empty);
+ else{let grid=part.firstElementChild;if(!grid?.classList.contains('media-grid')){part.__html=null;part.innerHTML='<div class="media-grid"></div>';grid=part.firstElementChild}
+  const keep=new Set();let i=0;
+  for(const m of list){const html=assetCardMarkup(m);let rec=mediaCardEls.get(m.id);
+   if(!rec||rec.html!==html){const t=document.createElement('template');t.innerHTML=html;const el=t.content.firstElementChild;
+    if(rec){const oldV=rec.el.querySelector('.hover-preview'),newV=el.querySelector('.hover-preview');if(oldV?.getAttribute('src')&&newV)newV.replaceWith(oldV);if(rec.el.isConnected)rec.el.replaceWith(el)}
+    else if(!fresh){el.classList.add('is-new');el.addEventListener('animationend',e=>{if(e.target===el)el.classList.remove('is-new')})}
+    rec={html,el};mediaCardEls.set(m.id,rec)}
+   keep.add(rec.el);if(grid.children[i]!==rec.el)grid.insertBefore(rec.el,grid.children[i]||null);i++}
+  for(const el of [...grid.children])if(!keep.has(el))el.remove()}
+ for(const id of mediaCardEls.keys())if(!getMedia(id))mediaCardEls.delete(id);
+ patchPart(body,'tpl',tpl,playTemplateTiles);patchPart(body,'project',project)}
 function renderAssetPanel(){const headings={media:'Media library',intelligence:'Intelligence',templates:'Templates',text:'Typography',audio:'Audio studio',brand:'Brand kit',variants:'Creative variants',effects:'Effects',transitions:'Transitions'};$('#assetHeading').textContent=headings[state.tab];$$('.rail-item[data-tab]').forEach(btn=>{btn.classList.toggle('active',btn.dataset.tab===state.tab);btn.setAttribute('aria-current',btn.dataset.tab===state.tab?'page':'false')});$$('.mt-chip').forEach(c=>{const on=c.dataset.value===state.tab;c.classList.toggle('is-active',on);c.setAttribute('aria-selected',String(on));if(on&&innerWidth<=700)c.scrollIntoView?.({block:'nearest',inline:'nearest'})});updateRailIndicator();updateRailBadges();const body=$('#assetContent');if(state.tab==='intelligence'){window.ReplotreIntelligence?.render(body);return}if(state.tab==='effects'){body.innerHTML=renderEffectsPanel();return}if(state.tab==='transitions'){body.innerHTML=renderTransitionsPanel();return}const uploadInfo=window.ReplotreCloud?.isConnected?.()?'Uploaded media is private to your account.':'Files stay on this device until you sign in.';
  if(state.tab==='media'){
   const kinds=['video','image','audio'].map(k=>[k,state.media.filter(m=>m.kind===k).length]).filter(([,n])=>n),filter=kinds.some(([k])=>k===state.mediaFilter)?state.mediaFilter:'all';
-  const cards=state.media.map((m,i)=>[m,i]).filter(([m])=>filter==='all'||m.kind===filter).sort((a,b)=>(b[0].addedAt||0)-(a[0].addedAt||0)||b[1]-a[1]).map(([m])=>assetCardMarkup(m)).join('');
+  const list=state.media.map((m,i)=>[m,i]).filter(([m])=>filter==='all'||m.kind===filter).sort((a,b)=>(b[0].addedAt||0)-(a[0].addedAt||0)||b[1]-a[1]).map(([m])=>m);
   const chips=kinds.length>1?`<div class="media-filter" role="tablist" aria-label="Filter media">${[['all',state.media.length],...kinds].map(([k,n])=>`<button class="mf-chip ${filter===k?'is-active':''}" role="tab" aria-selected="${filter===k}" data-action="media-filter" data-value="${k}">${k==='all'?'All':k[0].toUpperCase()+k.slice(1)}<b>${n}</b></button>`).join('')}</div>`:'';
   // The zone itself is a drop target and a click target; its two buttons are the keyboard-accessible actions.
   const zone=`<div class="upload-zone ${state.media.length?'is-compact':''}" data-action="upload"><div class="uz-body"><span class="upload-icon">${ico('cloud-upload')}</span><span class="uz-text"><strong><span class="uz-idle">${state.media.length?'Drop files to import':'Drop your footage here'}</span><span class="uz-touch">Add footage</span><span class="uz-release">Release to import</span></strong><small>Videos, images &amp; audio</small></span></div><span class="uz-formats">MP4 · MOV · WebM · JPG · MP3</span><div class="uz-actions"><button class="uz-btn is-primary" data-action="upload">${ico('plus')}<span class="uz-idle">Browse files</span><span class="uz-touch">Choose files</span></button><button class="uz-btn uz-folder" data-action="upload-folder">${ico('folder')}<span>Folder</span></button></div></div>`;
   const tplCards=featuredTemplates().map(templateTileMarkup).join('');
-  body.innerHTML=`${zone}<div id="importTrayHost">${importTrayMarkup()}</div><div class="section-heading"><span>Your uploads <span class="section-count">${state.media.length}</span></span></div>${chips}${state.media.length?`<div class="media-grid">${cards}</div>`:`<div class="asset-placeholder">Imported footage appears here. ${uploadInfo}</div>`}${tplCards?`<div class="section-heading"><span>Templates</span><button class="section-add" data-action="see-templates">${ico('grid')}<span>See all</span></button></div><div class="mt-grid">${tplCards}</div><p class="mt-note">Pick a look: it fits itself to your clips, speech and beats.</p>`:''}<div class="section-heading"><span>Project file</span></div><button class="mini-action" data-action="download-project">${ico('file-json')} Download project JSON</button><button class="mini-action" data-action="open-project" style="margin-top:8px">${ico('upload-cloud')} Open saved project</button>`;
-  playTemplateTiles(body);
+  const head=`<div class="section-heading"><span>Your uploads <span class="section-count">${state.media.length}</span></span></div>${chips}`;
+  const tpl=tplCards?`<div class="section-heading"><span>Templates</span><button class="section-add" data-action="see-templates">${ico('grid')}<span>See all</span></button></div><div class="mt-grid">${tplCards}</div><p class="mt-note">Pick a look: it fits itself to your clips, speech and beats.</p>`:'';
+  const project=`<div class="section-heading"><span>Project file</span></div><button class="mini-action" data-action="download-project">${ico('file-json')} Download project JSON</button><button class="mini-action" data-action="open-project" style="margin-top:8px">${ico('upload-cloud')} Open saved project</button>`;
+  renderMediaPanel(body,{zone,head,list,empty:`<div class="asset-placeholder">Imported footage appears here. ${uploadInfo}</div>`,tpl,project});
  }else if(state.tab==='templates'){
   if(window.ReplotreTemplates){window.ReplotreTemplates.render(body);return}body.innerHTML='<p class="panel-intro">Templates are loading…</p>';
  }else if(state.tab==='text'){
@@ -1845,7 +1892,7 @@ let resizePending=false,lastResizeKey='';window.addEventListener('resize',()=>{i
 document.addEventListener('visibilitychange',()=>playback.setVisible(!document.hidden));
 window.addEventListener('pagehide',()=>playback.pause());
 document.fonts?.ready.then(()=>{invalidatePreview();drawPreview()});
-window.addEventListener('beforeunload',()=>{if(!state.exporting)saveState()});
+window.addEventListener('beforeunload',e=>{if(!state.exporting)saveState();if(importJobs.some(j=>j.status==='uploading'||j.status==='queued'&&window.ReplotreCloud?.isConnected?.())){e.preventDefault();e.returnValue=''}});
 async function checkAI(){try{const controller=new AbortController();const t=setTimeout(()=>controller.abort(),2000);const r=await fetch('/api/status',{signal:controller.signal});clearTimeout(t);const d=await r.json();state.aiConnected=!!d.ai&&!!d.authenticated;$('#engineStatus').textContent=window.ReplotreCloud?.isLive?.()?'Live · project synced':state.aiConnected?'AI Director available':(d.cloud?'Studio ready':'Local editor ready');renderRightPanel()}catch(e){state.aiConnected=false;renderRightPanel()}}
 window.ReplotreEditor={ready:false,
  workspace:{

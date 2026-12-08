@@ -2042,7 +2042,7 @@ body.is-scrubbing,body.is-scrubbing * {cursor:ew-resize !important;user-select:n
   .upload-zone.is-compact:after {content:'';width:8px;height:8px;margin-left:auto;border:solid #8f8d87;border-width:1.6px 1.6px 0 0;transform:rotate(45deg);flex-shrink:0;}
   .upload-zone.is-compact {flex-direction:row;align-items:center;padding:14px 16px 14px 14px;}
 }
-@media (max-width:700px) {.asset-content>.upload-zone:first-child{margin-top:14px}}
+@media (max-width:700px) {[data-part="zone"]>.upload-zone{margin-top:14px}}
 
 .import-tray {margin:0 0 6px;padding:10px 10px 6px;border:1px solid #303231;border-radius:11px;background:#1a1c1c;animation:itIn .22s cubic-bezier(.2,.8,.2,1);}
 @keyframes itIn {from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
@@ -2067,7 +2067,9 @@ body.is-scrubbing,body.is-scrubbing * {cursor:ew-resize !important;user-select:n
 .it-main {flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
 .it-name {font-size:11px;color:#dcd8d1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .it-meta {display:flex;gap:8px;font-size:10px;color:#8a8882;}
-.it-status {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.it-status {min-width:0;line-height:1.35;overflow-wrap:anywhere;}
+.it-meta {align-items:flex-start;}
+.it-row.is-error .it-size {display:none;}
 .it-row.is-error .it-status {color:#f0a58e;}
 .it-size {margin-left:auto;flex-shrink:0;font-family:var(--font-mono);font-size:9.5px;color:#6f6f6b;}
 .it-prog {margin-top:2px;}
@@ -2100,3 +2102,12 @@ body.is-file-drag:has(.preview-empty.is-drag,.upload-zone.drag-over) .drop-overl
 body.is-file-drag:has(.preview-empty.is-drag,.upload-zone.drag-over) .do-card {opacity:0;}
 @media (max-width:700px) {.do-card{padding:22px 24px}.drop-overlay:before{inset:8px}}
 @media (prefers-reduced-motion:reduce) {.do-icon,.it-spin,.import-tray,.rail-item.is-importing:after{animation:none}.upload-zone.drag-over{transform:none}}
+
+/* Media panel parts are layout-neutral wrappers; cards and posters ease in instead of popping. */
+#assetContent>[data-part] {display:contents;}
+.media-grid .asset-card.is-new {animation:cardIn .34s cubic-bezier(.2,.8,.2,1) both;}
+@keyframes cardIn {from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
+.asset-thumb img.poster {animation:posterIn .26s ease-out;}
+@keyframes posterIn {from{opacity:0}to{opacity:1}}
+.media-grid .asset-card {contain:layout style;}
+@media (prefers-reduced-motion:reduce) {.media-grid .asset-card.is-new,.asset-thumb img.poster{animation:none}}
