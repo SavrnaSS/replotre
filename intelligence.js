@@ -81,18 +81,22 @@ function scheduleRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(re
 async function loadDetail(id){if(loadingDetails.has(id))return;loadingDetails.add(id);const project=C().project(),currentEpoch=epoch;try{const r=await C().api(`/api/projects/${project.id}/assets/${id}/analysis`);if(epoch===currentEpoch){details.set(id,r.analysis);rerender()}}catch(e){if(epoch===currentEpoch){details.set(id,null);error=e.message;rerender()}}finally{loadingDetails.delete(id)}}
 function receiveTask(task){if(task.projectId!==C()?.project()?.id)return;const previous=tasks.get(task.id);if(previous&&(previous.updatedAt>task.updatedAt||!active(previous)&&active(task)&&previous.updatedAt>=task.updatedAt))return;tasks.set(task.id,task);const waiter=waiters.get(task.id);if(waiter&&!active(task)){clearTimeout(waiter.timer);waiters.delete(task.id);task.status==='completed'?waiter.resolve(task):waiter.reject(Error(task.error||'Task cancelled'))}}
 function waitTask(task){if(!active(task))return task.status==='completed'?Promise.resolve(task):Promise.reject(Error(task.error||'Task cancelled'));return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{waiters.delete(task.id);reject(Error('This task is still processing. Follow it in Jobs and retry the edit when ready.'))},600000);waiters.set(task.id,{resolve,reject,timer});const latest=tasks.get(task.id);if(latest&&!active(latest))receiveTask(latest)})}
-async function requestTask(assetId,kind){const project=C().project(),r=await C().api(`/api/projects/${project.id}/assets/${assetId}/analysis`,{method:'POST',body:{kind}});receiveTask(r.task);rerender();return r.task}
+async function requestTask(assetId,kind,extra={}){const project=C().project(),r=await C().api(`/api/projects/${project.id}/assets/${assetId}/analysis`,{method:'POST',body:{kind,...extra}});receiveTask(r.task);rerender();return r.task}
 async function ensureSources(kind){
  if(kind==='transcribe'&&capabilities.transcription===undefined)capabilities=await C().api('/api/status');
  const p=E().snapshot(),allIds=[...new Set(kind==='beat'?p.music?[p.music.mediaId]:[]:p.clips.filter(c=>c.kind==='video').map(c=>c.mediaId))];
- const summaryFor=id=>summaries.find(a=>a.assetId===id),speechReady=id=>summaryFor(id)?.transcribed||!!details.get(id)?.transcript;
+ const summaryFor=id=>summaries.find(a=>a.assetId===id);
+ // Only the parts of each source that are on the timeline get transcribed (billed per second), padded 1s so edge words stay whole.
+ const usedRanges=id=>p.clips.filter(c=>c.mediaId===id).map(c=>[Math.max(0,c.in-1),c.out+1]);
+ const coverageOf=id=>{const s=summaryFor(id);if(s?.speechCoverage)return s.speechCoverage;const t=details.get(id)?.transcript;return t?(t.coverage||[[0,1e9]]):[]};
+ const speechReady=id=>{const cov=coverageOf(id);return p.clips.filter(c=>c.mediaId===id).every(c=>cov.some(([a,b])=>a<=c.in+.3&&b>=c.out-.3))};
  const ids=kind==='transcribe'?allIds.filter(id=>(summaryFor(id)?.hasAudio??details.get(id)?.hasAudio)!==false):allIds;
  if(kind==='beat'&&!ids.length)throw Error('Import a soundtrack before creating beat cuts.');
  if(!ids.length)throw Error(kind==='transcribe'&&allIds.length?'These video sources have no audio stream to caption.':'Add a video to your timeline first.');
  if(kind==='transcribe'&&!capabilities.transcription&&ids.some(id=>!speechReady(id)))throw Error('Speech transcription needs an AI provider connected by your workspace administrator. Scene and audio analysis work without it.');
  const capturedEpoch=epoch;
  for(const id of ids){const summary=summaryFor(id);if(kind==='transcribe'?speechReady(id):summary?.analyzedAt||details.get(id)?.analyzedAt)continue;
-  const task=await requestTask(id,kind==='transcribe'?'transcribe':'analyze');busy=kind==='transcribe'?'Transcribing your footage…':'Analyzing your footage…';rerender();await waitTask(task);if(epoch!==capturedEpoch)throw Error('The workspace changed. Your background tasks remain in the original project.');
+  const task=await requestTask(id,kind==='transcribe'?'transcribe':'analyze',kind==='transcribe'?{ranges:usedRanges(id)}:{});busy=kind==='transcribe'?'Transcribing the speech on your timeline…':'Analyzing your footage…';rerender();await waitTask(task);if(epoch!==capturedEpoch)throw Error('The workspace changed. Your background tasks remain in the original project.');
  }
  await refresh();
 }

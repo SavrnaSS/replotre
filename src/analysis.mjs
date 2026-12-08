@@ -1,10 +1,13 @@
 import {spawn} from 'node:child_process';
-import {mkdir,mkdtemp,readFile,rm,stat} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,rm,stat,writeFile} from 'node:fs/promises';
+import {createReadStream} from 'node:fs';
+import {createHash} from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 import {probe} from './media.mjs';
 import {uuid,now,err} from './core.mjs';
 import {taskPublic} from './database.mjs';
+import {mergeRanges,subtractRanges,rangesLength,speechSpans,packSpans,unpackTranscript,mergeTranscript,transcriptCoverage,covers} from './speech.mjs';
 
 const round=n=>Math.round(n*1000)/1000;
 const median=a=>{const v=[...a].sort((x,y)=>x-y);return v.length?v[Math.floor(v.length/2)]:0};
@@ -80,21 +83,52 @@ async function providerJSON(url,body,signal){
  return res.json();
 }
 
-async function transcribe(asset,file,signal,report){
+const RATE=16000,BYTES=2,WINDOW=320;// 16 kHz mono s16le, 20 ms energy windows
+const fmtSec=n=>n>=60?`${Math.floor(n/60)}m ${Math.round(n%60)}s`:`${Math.round(n)}s`;
+const fileHash=(file,signal)=>new Promise((resolve,reject)=>{const h=createHash('sha256'),st=createReadStream(file);const stop=()=>st.destroy(Error('Cancelled'));signal?.addEventListener('abort',stop,{once:true});st.on('data',b=>h.update(b));st.on('error',reject);st.on('end',()=>{signal?.removeEventListener('abort',stop);resolve(h.digest('hex'))})});
+/** Which source seconds a transcription task should cover: the requested ranges (the timeline's), else the whole file. */
+export function transcriptionNeed(asset,previous,options){
+ const scope=Array.isArray(options?.ranges)&&options.ranges.length?mergeRanges(options.ranges.map(([a,b])=>[Math.max(0,+a),Math.min(asset.duration,+b)]),.5):[[0,asset.duration]];
+ return subtractRanges(scope,transcriptCoverage(previous?.transcript,asset.duration));
+}
+/* Low-cost transcription. Speech-to-text is billed per second sent, so:
+   1. only the requested ranges that aren't transcribed yet are processed (adding a clip later costs only the new part),
+   2. an identical file already transcribed for this user is reused for free,
+   3. long silences are cut out locally and the speech is packed end to end; timestamps are mapped back afterwards. */
+export async function transcribe(asset,file,signal,report,{db,previous,options}={}){
  const meta=await probe(file);if(!meta.hasAudio)throw Error('This file has no audio stream to transcribe');
+ const need=transcriptionNeed(asset,previous,options),prior=previous?.transcript||null;
+ if(!need.length){report(95,'Already transcribed');return {}}
+ const coverage=[...transcriptCoverage(prior,asset.duration),...need];
+ report(6,'Checking for an earlier transcript');const hash=await fileHash(file,signal);
+ if(db){const twin=db.prepare("SELECT media_analysis.data_json FROM media_analysis JOIN assets ON assets.id=media_analysis.asset_id WHERE assets.user_id=? AND assets.id<>? AND media_analysis.data_json LIKE ? LIMIT 5").all(asset.user_id,asset.id,`%"sourceHash":"${hash}"%`)
+   .map(r=>JSON.parse(r.data_json).transcript).find(t=>t&&need.every(([a,b])=>covers(t.coverage||[],a,b,.05)));
+  if(twin){const inNeed=x=>need.some(([a,b])=>x.end>a&&x.start<b);report(90,'Reusing your earlier transcript of this file');
+   return {transcript:mergeTranscript(prior,{words:(twin.words||[]).filter(inNeed),segments:(twin.segments||[]).filter(inNeed)},{coverage,language:twin.language,provider:twin.provider,billed:0,skipped:rangesLength(need),sourceHash:hash})}}}
  const temp=await mkdtemp(path.join(os.tmpdir(),'replotre-speech-'));
  try{
-  report(15,'Extracting speech audio');const audio=path.join(temp,'speech.m4a');
-  await runMedia(['-loglevel','error','-y','-i',file,'-vn','-ac','1','-ar','16000','-c:a','aac','-b:a','32k',audio],{signal,timeout:300000});
+  report(12,'Finding the speech');const parts=[],spans=[];
+  for(const [a,b] of need){
+   const {output}=await runMedia(['-loglevel','error','-ss',String(a),'-t',String(b-a),'-i',file,'-vn','-ac','1','-ar',String(RATE),'-f','s16le','pipe:1'],{signal,timeout:300000,maxBytes:Math.ceil((b-a+1)*RATE*BYTES)+65536});
+   const energies=[];for(let o=0;o+WINDOW*BYTES<=output.length;o+=WINDOW*BYTES){let sum=0;for(let j=0;j<WINDOW;j++){const v=output.readInt16LE(o+j*BYTES)/32768;sum+=v*v}energies.push(Math.sqrt(sum/WINDOW))}
+   for(const [x,y] of speechSpans(energies)){spans.push([a+x,a+y]);parts.push(output.subarray(Math.floor(x*RATE)*BYTES,Math.min(output.length,Math.floor(y*RATE)*BYTES)))}
+  }
+  const plan=packSpans(spans),requested=rangesLength(need),skipped=Math.max(0,requested-plan.billed);
+  if(plan.billed<.3){report(90,'No speech found');return {transcript:mergeTranscript(prior,{words:[],segments:[]},{coverage,language:prior?.language,provider:'whisper-1',billed:0,skipped:requested,sourceHash:hash})}}
+  if(plan.billed>95*60)throw Error('Over 95 minutes of speech in one go. Split this source first.');
+  const joint=Buffer.alloc(Math.round(plan.joint*RATE)*BYTES),pcm=Buffer.concat(parts.flatMap((p,i)=>i?[joint,p]:[p]));
+  const raw=path.join(temp,'speech.pcm'),audio=path.join(temp,'speech.m4a');await writeFile(raw,pcm);
+  await runMedia(['-loglevel','error','-y','-f','s16le','-ar',String(RATE),'-ac','1','-i',raw,'-c:a','aac','-b:a','32k',audio],{signal,timeout:300000});
   if((await stat(audio)).size>24*1024*1024)throw Error('Audio is too large to transcribe. Split this source first.');
-  report(40,'Transcribing speech with word timestamps');
+  report(40,`Transcribing ${fmtSec(plan.billed)} of speech${skipped>=1?` (skipped ${fmtSec(skipped)} of silence)`:''}`);
   const form=new FormData();form.append('file',new Blob([await readFile(audio)],{type:'audio/mp4'}),'speech.m4a');form.append('model','whisper-1');form.append('response_format','verbose_json');form.append('timestamp_granularities[]','word');form.append('timestamp_granularities[]','segment');
+  // earlier words of the same source keep spelling, names and mixed-language style consistent (free context)
+  if(prior?.text)form.append('prompt',prior.text.slice(-400));
   const data=await providerJSON('https://api.openai.com/v1/audio/transcriptions',form,signal);
-  const valid=x=>Number.isFinite(x.start)&&Number.isFinite(x.end)&&x.start>=0&&x.end>x.start&&x.start<asset.duration;
-  const words=(data.words||[]).filter(valid).slice(0,20000).map(w=>({start:round(w.start),end:round(Math.min(asset.duration,w.end)),word:String(w.word||'').slice(0,200)}));
-  const segments=(data.segments||[]).filter(valid).slice(0,3000).map(s=>({start:round(s.start),end:round(Math.min(asset.duration,s.end)),text:String(s.text||'').trim().slice(0,2000)}));
-  if(!words.length&&!segments.length)throw Error('No speech was recognized in this source');
-  report(92,'Saving transcript');return {transcript:{text:String(data.text||'').slice(0,100000),language:String(data.language||'unknown'),words,segments,provider:'whisper-1',createdAt:now()}};
+  const added=unpackTranscript(plan,data,asset.duration);
+  if(!added.words.length&&!added.segments.length&&!prior)throw Error('No speech was recognized in this source');
+  report(92,'Saving transcript');
+  return {transcript:mergeTranscript(prior,added,{coverage,language:String(data.language||''),provider:'whisper-1',billed:plan.billed,skipped,sourceHash:hash})};
  }finally{await rm(temp,{recursive:true,force:true})}
 }
 
@@ -110,15 +144,20 @@ async function understand(asset,dataDir,analysis,signal,report){
 export class AnalysisQueue {
  constructor(db,dataDir,hub,onAIRequest=null){this.db=db;this.dataDir=dataDir;this.hub=hub;this.onAIRequest=onAIRequest;this.active=null;this.idle=null;this.controller=null;this.closing=false;queueMicrotask(()=>this.pump())}
  emit(row){if(row)this.hub.publish(row.user_id,'task.updated',{task:taskPublic(row)},row.project_id)}
- request(project,user,asset,kind){
+ request(project,user,asset,kind,options={}){
   if(!['analyze','transcribe','understand'].includes(kind))err(400,'Unknown analysis task');
   if(kind!=='analyze'&&!process.env.OPENAI_API_KEY)err(503,'Add OPENAI_API_KEY to the server environment to enable transcription and visual AI');
   if(kind==='transcribe'&&asset.kind==='image')err(400,'Images do not contain speech');
   if(kind==='understand'&&!readAnalysis(this.db,asset.id)?.frames?.length)err(409,'Analyze this footage first');
   const existing=this.db.prepare("SELECT * FROM tasks WHERE asset_id=? AND kind=? AND status IN ('queued','running')").get(asset.id,kind);if(existing)return taskPublic(existing);
+  const opts=kind==='transcribe'&&Array.isArray(options?.ranges)?{ranges:options.ranges.slice(0,200).filter(r=>Array.isArray(r)&&r.length===2&&r.every(Number.isFinite)&&r[1]>r[0])}:{};
+  // nothing new to transcribe: finish at once, without spending AI quota
+  if(kind==='transcribe'&&!transcriptionNeed(asset,readAnalysis(this.db,asset.id),opts).length){const id=uuid(),stamp=now();
+   this.db.prepare('INSERT INTO tasks(id,project_id,user_id,asset_id,kind,status,progress,stage,created_at,updated_at,options_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,project.id,user.id,asset.id,kind,'completed',100,'Already transcribed',stamp,stamp,JSON.stringify(opts));
+   const row=this.db.prepare('SELECT * FROM tasks WHERE id=?').get(id);this.emit(row);return taskPublic(row)}
   if(this.db.prepare("SELECT COUNT(*) n FROM tasks WHERE user_id=? AND status IN ('queued','running')").get(user.id).n>=12)err(429,'Twelve analysis tasks are already queued');
   if(kind!=='analyze')this.onAIRequest?.(user);
-  const id=uuid(),stamp=now();this.db.prepare('INSERT INTO tasks(id,project_id,user_id,asset_id,kind,status,progress,stage,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,project.id,user.id,asset.id,kind,'queued',0,'Queued',stamp,stamp);
+  const id=uuid(),stamp=now();this.db.prepare('INSERT INTO tasks(id,project_id,user_id,asset_id,kind,status,progress,stage,created_at,updated_at,options_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,project.id,user.id,asset.id,kind,'queued',0,'Queued',stamp,stamp,JSON.stringify(opts));
   const row=this.db.prepare('SELECT * FROM tasks WHERE id=?').get(id);this.emit(row);queueMicrotask(()=>this.pump());return taskPublic(row);
  }
  cancel(id){const row=this.db.prepare('SELECT * FROM tasks WHERE id=?').get(id);if(!row)return;
@@ -134,7 +173,7 @@ export class AnalysisQueue {
   try{
    report(2,'Preparing media');if(job.kind!=='analyze'&&!process.env.OPENAI_API_KEY)throw Error('The AI provider is no longer configured. Reconnect it and retry.');const asset=this.db.prepare('SELECT * FROM assets WHERE id=?').get(job.asset_id);if(!asset)throw Error('Source was removed');const file=path.join(this.dataDir,asset.stored_name);
    const previous=readAnalysis(this.db,asset.id)||{};
-   const changes=job.kind==='analyze'?await inspectMedia(asset,file,this.dataDir,signal,report):job.kind==='transcribe'?await transcribe(asset,file,signal,report):await understand(asset,this.dataDir,previous,signal,report);
+   const changes=job.kind==='analyze'?await inspectMedia(asset,file,this.dataDir,signal,report):job.kind==='transcribe'?await transcribe(asset,file,signal,report,{db:this.db,previous,options:JSON.parse(job.options_json||'{}')}):await understand(asset,this.dataDir,previous,signal,report);
    if(signal.aborted)throw Error('Cancelled');if(!this.db.prepare('SELECT id FROM tasks WHERE id=?').get(job.id))throw Error('Task removed');
    const merged={...previous,...changes,assetId:asset.id,duration:asset.duration};
    this.db.prepare('INSERT INTO media_analysis(asset_id,data_json,updated_at) VALUES(?,?,?) ON CONFLICT(asset_id) DO UPDATE SET data_json=excluded.data_json,updated_at=excluded.updated_at').run(asset.id,JSON.stringify(merged),now());

@@ -170,13 +170,13 @@ const server=http.createServer(async(req,res)=>{
   if(intelligenceRoute&&method==='GET'){
    const user=authorized(req),p=ownProject(intelligenceRoute[1],user);
    const rows=db.prepare('SELECT assets.id,media_analysis.data_json FROM assets LEFT JOIN media_analysis ON assets.id=media_analysis.asset_id WHERE assets.project_id=?').all(p.id);
-   const analyses=rows.filter(r=>r.data_json).map(r=>{const a=JSON.parse(r.data_json);return {assetId:r.id,analyzedAt:a.analyzedAt||null,hasAudio:a.hasAudio,waveform:a.waveform||[],scenes:a.scenes?.length||0,beats:a.beats?.length||0,bpm:a.bpm||null,silenceSeconds:(a.silences||[]).reduce((n,s)=>n+s.end-s.start,0),transcribed:!!a.transcript,understood:!!a.vision,thumbnail:a.frames?.[0]?.url||null}});
+   const analyses=rows.filter(r=>r.data_json).map(r=>{const a=JSON.parse(r.data_json);return {assetId:r.id,analyzedAt:a.analyzedAt||null,hasAudio:a.hasAudio,waveform:a.waveform||[],scenes:a.scenes?.length||0,beats:a.beats?.length||0,bpm:a.bpm||null,silenceSeconds:(a.silences||[]).reduce((n,s)=>n+s.end-s.start,0),transcribed:!!a.transcript,speechCoverage:a.transcript?(a.transcript.coverage||[[0,a.duration||0]]):[],speechBilled:a.transcript?.usage?.billedSeconds??null,understood:!!a.vision,thumbnail:a.frames?.[0]?.url||null}});
    return json(res,200,{analyses,tasks:db.prepare('SELECT * FROM tasks WHERE project_id=? ORDER BY created_at DESC LIMIT 100').all(p.id).map(taskPublic),renders:db.prepare('SELECT * FROM renders WHERE project_id=? ORDER BY created_at DESC LIMIT 30').all(p.id).map(renderPublic)});
   }
   const analysisRoute=pathname.match(new RegExp(`^/api/projects/(${idRegex})/assets/(${idRegex})/analysis$`));
   if(analysisRoute){const user=authorized(req),p=ownProject(analysisRoute[1],user),asset=ownAsset(analysisRoute[2],p.id,user);
    if(method==='GET')return json(res,200,{analysis:readAnalysis(db,asset.id)});
-   if(method==='POST'){rate(`analysis:${user.id}`,120,3600000);const b=await bodyJSON(req,2000),kind=String(b.kind||'analyze');return json(res,202,{task:analysisQueue.request(p,user,asset,kind)})}
+   if(method==='POST'){rate(`analysis:${user.id}`,120,3600000);const b=await bodyJSON(req,20000),kind=String(b.kind||'analyze');return json(res,202,{task:analysisQueue.request(p,user,asset,kind,{ranges:b.ranges})})}
   }
   const frameRoute=pathname.match(new RegExp(`^/api/projects/(${idRegex})/assets/(${idRegex})/frames/([0-5])$`));
   if(frameRoute&&(method==='GET'||method==='HEAD')){const user=authorized(req),p=ownProject(frameRoute[1],user),a=ownAsset(frameRoute[2],p.id,user);if(!readAnalysis(db,a.id)?.frames?.some(f=>f.index===Number(frameRoute[3])))err(404,'Frame is not ready');return streamFile(req,res,path.join(dataDir,'analysis',a.id,`${frameRoute[3]}.jpg`),'image/jpeg','footage-frame.jpg')}
@@ -184,7 +184,7 @@ const server=http.createServer(async(req,res)=>{
   if(taskRoute){const user=authorized(req),task=ownTask(taskRoute[1],user);
    if(method==='GET'&&!taskRoute[2])return json(res,200,{task:taskPublic(task)});
    if(method==='POST'&&taskRoute[2]==='/cancel')return json(res,200,{task:analysisQueue.cancel(task.id)});
-   if(method==='POST'&&taskRoute[2]==='/retry'){if(!['failed','cancelled'].includes(task.status))err(409,'Only failed or cancelled tasks can be retried');rate(`analysis:${user.id}`,120,3600000);const p=ownProject(task.project_id,user),asset=ownAsset(task.asset_id,p.id,user);return json(res,202,{task:analysisQueue.request(p,user,asset,task.kind)})}
+   if(method==='POST'&&taskRoute[2]==='/retry'){if(!['failed','cancelled'].includes(task.status))err(409,'Only failed or cancelled tasks can be retried');rate(`analysis:${user.id}`,120,3600000);const p=ownProject(task.project_id,user),asset=ownAsset(task.asset_id,p.id,user);let opts={};try{opts=JSON.parse(task.options_json||'{}')}catch{}return json(res,202,{task:analysisQueue.request(p,user,asset,task.kind,opts)})}
   }
   const templateRoute=pathname.match(new RegExp(`^/api/projects/(${idRegex})/template$`));
   if(templateRoute&&method==='POST'){

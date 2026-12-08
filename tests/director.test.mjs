@@ -14,7 +14,7 @@ test('ripple silence edits preserve caption timing and leave the input untouched
 test('transcript captions map source trims and playback speed to timeline time',()=>{
  const p=project();p.clips=[{...clip,in:4,out:8,speed:2},{...clip,id:'two',in:0,out:2}];
  const words=[{word:'outside',start:2,end:3},{word:'This',start:4,end:4.5},{word:'is',start:4.5,end:5},{word:'real',start:5,end:5.5},{word:'speech.',start:5.5,end:6},{word:'Second',start:0,end:.6},{word:'clip.',start:.6,end:1.3}].sort((a,b)=>a.start-b.start);
- const captions=captionsForTimeline(p,new Map([['source',{transcript:{words}}]]));assert.equal(captions[0].text,'This is real speech.');assert.equal(captions[0].start,0);assert.equal(captions[0].duration,1);assert.equal(captions[1].start,2);assert.equal(captions[1].text,'Second clip.');
+ const captions=captionsForTimeline(p,new Map([['source',{transcript:{words}}]]));assert.equal(captions[0].text,'This is real speech.');assert.equal(captions[0].start,0);assert.equal(captions[0].duration,1.1,'held 0.2s past the last word for reading');assert.equal(captions[1].start,2);assert.equal(captions[1].text,'Second clip.');
 });
 test('captioning skips silent B-roll and preserves its offset before spoken clips',()=>{
  const p=project();p.clips=[{...clip,id:'broll',mediaId:'silent',out:2},{...clip,id:'speech',out:1}];

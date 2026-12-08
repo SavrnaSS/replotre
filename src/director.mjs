@@ -1,4 +1,5 @@
 import {uuid,err,validateProject} from './core.mjs';
+import {phraseWords,punctuateWords,transcriptCoverage,covers} from './speech.mjs';
 
 const duration=c=>(c.out-c.in)/c.speed;
 const total=p=>p.clips.reduce((n,c)=>n+duration(c),0);
@@ -19,10 +20,12 @@ export function captionsForTimeline(project,analyses,style='bold'){
  for(const clip of project.clips){const transcript=analyses.get(clip.mediaId)?.transcript,start=cursor;cursor+=duration(clip);
   if(clip.kind!=='video'||analyses.get(clip.mediaId)?.hasAudio===false)continue;
   if(!transcript){missing=true;continue}
-  const words=transcript.words||[],groups=[];
-  if(words.length){let group=[];for(const word of words){if(word.end<=clip.in||word.start>=clip.out)continue;if(group.length&&(word.start-group.at(-1).end>.6||group.length>=4)){groups.push(group);group=[]}group.push(word)}if(group.length)groups.push(group)}
-  else for(const segment of transcript.segments||[])if(segment.end>clip.in&&segment.start<clip.out)groups.push([{...segment,word:segment.text}]);
-  for(const group of groups){const a=Math.max(clip.in,group[0].start),b=Math.min(clip.out,group.at(-1).end);if((b-a)/clip.speed<.1)continue;captions.push({id:uuid(),kind:'caption',text:group.map(w=>w.word).join(' ').slice(0,500),start:start+(a-clip.in)/clip.speed,duration:(b-a)/clip.speed,position:'bottom',color:'#ffffff',fontSize:style==='minimal'?23:30,fontWeight:style==='minimal'?500:800,source:'transcript'})}
+  // a clip from a part of the source that hasn't been transcribed yet needs (cheap, incremental) transcription first
+  if(!covers(transcriptCoverage(transcript,analyses.get(clip.mediaId)?.duration??clip.out),clip.in,clip.out)){missing=true;continue}
+  const inClip=w=>w.end>clip.in&&w.start<clip.out,sp=clip.speed||1;
+  const phrases=transcript.words?.length?phraseWords(punctuateWords(transcript.words.filter(inClip),(transcript.segments||[]).filter(inClip))):(transcript.segments||[]).filter(inClip).map(s=>({start:s.start,end:s.end,text:s.text}));
+  phrases.forEach((ph,i)=>{const a=Math.max(clip.in,ph.start),next=phrases[i+1]?.start??Infinity,b=Math.min(clip.out,next,Math.max(ph.end+.2,a+.55));if((b-a)/sp<.1)return;
+   captions.push({id:uuid(),kind:'caption',text:ph.text.slice(0,500),start:start+(a-clip.in)/sp,duration:(b-a)/sp,position:'bottom',color:'#ffffff',fontSize:style==='minimal'?23:30,fontWeight:style==='minimal'?500:800,source:'transcript'})});
  }
  if(missing)err(409,'Transcribe every video clip on the timeline first. Open Intelligence → Transcribe speech.');
  if(!captions.length)err(422,'No transcribed speech overlaps these clip ranges');
