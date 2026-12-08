@@ -657,6 +657,20 @@ function assetCardMarkup(m){const poster=m.kind==='image'?m.url:(m.analysis?.thu
    thumbnails and loaded hover previews, template previews keep playing, and only new cards animate in. */
 const mediaCardEls=new Map();
 function patchPart(body,name,html,after){const el=body.querySelector(`:scope>[data-part="${name}"]`);if(!el||el.__html===html)return;el.__html=html;el.innerHTML=html;after?.(el)}
+/* How many uploads fit in the collapsed library: two full rows of whatever the grid shows (2, 3 or 4 columns as the
+   panel is resized), one row on short screens such as a phone held sideways. Measured from the live grid. */
+function mediaPeek(body){
+ const grid=body?.querySelector('.media-grid');let cols=grid?getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length:0;
+ if(!cols){const cs=body?getComputedStyle(body):null,w=body?body.clientWidth-parseFloat(cs.paddingLeft||0)-parseFloat(cs.paddingRight||0):300;cols=w>=640?4:w>=420?3:2}
+ return Math.max(2,cols*(innerHeight<560?1:2));
+}
+let mediaPeekRO=null,mediaPeekLast=0,mediaPeekRaf=0;
+function watchMediaPeek(body){
+ mediaPeekLast=mediaPeek(body);if(mediaPeekRO||!('ResizeObserver' in window))return;
+ const check=()=>{mediaPeekRaf=0;const b=$('#assetContent');if(state.tab!=='media'||state.mediaExpanded||!b)return;const n=mediaPeek(b);if(n!==mediaPeekLast){mediaPeekLast=n;renderAssetPanel()}};
+ mediaPeekRO=new ResizeObserver(()=>{if(!mediaPeekRaf)mediaPeekRaf=requestAnimationFrame(check)});mediaPeekRO.observe(body);
+ addEventListener('resize',()=>{if(!mediaPeekRaf)mediaPeekRaf=requestAnimationFrame(check)},{passive:true});
+}
 function renderMediaPanel(body,{zone,head,list,empty,more='',tpl,project}){
  const fresh=!body.querySelector(':scope>[data-part="grid"]');
  if(fresh){body.innerHTML='<div data-part="zone"></div><div id="importTrayHost" data-part="tray"></div><div data-part="head"></div><div data-part="grid"></div><div data-part="more"></div><div data-part="tpl"></div><div data-part="project"></div>';mediaCardEls.clear()}
@@ -685,9 +699,9 @@ function renderAssetPanel(){const headings={media:'Media library',intelligence:'
   const head=`<div class="section-heading"><span>Your uploads <span class="section-count">${state.media.length}</span></span></div>${chips}`;
   const tpl=tplCards?`<div class="section-heading"><span>Templates</span><button class="section-add" data-action="see-templates">${ico('grid')}<span>See all</span></button></div><div class="mt-grid">${tplCards}</div><p class="mt-note">Pick a look: it fits itself to your clips, speech and beats.</p>`:'';
   const project=`<div class="section-heading"><span>Project file</span></div><button class="mini-action" data-action="download-project">${ico('file-json')} Download project JSON</button><button class="mini-action" data-action="open-project" style="margin-top:8px">${ico('upload-cloud')} Open saved project</button>`;
-  // Show the newest few uploads (new imports land first); the rest sit behind one tap so the panel stays tidy.
-  // Never hide a single item behind the button: five uploads just show all five.
-  const PEEK=4,shown=state.mediaExpanded||list.length<=PEEK+1?list:list.slice(0,PEEK),hiddenN=list.length-shown.length;
+  // Show the newest uploads as full rows (new imports land first); the rest sit behind one tap so the panel stays
+  // tidy. Never hide a single item behind the button.
+  const PEEK=mediaPeek(body),shown=state.mediaExpanded||list.length<=PEEK+1?list:list.slice(0,PEEK),hiddenN=list.length-shown.length;watchMediaPeek(body);
   const more=list.length>PEEK+1?`<button class="mini-action media-more" data-action="media-more" aria-expanded="${!!state.mediaExpanded}" style="margin-top:10px;justify-content:center">${state.mediaExpanded?`${ico('chevron-up')} Show fewer`:`${ico('chevron-down')} Show all ${list.length} uploads <span class="section-count" style="margin-left:6px">+${hiddenN}</span>`}</button>`:'';
   renderMediaPanel(body,{zone,head,list:shown,more,empty:`<div class="asset-placeholder">Imported footage appears here. ${uploadInfo}</div>`,tpl,project});
  }else if(state.tab==='templates'){
