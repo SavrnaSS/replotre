@@ -15,7 +15,7 @@ import path from 'node:path';
 
 const env=(...names)=>names.map(n=>process.env[n]).find(Boolean)||'';
 export function bucketConfig(){
- const bucket=env('S3_BUCKET','BUCKET','AWS_S3_BUCKET'),endpoint=env('S3_ENDPOINT','ENDPOINT','AWS_ENDPOINT_URL_S3','AWS_ENDPOINT_URL'),key=env('S3_ACCESS_KEY_ID','ACCESS_KEY_ID','AWS_ACCESS_KEY_ID'),secret=env('S3_SECRET_ACCESS_KEY','SECRET_ACCESS_KEY','AWS_SECRET_ACCESS_KEY');
+ const bucket=env('S3_BUCKET','BUCKET','AWS_S3_BUCKET_NAME','AWS_S3_BUCKET','AWS_BUCKET_NAME'),endpoint=env('S3_ENDPOINT','ENDPOINT','AWS_ENDPOINT_URL_S3','AWS_ENDPOINT_URL'),key=env('S3_ACCESS_KEY_ID','ACCESS_KEY_ID','AWS_ACCESS_KEY_ID'),secret=env('S3_SECRET_ACCESS_KEY','SECRET_ACCESS_KEY','AWS_SECRET_ACCESS_KEY');
  if(!bucket||!endpoint||!key||!secret)return null;
  return {bucket,endpoint:endpoint.replace(/\/+$/,''),region:env('S3_REGION','REGION','AWS_REGION','AWS_DEFAULT_REGION')||'auto',key,secret,pathStyle:/^(1|true|path)$/i.test(env('S3_PATH_STYLE','S3_FORCE_PATH_STYLE'))};
 }
