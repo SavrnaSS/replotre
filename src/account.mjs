@@ -15,10 +15,10 @@ export const PLANS=[
   features:[]},
  {id:'creator',name:'Creator',tagline:'For weekly creators',price:{month:19,year:180},popular:true,
   limits:{aiDaily:150,storageGB:100,maxFileMB:2048,maxExport:1080,renderMinutes:5,projects:100},
-  features:['1080p MP4 export','150 AI credits a day (a Director edit from 1 credit)','100 GB cloud storage, plus instant playback from your device','2 GB uploads','AI-fitted templates and Design with AI','Speech-synced captions']},
+  features:['4,500 AI credits every month, topped up daily','AI Director edits from just 1 credit','100 GB cloud storage with instant playback','Crisp 1080p MP4 exports','Upload files up to 2 GB','AI-fitted templates and Design with AI','Auto captions synced to speech']},
  {id:'pro',name:'Pro',tagline:'For editors on deadline',price:{month:49,year:468},
   limits:{aiDaily:375,storageGB:300,maxFileMB:4096,maxExport:1080,renderMinutes:5,projects:1000},
-  features:['Everything in Creator','375 AI credits a day (2.5× Creator)','300 GB cloud storage','4 GB uploads','Unlimited projects (up to 1,000)']}
+  features:['Everything in Creator','11,250 AI credits every month (2.5× Creator)','300 GB cloud storage for your whole library','Upload files up to 4 GB','Room for 1,000 projects','Built for daily publishing and client work']}
 ];
 const PLAN_IDS=PLANS.filter(p=>!p.internal).map(p=>p.id);
 export const subscribed=(db,userId)=>effectivePlan(db,userId).id!=='free';
