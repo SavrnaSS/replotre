@@ -77,6 +77,7 @@ svg {stroke-width:1.65;}
 .upload-zone em {color:#e7bf96;font-style:normal;}
 .section-heading {margin:22px 0 12px;}
 .section-heading span {font-size:11px;font-weight:500;color:#d5d2cc;letter-spacing:0;}
+.section-heading>span {display:inline-flex;align-items:center;white-space:nowrap;}
 .section-heading button {font-size:11px;color:#d8b38b;}
 .search-input,.field-input,.property-input,.property-select,.field-area {background:#242628;border:1px solid #3a3c3d;border-radius:8px;color:#f0eee9;}
 .search-input {height:36px;}
