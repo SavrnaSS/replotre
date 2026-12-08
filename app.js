@@ -305,10 +305,10 @@ async function runImport(job){const {file,kind}=job,sig=fileSig(file);
   const type=cloudMime(file);
   if(!type){URL.revokeObjectURL(url);job.ctrl=null;job.status='error';job.error=`${((file.name.match(/\.([^.]+)$/)||[])[1]||'This format').toUpperCase()} isn’t supported. Use ${kind==='video'?'MP4, MOV or WebM':kind==='image'?'JPG, PNG or WebP':'MP3, M4A or WAV'}`;return}
   try{let asset=null;for(let attempt=0;;attempt++){try{asset=await window.ReplotreCloud.upload(file,{type,signal:job.ctrl.signal,onProgress:p=>{job.progress=p;job.retrying=false;renderImportTray()}});break}
-    catch(e){const transient=e.name!=='AbortError'&&(!e.status||e.status>=500);if(!transient||attempt>=2)throw e;job.retrying=true;job.progress=0;renderImportTray();await new Promise(r=>setTimeout(r,1500*(attempt+1)**2));if(job.ctrl.signal.aborted)throw Object.assign(Error('Cancelled'),{name:'AbortError'})}}id=asset.id;const local=url;if(kind==='video')requestPoster({id,kind,url:asset.url,duration:meta.duration},local,()=>URL.revokeObjectURL(local));else URL.revokeObjectURL(local);url=asset.url;meta={...meta,duration:asset.duration||meta.duration};cloud=true}
+    catch(e){const transient=e.name!=='AbortError'&&(!e.status||e.status>=500);if(!transient||attempt>=2)throw e;job.retrying=true;job.progress=0;renderImportTray();await new Promise(r=>setTimeout(r,1500*(attempt+1)**2));if(job.ctrl.signal.aborted)throw Object.assign(Error('Cancelled'),{name:'AbortError'})}}id=asset.id;if(kind==='video')requestPoster({id,kind,url,duration:meta.duration},url);job.serverUrl=asset.url;job.mime=asset.mime;window.ReplotreVault?.put(id,file).then(kept=>{if(kept)window.ReplotreCloud?.reportHeld?.([id])});meta={...meta,duration:asset.duration||meta.duration};cloud=true}
   catch(e){URL.revokeObjectURL(url);job.ctrl=null;if(e.name==='AbortError')job.status='cancelled';else{job.status='error';job.error=e.message||'Upload failed'}return}
   job.ctrl=null}
- job.media={id,name:file.name,kind,url,duration:Math.max(.2,meta.duration||5),width:meta.width,height:meta.height,cloud,sig,size:file.size};
+ job.media={id,name:file.name,kind,url,duration:Math.max(.2,meta.duration||5),width:meta.width,height:meta.height,cloud,sig,size:file.size,...(cloud?{serverUrl:job.serverUrl,mime:job.mime,local:true,onServer:true}:{})};
  if(!cloud)putFile(id,file);
  job.status='done';job.progress=1}
 // Commit finished jobs strictly in order; a slow upload holds back the ones after it, never reorders them.
@@ -371,6 +371,12 @@ function pause(){playback.pause();state.playing=false;transport.play.innerHTML=i
 function play(){if(!state.clips.length){toast('Import a video or add a sample clip first');return}if(state.loop&&(state.playhead<loopStart()-FRAME||(state.markOut!=null&&state.playhead>=state.markOut-FRAME)||state.playhead>=totalDuration()-FRAME))seek(loopStart());audioCtx?.resume().catch(()=>{});playback.play()}
 function togglePlay(){state.playing?pause():play()}
 function activeMusic(){return state.music?getMedia(state.music.mediaId):null}
+/* Hybrid media: swap in this device's copies of cloud media (no streaming), then let the cloud layer cache
+   what's missing in the background and re-link anything that is on neither side. */
+async function localizeMedia(){const V=window.ReplotreVault;if(!V)return;const list=state.media;await V.warm();let changed=false;
+ for(const m of list){if(!m.cloud||m.local)continue;const u=await V.urlFor(m.id);if(state.media!==list)return;if(u){m.url=u;m.local=true;m.offline=false;changed=true}else m.offline=m.onServer===false}
+ if(changed){imageCache.clear();refreshAll();syncMedia(true)}
+ window.ReplotreCloud?.mediaReady?.(list.filter(m=>m.cloud))}
 function syncMedia(forceSeek=false){const position=state.playhead;playback.update(state.clips,state.media,state.music,position);if(forceSeek)playback.seek(position)}
 function wrapLines(context,text,maxWidth,maxLines=5){let lines=[];for(const raw of String(text).split('\n')){const words=raw.split(/\s+/);let line='';for(const word of words){if(context.measureText((line?line+' ':'')+word).width>maxWidth && line){lines.push(line);line=word}else line+=(line?' ':'')+word}lines.push(line)}return lines.slice(0,maxLines)}
 function roundRect(context,x,y,w,h,r,fill,stroke){context.beginPath();context.roundRect(x,y,w,h,r);if(fill){context.fillStyle=fill;context.fill()}if(stroke){context.strokeStyle=stroke;context.stroke()}}
@@ -1990,8 +1996,9 @@ window.ReplotreEditor={ready:false,
    const applyScroll=()=>{if(restoreVersion!==workspaceRestoreVersion)return;$('#assetContent').scrollTop=s.scroll.assets;timelineScrollEl().scrollLeft=s.scroll.timeline;const filters=$('#assetContent .tpl-filters');if(filters)filters.scrollLeft=s.scroll.filters;renderRuler()};applyScroll();requestAnimationFrame(applyScroll);
   }
  },
+ mediaUpdated:(id,patch)=>{const m=getMedia(id);if(m){Object.assign(m,patch);if(!m.local)localizeMedia()}},
  snapshot:()=>JSON.parse(snapshot()),media:()=>state.media.map(m=>({...m})),context:()=>({selectedClipId:state.selectedClipId,selectedTextId:state.selectedTextId,playhead:state.playhead}),
- loadCloudProject:(data,assets,{preserveWorkspace=false}={})=>{const savedWorkspace=preserveWorkspace?window.ReplotreEditor.workspace.capture():null;pause();playback.reset();for(const m of state.media)if(m.url?.startsWith('blob:'))URL.revokeObjectURL(m.url);imageCache.clear();state.playhead=0;state.history=[];state.future=[];state.historyLabels=[];state.futureLabels=[];state.histSeq=(state.histSeq||0)+1000;state.media=assets.map(m=>({...m,cloud:true,addedAt:Date.parse(m.createdAt)||0}));hydrate(data);state.playhead=0;state.selectedClipId=state.clips[0]?.id||null;refreshAll();syncMedia(true);if(savedWorkspace)window.ReplotreEditor.workspace.restore(savedWorkspace)},
+ loadCloudProject:(data,assets,{preserveWorkspace=false}={})=>{window.ReplotreEditor.loadedFromCloud=true;const savedWorkspace=preserveWorkspace?window.ReplotreEditor.workspace.capture():null;pause();playback.reset();const V=window.ReplotreVault,prev=new Map(state.media.map(m=>[m.id,m])),keep=new Set();imageCache.clear();state.playhead=0;state.history=[];state.future=[];state.historyLabels=[];state.futureLabels=[];state.histSeq=(state.histSeq||0)+1000;state.media=assets.map(m=>{const old=prev.get(m.id),carried=old?.url?.startsWith('blob:')&&old.local?old.url:null,local=V?.peek(m.id)||carried;if(carried&&local===carried)keep.add(carried);return {...m,serverUrl:m.url,url:local||m.url,local:!!local,cloud:true,addedAt:Date.parse(m.createdAt)||0}});for(const m of prev.values())if(m.url?.startsWith('blob:')&&!keep.has(m.url)&&m.url!==V?.peek(m.id))URL.revokeObjectURL(m.url);localizeMedia();hydrate(data);state.playhead=0;state.selectedClipId=state.clips[0]?.id||null;refreshAll();syncMedia(true);if(savedWorkspace)window.ReplotreEditor.workspace.restore(savedWorkspace)},
  loadSavedEdit:data=>{checkpoint();hydrate(data);syncMedia(true);saveState()},
  lockEditing:locked=>{state.serverBusy=locked;document.querySelector('#app').classList.toggle('editing-pending',locked);$('#projectName').readOnly=locked;updateHistoryButtons();$('#undoBtn').disabled=locked||!state.history.length;$('#redoBtn').disabled=locked||!state.future.length},
  setAnalysisSummaries:summaries=>{const byId=new Map(summaries.map(s=>[s.assetId,s]));state.media.forEach(m=>m.analysis=byId.get(m.id)||m.analysis);if(state.playing){pendingAssetRefresh=true;return}renderAssetPanel();renderTimeline()},
@@ -2018,7 +2025,9 @@ window.ReplotreTemplates?.restoreWorkspace?.(bootWorkspace.templates);
    visit paints at once (cloud.js confirms or replaces it); with no copy, a loading skeleton shows until it arrives (rp-restoring). */
 const bootHint=(()=>{try{return JSON.parse(document.documentElement.dataset.boot||'null')}catch{return null}})();
 const cloudCopy=(()=>{if(!bootHint?.auth||!bootHint.uid)return null;try{const c=JSON.parse(localStorage.getItem('replotre_cloud_cache_v1')||'null');return c&&c.uid===bootHint.uid&&c.project?.id&&c.data&&Array.isArray(c.assets)?c:null}catch{return null}})();
-if(cloudCopy){try{window.ReplotreEditor.loadCloudProject(cloudCopy.data,cloudCopy.assets);window.ReplotreEditor.cloudCopy=cloudCopy;$('#savedLabel')&&($('#savedLabel').textContent='Syncing…')}catch(e){console.warn('Saved copy skipped',e);window.ReplotreEditor.cloudCopy=null}}
+if(cloudCopy){const paint=()=>{if(window.ReplotreEditor.loadedFromCloud)return;try{window.ReplotreEditor.loadCloudProject(cloudCopy.data,cloudCopy.assets);window.ReplotreEditor.cloudCopy=cloudCopy;$('#savedLabel')&&($('#savedLabel').textContent='Syncing…')}catch(e){console.warn('Saved copy skipped',e);window.ReplotreEditor.cloudCopy=null}};
+ // wait a moment for this device's copies so the first paint plays local files instead of streaming from the server
+ const V=window.ReplotreVault;if(V)Promise.race([V.prepare(cloudCopy.assets.map(a=>a.id)),new Promise(r=>setTimeout(r,250))]).then(paint);else paint()}
 else if(bootHint?.auth){document.documentElement.classList.add('rp-restoring');$('#savedLabel')&&($('#savedLabel').textContent='Opening your project…')}
 refreshAll();(bootHint?.auth?Promise.resolve():restore()).then(()=>{loadChat();syncMedia(true);
  // A prompt typed on the landing page (/studio?q=...) lands in the Director composer, ready to send.

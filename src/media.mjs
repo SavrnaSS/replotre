@@ -16,7 +16,7 @@ function magicGood(buf,mime){if(mime==='image/jpeg')return buf[0]===0xff&&buf[1]
 export async function probe(file){return new Promise((resolve,reject)=>{const p=spawn(process.env.FFPROBE_PATH||'ffprobe',['-v','error','-show_entries','format=duration:stream=codec_type,width,height','-of','json',file],{stdio:['ignore','pipe','pipe']});let out='',stderr='';const t=setTimeout(()=>p.kill('SIGKILL'),15000);p.stdout.on('data',b=>out+=b.toString().slice(0,30000));p.stderr.on('data',b=>stderr+=b.toString().slice(0,1000));p.on('error',reject);p.on('close',code=>{clearTimeout(t);if(code!==0)return reject(new ApiError(422,`Unreadable media file${stderr?' (FFprobe rejected file)':''}`));try{const j=JSON.parse(out);const v=j.streams?.find(s=>s.codec_type==='video');const a=j.streams?.some(s=>s.codec_type==='audio');resolve({duration:Math.max(.1,Math.min(7200,Number(j.format?.duration)||5)),width:v?.width||0,height:v?.height||0,hasAudio:!!a,hasVideo:!!v})}catch{reject(new ApiError(422,'Unable to inspect media'))}})})}
 export async function receiveAsset({req,db,user,projectId,dataDir,maxFileBytes,maxUserBytes}){
  const mime=String(req.headers['content-type']||'').split(';')[0].toLowerCase();const t=types[mime];if(!t)err(415,'Unsupported media type');
- const current=Number(db.prepare('SELECT COALESCE(SUM(size),0) size FROM assets WHERE user_id=?').get(user.id).size);if(current>=maxUserBytes)err(413,'Storage quota reached');
+ const current=Number(db.prepare('SELECT COALESCE(SUM(size),0) size FROM assets WHERE user_id=? AND evicted=0').get(user.id).size);if(current>=maxUserBytes)err(413,'Storage quota reached');
  const count=db.prepare('SELECT COUNT(*) n FROM assets WHERE project_id=?').get(projectId).n;if(count>=120)err(413,'Maximum assets reached for this project');
  const name=safeName(new URL(req.url,'http://local').searchParams.get('name')||'Untitled media');
  const id=uuid();const storedName=`assets/${projectId}/${id}${t[1]}`;const full=path.join(dataDir,storedName);const part=full+'.part';await mkdir(path.dirname(full),{recursive:true});let size=0;
@@ -24,11 +24,22 @@ export async function receiveAsset({req,db,user,projectId,dataDir,maxFileBytes,m
  try{await pipeline(req,limiter,createWriteStream(part,{flags:'wx',mode:0o600}));const fd=await open(part,'r');const header=Buffer.alloc(32);let bytes=0;try{bytes=(await fd.read(header,0,32,0)).bytesRead}finally{await fd.close()}if(bytes<12||!magicGood(header,mime))err(422,'File content does not match its media type');const meta=await probe(part);if(t[0]==='video'&&!meta.hasVideo||t[0]==='audio'&&!meta.hasAudio||t[0]==='image'&&!meta.hasVideo)err(422,'Unexpected media stream');if(meta.duration>3600)err(413,'Maximum media duration is 1 hour');await rename(part,full);const asset={id,project_id:projectId,user_id:user.id,name,kind:t[0],mime,size,stored_name:storedName,duration:t[0]==='image'?5:meta.duration,width:meta.width,height:meta.height,created_at:now()};db.prepare('INSERT INTO assets(id,project_id,user_id,name,kind,mime,size,stored_name,duration,width,height,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(asset.id,asset.project_id,asset.user_id,asset.name,asset.kind,asset.mime,asset.size,asset.stored_name,asset.duration,asset.width,asset.height,asset.created_at);return assetPublic(asset);
  }catch(e){await rm(part,{force:true}).catch(()=>{});await rm(full,{force:true}).catch(()=>{});throw e}
 }
+/** Hybrid storage: the device sends back the original of an asset whose server copy was dropped. Same bytes count
+ *  and file signature as the first upload are required, so a different file can never take its place. */
+export async function restoreAsset({req,db,asset,dataDir}){
+ if(Number(req.headers['content-length']||asset.size)!==asset.size)err(422,`That isn't the original “${asset.name}” (different size).`);
+ const full=path.join(dataDir,asset.stored_name),part=`${full}.part`;await mkdir(path.dirname(full),{recursive:true});let size=0;
+ const limiter=new Transform({transform(chunk,enc,cb){size+=chunk.length;if(size>asset.size)cb(new ApiError(422,'File is larger than the original'));else cb(null,chunk)}});
+ try{await pipeline(req,limiter,createWriteStream(part,{mode:0o600}));if(size!==asset.size)err(422,'Upload was incomplete');
+  const fd=await open(part,'r'),header=Buffer.alloc(32);let bytes=0;try{bytes=(await fd.read(header,0,32,0)).bytesRead}finally{await fd.close()}if(bytes<12||!magicGood(header,asset.mime))err(422,'File content does not match the original');
+  await rename(part,full);db.prepare('UPDATE assets SET evicted=0,remote=0,held=1,used_at=? WHERE id=?').run(now(),asset.id);
+ }catch(e){await rm(part,{force:true}).catch(()=>{});throw e}
+}
 /** Serve a stored upload/export: the local (cached) copy when present, else proxied from the bucket with the same Range. */
 export async function streamStored(req,res,store,row,mime,filename,download=false,maxAge=60){
  const file=path.join(store.dataDir,row.stored_name);
  try{await stat(file);return streamFile(req,res,file,mime,filename,download,maxAge)}catch{}
- if(!row.remote||!store.remote)err(404,'File unavailable');
+ if(row.evicted){const e=new ApiError(410,'This file is kept on the device that uploaded it');e.code='media_offline';throw e}if(!row.remote||!store.remote)err(404,'File unavailable');
  const r=await store.openRemote(row.stored_name,req.headers.range);
  const headers={'Content-Type':mime,'Accept-Ranges':'bytes','Cache-Control':`private, max-age=${maxAge}`,'Content-Disposition':`${download?'attachment':'inline'}; filename="${safeName(filename).replace(/[^\x20-\x7e]/g,'_')}"`};
  for(const h of ['content-length','content-range'])if(r.headers.get(h))headers[h.replace(/\b\w/g,c=>c.toUpperCase())]=r.headers.get(h);

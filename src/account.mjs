@@ -12,12 +12,12 @@ export const PLANS=[
  {id:'free',name:'No plan',tagline:'Subscribe to open the studio',price:{month:0,year:0},internal:true,
   limits:{aiDaily:0,storageGB:0,maxFileMB:0,maxExport:0,renderMinutes:0,projects:0},
   features:[]},
- {id:'creator',name:'Creator',tagline:'For weekly creators',price:{month:12,year:115},popular:true,
-  limits:{aiDaily:150,storageGB:10,maxFileMB:2048,maxExport:1080,renderMinutes:5,projects:100},
-  features:['1080p MP4 export','150 AI credits a day (a Director edit from 1 credit)','10 GB cloud storage','2 GB uploads','AI-fitted templates and Design with AI','Speech-synced captions']},
- {id:'pro',name:'Pro',tagline:'For editors on deadline',price:{month:29,year:278},
-  limits:{aiDaily:375,storageGB:20,maxFileMB:4096,maxExport:1080,renderMinutes:5,projects:1000},
-  features:['Everything in Creator','375 AI credits a day (2.5× Creator)','20 GB cloud storage','4 GB uploads','Unlimited projects (up to 1,000)']}
+ {id:'creator',name:'Creator',tagline:'For weekly creators',price:{month:19,year:180},popular:true,
+  limits:{aiDaily:150,storageGB:100,maxFileMB:2048,maxExport:1080,renderMinutes:5,projects:100},
+  features:['1080p MP4 export','150 AI credits a day (a Director edit from 1 credit)','100 GB cloud storage, plus instant playback from your device','2 GB uploads','AI-fitted templates and Design with AI','Speech-synced captions']},
+ {id:'pro',name:'Pro',tagline:'For editors on deadline',price:{month:49,year:468},
+  limits:{aiDaily:375,storageGB:300,maxFileMB:4096,maxExport:1080,renderMinutes:5,projects:1000},
+  features:['Everything in Creator','375 AI credits a day (2.5× Creator)','300 GB cloud storage','4 GB uploads','Unlimited projects (up to 1,000)']}
 ];
 const PLAN_IDS=PLANS.filter(p=>!p.internal).map(p=>p.id);
 export const subscribed=(db,userId)=>effectivePlan(db,userId).id!=='free';
@@ -74,8 +74,10 @@ function upsertSubscription(db,userId,fields){const prev=subscriptionRow(db,user
 const production=()=>process.env.NODE_ENV==='production';
 export function billingMode(){if(process.env.WHOP_API_KEY)return 'whop';if(!production()&&process.env.BILLING_TEST_MODE!=='false')return 'test';return 'off'}
 const whopBase=()=>(process.env.WHOP_API_BASE||'https://api.whop.com/api/v1').replace(/\/+$/,'');
-const variantEnv=(plan,interval)=>process.env[`WHOP_PLAN_${plan.toUpperCase()}_${interval==='year'?'YEARLY':'MONTHLY'}`]||'';
-function planFromVariant(variantId){for(const p of PLANS)for(const i of ['month','year'])if(variantId&&variantEnv(p.id,i)===variantId)return {plan:p.id,interval:i};return null}
+// WHOP_PLAN_* may list several ids ("new,old"): the first is sold, older ones keep existing subscribers on their plan.
+const variantIds=(plan,interval)=>String(process.env[`WHOP_PLAN_${plan.toUpperCase()}_${interval==='year'?'YEARLY':'MONTHLY'}`]||'').split(',').map(x=>x.trim()).filter(Boolean);
+const variantEnv=(plan,interval)=>variantIds(plan,interval)[0]||'';
+function planFromVariant(variantId){for(const p of PLANS)for(const i of ['month','year'])if(variantId&&variantIds(p.id,i).includes(variantId))return {plan:p.id,interval:i};return null}
 
 async function whop(method,path,body,{idempotencyKey}={}){
  const r=await fetch(`${whopBase()}${path}`,{method,headers:{Authorization:`Bearer ${process.env.WHOP_API_KEY}`,'Content-Type':'application/json','Api-Version-Date':'2026-11-20',...(idempotencyKey?{'Idempotency-Key':idempotencyKey}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});
@@ -115,7 +117,7 @@ export function accountView(db,user){
   subscription:sub?{plan:sub.plan,status:sub.status,interval:sub.interval,provider:sub.provider,currentPeriodEnd:sub.current_period_end,cancelAtPeriodEnd:!!sub.cancel_at_period_end}:null,
   entitlements:ent,
   usage:{aiToday:db.prepare('SELECT COUNT(*) n FROM ai_usage WHERE user_id=? AND created_at>?').get(user.id,day).n,
-   storageBytes:db.prepare('SELECT COALESCE(SUM(size),0) n FROM assets WHERE user_id=?').get(user.id).n,
+   storageBytes:db.prepare('SELECT COALESCE(SUM(size),0) n FROM assets WHERE user_id=? AND evicted=0').get(user.id).n,
    rendersMonth:db.prepare("SELECT COUNT(*) n FROM renders WHERE user_id=? AND created_at>? AND status='completed'").get(user.id,month).n,
    projects:db.prepare('SELECT COUNT(*) n FROM projects WHERE user_id=?').get(user.id).n},
   billing:{mode:billingMode()}};

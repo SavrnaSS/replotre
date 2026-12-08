@@ -36,6 +36,18 @@ export function signedRequest(cfg,method,key,{headers={},query={},now=new Date()
  delete h.host;return {url:`${base.protocol}//${host}${canonicalPath}${qs?'?'+qs:''}`,headers:h};
 }
 
+/** A time-limited GET link straight to the bucket (query-string SigV4): downloads skip the server, and bucket egress is free. */
+export function presignedUrl(cfg,key,{expires=900,query={},now=new Date()}={}){
+ const base=new URL(cfg.endpoint),host=cfg.pathStyle?base.host:`${cfg.bucket}.${base.host}`;
+ const canonicalPath=(cfg.pathStyle?`/${cfg.bucket}`:'')+'/'+key.split('/').map(enc).join('/');
+ const amz=now.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''),day=amz.slice(0,8),scope=`${day}/${cfg.region}/s3/aws4_request`;
+ const q={...query,'X-Amz-Algorithm':'AWS4-HMAC-SHA256','X-Amz-Credential':`${cfg.key}/${scope}`,'X-Amz-Date':amz,'X-Amz-Expires':String(expires),'X-Amz-SignedHeaders':'host'};
+ const qs=Object.keys(q).sort().map(k=>`${enc(k)}=${enc(q[k])}`).join('&');
+ const canonical=['GET',canonicalPath,qs,`host:${host}\n`,'host','UNSIGNED-PAYLOAD'].join('\n'),toSign=['AWS4-HMAC-SHA256',amz,scope,sha(canonical)].join('\n');
+ const kSign=hmac(hmac(hmac(hmac('AWS4'+cfg.secret,day),cfg.region),'s3'),'aws4_request');
+ return `${base.protocol}//${host}${canonicalPath}?${qs}&X-Amz-Signature=${createHmac('sha256',kSign).update(toSign).digest('hex')}`;
+}
+
 export class MediaStore{
  constructor(dataDir,{cacheBytes,reserveBytes}={}){
   this.dataDir=dataDir;this.cfg=bucketConfig();this.downloads=new Map();
@@ -71,6 +83,7 @@ export class MediaStore{
  async openRemote(name,range){return this.s3('GET',name,{headers:range?{range}:{}})}
  async remove(name,remote){await rm(this.local(name),{force:true}).catch(()=>{});if(remote&&this.cfg)await this.s3('DELETE',name).catch(e=>console.warn('[storage] delete failed',name,e.message))}
  async freeBytes(){try{const s=await statfs(this.dataDir);return s.bavail*s.bsize}catch{return Infinity}}
+ async diskBytes(){try{const s=await statfs(this.dataDir);return {free:s.bavail*s.bsize,total:s.blocks*s.bsize}}catch{return {free:Infinity,total:Infinity}}}
  /** Make sure `need` bytes fit while keeping the reserve free: evict cached copies that live in the bucket, oldest first. */
  async makeRoom(need=0,isRemote=()=>false){
   if(await this.freeBytes()-need>=this.reserveBytes)return true;

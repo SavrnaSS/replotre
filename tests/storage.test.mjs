@@ -61,3 +61,12 @@ test('without a bucket the disk guard keeps free space for everyone',async t=>{
  assert.equal(await store.makeRoom(1024),true);
  store.reserveBytes=Number.MAX_SAFE_INTEGER;assert.equal(await store.makeRoom(1024),false,'refuses when the volume would drop below its reserve');
 });
+
+test('export downloads get a short-lived signed link straight to the bucket',async()=>{
+ const {presignedUrl}=await import('../src/storage.mjs');
+ const u=new URL(presignedUrl({bucket:'b-1',endpoint:'https://t3.storageapi.dev',region:'auto',key:'k',secret:'s'},'renders/x.mp4',{expires:900,query:{'response-content-disposition':'attachment; filename="a.mp4"'},now:new Date('2026-12-08T00:00:00Z')}));
+ assert.equal(u.origin+u.pathname,'https://b-1.t3.storageapi.dev/renders/x.mp4');
+ assert.equal(u.searchParams.get('X-Amz-Credential'),'k/20261208/auto/s3/aws4_request');
+ assert.equal(u.searchParams.get('X-Amz-Expires'),'900');assert.equal(u.searchParams.get('response-content-disposition'),'attachment; filename="a.mp4"');
+ assert.match(u.searchParams.get('X-Amz-Signature'),/^[0-9a-f]{64}$/);
+});
