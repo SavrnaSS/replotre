@@ -2133,3 +2133,20 @@ body.is-file-drag:has(.preview-empty.is-drag,.upload-zone.drag-over) .do-card {o
 .auto-cap-styles button {height:24px;padding:0 10px;border-radius:7px;border:1px solid #3a3c3a;background:#232524;color:#d9d5ce;font-size:11px;cursor:pointer;transition:background-color .15s,border-color .15s;}
 .auto-cap-styles button:hover:not(:disabled) {border-color:#e2ab7799;color:#f7dcbf;}
 @media (prefers-reduced-motion:reduce) {.auto-cap.is-busy .auto-cap-go{animation:none}}
+
+/* Delete an upload: a small bin on the thumbnail, revealed on hover/focus (always visible on touch screens). */
+.media-grid .asset-thumb .asset-del {position:absolute;top:6px;right:6px;z-index:4;display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:#000b;color:#f2eee7;opacity:0;transform:scale(.9);transition:opacity .14s,transform .14s,background-color .14s;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);}
+.media-grid .asset-thumb .asset-del svg {width:13px;height:13px;filter:none;}
+.media-grid .asset-card:hover .asset-del,.media-grid .asset-card:focus-visible .asset-del {opacity:1;transform:scale(1);}
+.media-grid .asset-thumb .asset-del:hover {background:#c4473a;color:#fff;}
+.media-grid .asset-card:hover .thumb-used,.media-grid .asset-card:focus-visible .thumb-used {opacity:0;}
+@media (hover:none) {.media-grid .asset-thumb .asset-del{opacity:.92;transform:none;width:26px;height:26px}.media-grid .asset-thumb .thumb-used{right:38px}}
+.media-clean {margin-left:auto;color:#cfcac2;white-space:nowrap;}
+.media-clean:hover {color:#f0b2a8;}
+/* Undo toast: the button and a thin bar that runs out with the undo window. */
+.toast-undo {position:relative;overflow:hidden;padding-right:8px;}
+.toast-undo .toast-btn {margin-left:6px;height:26px;padding:0 11px;border-radius:7px;border:1px solid #e2ab7766;background:#e2ab771f;color:#f3c99f;font:600 12px/1 inherit;cursor:pointer;}
+.toast-undo .toast-btn:hover {background:#e2ab7738;}
+.toast-undo .toast-timer {position:absolute;left:0;bottom:0;height:2px;width:100%;background:#e2ab77;transform-origin:left;animation:toastTimer linear forwards;}
+@keyframes toastTimer {from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce) {.toast-undo .toast-timer{animation:none;opacity:.5}}

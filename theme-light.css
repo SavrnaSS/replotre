@@ -1027,6 +1027,14 @@ html[data-theme="light"],:root[data-theme="light"] body{background:var(--bg);col
 :root[data-theme="light"] .auto-cap-styles span{color:#787673}
 :root[data-theme="light"] .auto-cap-styles button{border:1px solid #ded9d5;background:#f3eee9;color:#2b2927}
 :root[data-theme="light"] .auto-cap-styles button:hover:not(:disabled){border-color:#905b2399;color:#7c6449}
+:root[data-theme="light"] .media-grid .asset-thumb .asset-del{background:#000b;color:#f2eee7}
+:root[data-theme="light"] .media-grid .asset-thumb .asset-del svg{filter:none}
+:root[data-theme="light"] .media-grid .asset-thumb .asset-del:hover{background:#c4473a;color:#fff}
+:root[data-theme="light"] .media-clean{color:#31302d}
+:root[data-theme="light"] .media-clean:hover{color:#91574f}
+:root[data-theme="light"] .toast-undo .toast-btn{border:1px solid #905b2366;background:#905b231f;color:#876036}
+:root[data-theme="light"] .toast-undo .toast-btn:hover{background:#905b2338}
+:root[data-theme="light"] .toast-undo .toast-timer{background:#e2ab77}
 /* ---- cloud.css ---- */
 :root[data-theme="light"] .cloud-account-btn{border:1px solid #e5e1dc;background:#f3eeea;color:#1e1d1b}
 :root[data-theme="light"] .cloud-account-btn:hover{background:#eae5e0;border-color:#b7b3ae}

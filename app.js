@@ -182,7 +182,7 @@ function loadChat(){try{const c=JSON.parse(localStorage.getItem(CHAT_KEY)||'null
  if(state.messages.length){state.chatRestoredAt=c.at||Date.now();state.chatRestoredCount=0}updateHistoryButtons();renderRightPanel()}catch(e){console.warn('Chat restore skipped',e)}}
 window.addEventListener('pagehide',saveChat);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveChat()});
 function saveState(){saveChat();try{localStorage.setItem('replotre_project_v1',JSON.stringify({project:snapshot(),media:state.media.filter(m=>!m.cloud).map(({id,name,kind,duration,sig,addedAt})=>({id,name,kind,duration,sig,addedAt}))}));if(!window.ReplotreCloud?.isConnected?.())$('#savedLabel').textContent='Saved locally';}catch(e){$('#savedLabel').textContent='Storage unavailable'}}
-function applyMutation(fn, message){if(state.serverBusy)return toast('Director is applying your edit');checkpoint(message);fn();state.playhead=clamp(state.playhead,0,totalDuration());refreshAll();queueSave();if(message)toast(message)}
+function applyMutation(fn, message, {quiet=false}={}){if(state.serverBusy)return toast('Director is applying your edit');checkpoint(message);fn();state.playhead=clamp(state.playhead,0,totalDuration());refreshAll();queueSave();if(message&&!quiet)toast(message)}
 function refreshAll(){invalidatePreview();updateCanvasSize();playback.update(state.clips,state.media,state.music,state.playhead);renderAssetPanel();renderTimeline();renderRightPanel();updateHeader();drawPreview()}
 /* ---------- Preview panel ---------- */
 const RATIO_INFO={'9:16':['Vertical','Reels · TikTok · Shorts'],'16:9':['Landscape','YouTube · web'],'1:1':['Square','Feed posts'],'4:5':['Portrait','Instagram feed']};
@@ -257,6 +257,7 @@ function updateTimeLabels(){updatePlaybackPosition();syncZoomSlider();const tota
 function updateCanvasSize(){const [w,h]=ratioDims[state.aspect]||ratioDims['9:16'];if(!state.exporting){if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}}const f=$('#previewFrame');f.style.aspectRatio=`${w}/${h}`;f.style.width='auto';const z=state.viewerZoom;f.style.height=z==='fit'?'100%':`${Math.round(h*z)}px`;$('.preview-section')?.classList.toggle('is-zoomed',z!=='fit');}
 function openDB(){if(!('indexedDB' in window))return Promise.reject(new Error('IndexedDB unsupported'));if(!dbPromise)dbPromise=new Promise((res,rej)=>{const req=indexedDB.open('replotre_assets_v1',1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('files'))req.result.createObjectStore('files')};req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error)});return dbPromise}
 async function putFile(id,file){try{const db=await openDB();await new Promise((res,rej)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').put(file,id);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}catch(e){console.warn('Asset persistence unavailable',e)}}
+async function dropFile(id){try{const db=await openDB();await new Promise((res,rej)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(id);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}catch{}}
 async function getFile(id){try{const db=await openDB();return await new Promise((res,rej)=>{const req=db.transaction('files','readonly').objectStore('files').get(id);req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error)})}catch(e){return null}}
 async function restore(){try{const saved=JSON.parse(localStorage.getItem('replotre_project_v1'));if(!saved)return;const obj=JSON.parse(saved.project);Object.assign(state,obj);state.media=saved.media||[];const restored=await Promise.all(state.media.map(async m=>{const file=await getFile(m.id);return file?{...m,url:URL.createObjectURL(file)}:null}));state.media=restored.filter(Boolean);state.clips=state.clips.filter(c=>c.kind==='demo'||state.media.some(m=>m.id===c.mediaId));if(state.music&&!state.media.some(m=>m.id===state.music.mediaId))state.music=null;state.selectedClipId=state.clips[0]?.id||null;state.playhead=0;refreshAll()}catch(e){console.warn('Project restore skipped',e)}}
 async function getMediaMetadata(file,kind,url){
@@ -294,7 +295,7 @@ function newImportBatch(){const b={jobs:[],next:0,cleared:false,wasEmpty:!state.
 const importLimit=()=>window.ReplotreCloud?.isConnected?.()?2:4;
 function pumpImports(){while(importActive<importLimit()){const job=importJobs.find(j=>j.status==='queued');if(!job)break;importActive++;runImport(job).catch(e=>{job.status='error';job.error=e?.message||'Import failed'}).finally(()=>{importActive--;commitImports(job.batch);pumpImports()})}renderImportTray()}
 async function runImport(job){const {file,kind}=job,sig=fileSig(file);
- const dup=state.media.find(m=>m.sig===sig)||importJobs.find(j=>j!==job&&j.media?.sig===sig)?.media;
+ const dup=state.media.find(m=>m.sig===sig||(m.size&&m.size===file.size&&m.name===file.name&&m.kind===kind))||importJobs.find(j=>j!==job&&j.media?.sig===sig)?.media;
  if(dup){job.media=dup;job.reused=true;job.status='done';job.progress=1;return}
  job.status='reading';renderImportTray();
  let id=uid('media'),url=URL.createObjectURL(file),meta=await getMediaMetadata(file,kind,url),cloud=false;
@@ -351,6 +352,39 @@ function filesFromDrop(dt){const entries=[...(dt?.items||[])].filter(i=>i.kind==
  const walk=async(e,depth)=>{if(out.length>=500)return;if(e.isFile){const f=await new Promise(res=>e.file(res,()=>res(null)));if(f)out.push(f)}else if(e.isDirectory&&depth<6)for(const c of await readAll(e))await walk(c,depth+1)};
  return (async()=>{for(const e of entries)await walk(e,0);return out})()}
 function addExistingMedia(id){const m=getMedia(id);if(!m)return;if(m.kind==='audio'){applyMutation(()=>state.music={mediaId:id,start:0,volume:.3},'Soundtrack added');return}applyMutation(()=>{const c={id:uid('clip'),name:m.name,kind:m.kind,mediaId:id,in:0,out:m.kind==='image'?5:m.duration,speed:1,volume:1,brightness:100,saturation:100};state.clips.push(c);state.selectedClipId=c.id},'Added clip to timeline')}
+/* ---------- Deleting uploads ----------
+   One tap, no dialog: the upload disappears at once (and leaves the timeline if it was used) with an Undo toast.
+   Nothing is erased until the undo window closes, then the file goes from the cloud, the server cache and this
+   device in one pass, which frees the user's storage immediately. */
+const UNDO_MS=6500;let pendingDelete=null;
+function mediaBytes(list){return list.reduce((n,m)=>n+(m.size||0),0)}
+function fmtSize(b){return b>=1024**3?`${(b/1024**3).toFixed(1)} GB`:b>=1024**2?`${Math.round(b/1024**2)} MB`:b?`${Math.max(1,Math.round(b/1024))} KB`:''}
+function deleteMedia(ids){
+ ids=[...new Set(ids)].filter(id=>getMedia(id));if(!ids.length)return;
+ if(pendingDelete)finishDelete();// one undo at a time: the previous batch is committed now
+ const set=new Set(ids),items=ids.map(getMedia),order=new Map(state.media.map((m,i)=>[m.id,i]));
+ const clips=state.clips.map((c,i)=>[c,i]).filter(([c])=>set.has(c.mediaId)),music=state.music&&set.has(state.music.mediaId)?state.music:null;
+ if(clips.length||music)applyMutation(()=>{state.clips=state.clips.filter(c=>!set.has(c.mediaId));if(music)state.music=null;if(set.has(state.clips.find(c=>c.id===state.selectedClipId)?.mediaId))state.selectedClipId=null},ids.length>1?'Removed uploads':'Removed upload',{quiet:true});
+ state.media=state.media.filter(m=>!set.has(m.id));renderAssetPanel();syncMedia(true);
+ const used=clips.length?` · ${clips.length} clip${clips.length>1?'s':''} removed`:'',size=fmtSize(mediaBytes(items));
+ const label=`${ids.length>1?`Deleted ${ids.length} uploads`:`Deleted ${items[0].name}`}${size?` (${size})`:''}${used}`;
+ pendingDelete={items,order,clips,music,timer:setTimeout(finishDelete,UNDO_MS),toast:undoToast(label,undoDelete)};
+}
+function undoDelete(){const p=pendingDelete;if(!p)return;clearTimeout(p.timer);pendingDelete=null;p.toast?.remove();
+ for(const m of p.items)if(!getMedia(m.id))state.media.splice(Math.min(p.order.get(m.id)??state.media.length,state.media.length),0,m);
+ if(p.clips.length||p.music)applyMutation(()=>{for(const [c,i] of p.clips)if(!state.clips.some(x=>x.id===c.id))state.clips.splice(Math.min(i,state.clips.length),0,c);if(p.music&&!state.music)state.music=p.music},'Restored upload',{quiet:true});
+ renderAssetPanel();syncMedia(true);toast(p.items.length>1?`Restored ${p.items.length} uploads`:`Restored ${p.items[0].name}`)}
+async function finishDelete({unloading=false}={}){const p=pendingDelete;if(!p)return;clearTimeout(p.timer);pendingDelete=null;p.toast?.remove();
+ const cloudIds=p.items.filter(m=>m.cloud).map(m=>m.id);
+ for(const m of p.items){mediaCardEls.delete(m.id);posterCache.delete?.(m.id);if(!m.cloud)dropFile(m.id);if(m.url?.startsWith('blob:'))try{URL.revokeObjectURL(m.url)}catch{}}
+ window.ReplotreVault?.remove?.(cloudIds);queueSave();
+ if(cloudIds.length)try{await window.ReplotreCloud?.deleteAssets?.(cloudIds,{unloading})}catch(e){console.warn('[media] delete failed',e)}}
+// Leaving the page commits a pending delete (best effort), so storage is freed even without waiting for the toast.
+addEventListener('pagehide',()=>{if(pendingDelete)finishDelete({unloading:true})});
+function undoToast(message,onUndo){const area=$('#toastArea');while(area.children.length>=3)area.firstElementChild.remove();const node=document.createElement('div');node.className='toast toast-undo';node.setAttribute('role','status');
+ node.innerHTML=`${ico('trash-2')}<span>${escapeHTML(message)}</span><button type="button" class="toast-btn">Undo</button><i class="toast-timer" style="animation-duration:${UNDO_MS}ms"></i>`;
+ node.querySelector('button').addEventListener('click',onUndo,{once:true});area.append(node);return node}
+function unusedMedia(){return state.media.filter(m=>!mediaUsage(m.id)&&m.kind!=='demo')}
 function addText(text='Your story starts here',kind='title',start=state.playhead,duration=3){applyMutation(()=>{const t={id:uid('txt'),text,start:clamp(start,0,Math.max(totalDuration()-.1,0)),duration:Math.max(.5,Math.min(duration,totalDuration()||3)),position:kind==='caption'?'bottom':'center',kind,fontSize:kind==='caption'?27:45,color:'#ffffff',fontWeight:600};state.texts.push(t);state.selectedTextId=t.id;state.selectedClipId=null;state.rightTab='properties'},`${kind==='caption'?'Caption':'Text'} added`)}
 // Split follows the selection: a selected text layer is cut at the playhead; otherwise the clip under it.
 // ⇧S ("all") cuts the clip and every text layer spanning the playhead in one undo step.
@@ -651,7 +685,7 @@ function assetCardMarkup(m){const poster=m.kind==='image'?m.url:(m.analysis?.thu
  return `<button class="asset-card kind-${m.kind} ${used?'in-use':''}" data-action="add-media" data-id="${escapeHTML(m.id)}" draggable="true" title="${escapeHTML(m.name)} — click to add, or drag onto the timeline">`+
  `<div class="asset-thumb ${poster?'has-poster':''}">${poster?`<img class="poster" src="${escapeHTML(poster)}" alt="" loading="lazy" decoding="async" draggable="false">`:''}${bars}`+
  `${m.kind==='video'?'<video class="hover-preview" muted playsinline preload="none" aria-hidden="true"></video><span class="scrub-bar"><i></i></span>':''}`+
- `<span class="thumb-kind" aria-hidden="true">${ico(kindIcon)}</span>`+
+ `<span class="thumb-kind" aria-hidden="true">${ico(kindIcon)}</span>`+`<span class="asset-del" role="button" tabindex="-1" data-action="delete-media" data-id="${escapeHTML(m.id)}" title="Delete upload" aria-label="Delete ${escapeHTML(m.name)}">${ico('trash-2')}</span>`+
  `${used?`<span class="thumb-used" title="On timeline${used>1?` ×${used}`:''}">${ico('check')}${used>1?`<b>${used}</b>`:''}</span>`:''}`+
  `<span class="thumb-add" aria-hidden="true">${ico('plus')}</span>`+
  `${m.kind==='image'?'':`<span class="thumb-time">${fmt(m.duration)}</span>`}</div>`+
@@ -700,7 +734,8 @@ function renderAssetPanel(){const headings={media:'Media library',intelligence:'
   // The zone itself is a drop target and a click target; its two buttons are the keyboard-accessible actions.
   const zone=`<div class="upload-zone ${state.media.length?'is-compact':''}" data-action="upload"><div class="uz-body"><span class="upload-icon">${ico('cloud-upload')}</span><span class="uz-text"><strong><span class="uz-idle">${state.media.length?'Drop files to import':'Drop your footage here'}</span><span class="uz-touch">Add footage</span><span class="uz-release">Release to import</span></strong><small>Videos, images &amp; audio</small></span></div><span class="uz-formats">MP4 · MOV · WebM · JPG · MP3</span><div class="uz-actions"><button class="uz-btn is-primary" data-action="upload">${ico('plus')}<span class="uz-idle">Browse files</span><span class="uz-touch">Choose files</span></button><button class="uz-btn uz-folder" data-action="upload-folder">${ico('folder')}<span>Folder</span></button></div></div>`;
   const tplCards=featuredTemplates().map(templateTileMarkup).join('');
-  const head=`<div class="section-heading"><span>Your uploads <span class="section-count">${state.media.length}</span></span></div>${chips}`;
+  const unused=unusedMedia(),freeable=fmtSize(mediaBytes(unused));
+  const head=`<div class="section-heading"><span>Your uploads <span class="section-count">${state.media.length}</span></span>${unused.length>=2?`<button class="section-add media-clean" data-action="clean-unused" title="Delete ${unused.length} uploads that aren’t on the timeline${freeable?` and free ${freeable}`:''}">${ico('trash-2')}<span>Clean up ${unused.length}</span></button>`:''}</div>${chips}`;
   const tpl=tplCards?`<div class="section-heading"><span>Templates</span><button class="section-add" data-action="see-templates">${ico('grid')}<span>See all</span></button></div><div class="mt-grid">${tplCards}</div><p class="mt-note">Pick a look: it fits itself to your clips, speech and beats.</p>`:'';
   const project=`<div class="section-heading"><span>Project file</span></div><button class="mini-action" data-action="download-project">${ico('file-json')} Download project JSON</button><button class="mini-action" data-action="open-project" style="margin-top:8px">${ico('upload-cloud')} Open saved project</button>`;
   // Show the newest uploads as full rows (new imports land first); the rest sit behind one tap so the panel stays
@@ -1571,6 +1606,8 @@ function templateTileMarkup(t){const tEsc=v=>String(v??'').replace(/[&<>"']/g,c=
 function setMobileNav(section){if(section!=='ai'&&!workspaceRestoring)directorFirst=false;workspaceMobileSection=section;$$('.mobile-bottom-nav button').forEach(b=>b.classList.remove('mobile-nav-active'));if(section==='assets')$('#mobileAssets').classList.add('mobile-nav-active');else if(section==='ai')$('#mobileAI').classList.add('mobile-nav-active');else $('#mobileStudio').classList.add('mobile-nav-active')}
 function handleAction(action,el,event){const id=el.dataset.id;switch(action){case 'upload':$('#mediaInput').click();break;case 'upload-folder':$('#folderInput').click();break;
  case 'media-filter':state.mediaFilter=el.dataset.value;state.mediaExpanded=false;renderAssetPanel();break;
+ case 'delete-media':event?.stopPropagation?.();deleteMedia([id]);break;
+ case 'clean-unused':deleteMedia(unusedMedia().map(m=>m.id));break;
  case 'media-more':{const opening=!state.mediaExpanded;state.mediaExpanded=opening;renderAssetPanel();if(!opening)$('#assetContent [data-part="head"]')?.scrollIntoView({block:'nearest',behavior:'smooth'});break}
  case 'import-cancel':cancelImport(importJobs.find(j=>j.id===id));break;case 'import-retry':retryImport(importJobs.find(j=>j.id===id));break;
  case 'import-dismiss':{const i=importJobs.findIndex(j=>j.id===id);if(i>=0&&!IMPORT_BUSY.has(importJobs[i].status))importJobs.splice(i,1);renderImportTray();break}
@@ -1993,7 +2030,7 @@ $('#timelineRuler').addEventListener('pointerdown',e=>{scrubbing=true;scrubGeome
 $('#timelineRuler').addEventListener('pointermove',e=>{if(scrubbing)seekFromPointer(e)});
 $('#timelineRuler').addEventListener('pointerup',e=>{if(scrubbing)seekFromPointer(e,true);scrubbing=false;scrubGeometry=null;showSnapGuide(null);e.currentTarget.releasePointerCapture?.(e.pointerId)});
 $('#timelineRuler').addEventListener('pointercancel',()=>{flushScrub();scrubbing=false;scrubGeometry=null});
-document.addEventListener('keydown',e=>{if(state.serverBusy&&e.code!=='Space'&&e.key!=='Escape'){e.preventDefault();return}const typing=['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)||document.activeElement.isContentEditable;if(e.key==='Escape'){if(state.editingMsg!=null){cancelPromptEdit();return}closeModal();return}if(typing){if(e.key==='Enter'&&e.target.id==='chatInput'&&!e.shiftKey){e.preventDefault();sendPrompt()}else if(e.target.classList?.contains('dr-edit-input')){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();resendEditedPrompt(+e.target.dataset.index,e.target.value)}else if(e.key==='Escape'){e.preventDefault();state.editingMsg=null;renderRightPanel()}}else if(e.key==='ArrowUp'&&e.target.id==='chatInput'&&!e.target.value){const lastU=state.messages.map((m,k)=>[m,k]).filter(([m])=>m.role==='user').pop();if(lastU){e.preventDefault();startPromptEdit(lastU[1])}}return}const mod=e.metaKey||e.ctrlKey;if(mod&&e.key.toLowerCase()==='s'){e.preventDefault();saveState();if(window.ReplotreCloud?.isConnected?.())window.ReplotreCloud.saveNow().catch(e=>toast(e.message));else toast('Saved locally');return}if(mod&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();return}if(e.code==='Space'){e.preventDefault();togglePlay()}else if(e.key.toLowerCase()==='s'&&!mod){e.preventDefault();splitAtPlayhead(e.shiftKey?'all':'auto')}else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();deleteSelection()}});
+document.addEventListener('keydown',e=>{if(state.serverBusy&&e.code!=='Space'&&e.key!=='Escape'){e.preventDefault();return}const typing=['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)||document.activeElement.isContentEditable;if(e.key==='Escape'){if(state.editingMsg!=null){cancelPromptEdit();return}closeModal();return}if(typing){if(e.key==='Enter'&&e.target.id==='chatInput'&&!e.shiftKey){e.preventDefault();sendPrompt()}else if(e.target.classList?.contains('dr-edit-input')){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();resendEditedPrompt(+e.target.dataset.index,e.target.value)}else if(e.key==='Escape'){e.preventDefault();state.editingMsg=null;renderRightPanel()}}else if(e.key==='ArrowUp'&&e.target.id==='chatInput'&&!e.target.value){const lastU=state.messages.map((m,k)=>[m,k]).filter(([m])=>m.role==='user').pop();if(lastU){e.preventDefault();startPromptEdit(lastU[1])}}return}const mod=e.metaKey||e.ctrlKey;if(mod&&e.key.toLowerCase()==='s'){e.preventDefault();saveState();if(window.ReplotreCloud?.isConnected?.())window.ReplotreCloud.saveNow().catch(e=>toast(e.message));else toast('Saved locally');return}if(mod&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();return}if(e.code==='Space'){e.preventDefault();togglePlay()}else if(e.key.toLowerCase()==='s'&&!mod){e.preventDefault();splitAtPlayhead(e.shiftKey?'all':'auto')}else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();const card=document.activeElement?.closest?.('#assetContent .asset-card[data-action="add-media"]');if(card){if(!e.repeat)deleteMedia([card.dataset.id])}else deleteSelection()}});
 // The studio is sized to 100dvh, so on phones the virtual keyboard and the sliding address bar fire resize repeatedly.
 // The timeline and preview raster only depend on widths (the canvas has a fixed resolution and CSS scales it), so a
 // height-only change just re-applies the frame sizing instead of rebuilding every clip block and repainting the preview.

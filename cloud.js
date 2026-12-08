@@ -161,7 +161,15 @@ async function projectDialog(){if(!user)return authDialog();try{await saveNow()}
  overlay.querySelector('#cloudLogout').addEventListener('click',async()=>{try{await saveNow();window.ReplotreWorkspace?.beginProjectChange();await api('/api/auth/logout',{method:'POST'});forget();stream?.close();stream=null;live=false;user=null;project=null;dirty=false;const blank=E().defaultData();blank.projectName='Untitled local project';blank.clips=[];blank.texts=[];blank.music=null;E().loadCloudProject(blank,[]);window.ReplotreWorkspace?.activateLocal({prepared:true});E().saveLocal();accountLabel();E().checkAI();close();emit('signed.out');E().notify('Signed out. Local editing remains available.');setLabel('Signed out')}catch(e){if(user&&project)window.ReplotreWorkspace?.activate({userId:user.id,projectId:project.id});notice(e.message)}});
  }
 account.addEventListener('click',()=>{if(user)projectDialog().catch(e=>E().notify(e.message));else authDialog()});
-window.ReplotreCloud={isConnected:()=>!!user&&!!project,isLive:()=>live,project:()=>project?{id:project.id,name:project.name,version:project.version}:null,onLocalMutation:mutated,upload,saveNow,renderMP4,api,direct,plan,restoreRevision,openAccount:()=>user?projectDialog():authDialog(),reportHeld,mediaReady,subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)}};
+/** Delete uploads for good (cloud, server cache). The timeline no longer uses them once the latest edit is saved, so save
+    first; while the page is closing, fire keepalive requests instead (best effort). */
+async function deleteAssets(ids,{unloading=false}={}){if(!user||!project||!ids?.length)return;const pid=project.id;
+ if(unloading){for(const id of ids)try{fetch(`/api/projects/${pid}/assets/${id}`,{method:'DELETE',keepalive:true,credentials:'same-origin',headers:{'X-Replotre-Client':'studio'}})}catch{}return}
+ try{await saveNow()}catch{}
+ for(const id of ids){const url=`/api/projects/${pid}/assets/${id}`;
+  try{await api(url,{method:'DELETE'})}catch(e){if(e.status===404)continue;if(e.status===409){try{await saveNow();await api(url,{method:'DELETE'})}catch(e2){console.warn('[cloud] asset delete deferred',e2.message)}}else throw e}}
+ setLabel(ids.length>1?`Deleted ${ids.length} uploads`:'Upload deleted')}
+window.ReplotreCloud={isConnected:()=>!!user&&!!project,isLive:()=>live,project:()=>project?{id:project.id,name:project.name,version:project.version}:null,onLocalMutation:mutated,upload,saveNow,renderMP4,api,direct,plan,restoreRevision,openAccount:()=>user?projectDialog():authDialog(),reportHeld,mediaReady,deleteAssets,subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)}};
 let booted=false;
 async function bootstrapCloud(){if(booted)return;booted=true;let offlineCopy=false;
  if(E()?.cloudCopy)E().lockEditing(true);// a saved copy is on screen: hold edits until the server confirms it (usually a few hundred ms)
