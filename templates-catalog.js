@@ -47,7 +47,6 @@ const TEMPLATES=[
   style:{accent:'#b7ff3c',ink:'#ffffff',washA:'#10150b',washB:'#050605',backdrop:0,wash:.06,vignette:.28,grain:.02,glow:.5,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'serif'},
   grade:{brightness:100,contrast:110,saturation:96,warmth:0}},
  {id:'property-reel',name:'Property Reel',tag:'New',ratio:'9:16',desc:'A property-tour look with oversized cream keywords behind you, clean captions and a closing call to action.',
-  preview:{poster:'property-reel-pinterest.jpg',video:'property-reel-pinterest.mp4'},
   thumb:{bg:'linear-gradient(160deg,#426c67 0%,#1b342a 55%,#101d17 100%)',word:'HOME',kicker:'your next chapter',font:'condensed'},
   needsSubject:true,
   style:{accent:'#ffe2b7',ink:'#ffffff',washA:'#183a32',washB:'#081710',backdrop:0,wash:.05,vignette:.24,grain:.02,glow:.05,letterbox:0,leak:0,flicker:false,scanlines:false,font:'condensed',accentFont:'sans'},
