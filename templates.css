@@ -451,3 +451,8 @@ html[data-theme="light"] .dr-mode.is-live i{background:#2ea064;box-shadow:0 0 6p
 .tpl-gallery .tpl-under{padding:10px 12px 0}
 .tpl-gallery .tpl-under strong{font-size:clamp(12px,6.5cqi,15px)}
 .tpl-gallery .tpl-info{padding-top:4px}
+
+/* Detail sheet: a large caption swatch instead of a video preview. */
+.tpl-detail-media .tpl-thumb.tpl-swatch{aspect-ratio:auto;height:100%}
+@media (min-width:701px){.tpl-detail-media{aspect-ratio:4/5;height:min(64vh,560px)}}
+@media (max-width:700px){.tpl-detail-media{aspect-ratio:4/3;height:auto;width:100%;max-height:44dvh}}

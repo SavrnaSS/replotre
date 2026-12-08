@@ -154,7 +154,7 @@ const R={
   c.strokeStyle=s.ink;c.beginPath();c.moveTo(x+pad,by);c.lineTo(x+pad+(pw-pad*2)*prog,by);c.stroke();c.fillStyle=s.ink;c.beginPath();c.arc(x+pad+(pw-pad*2)*prog,by,pw*.025,0,7);c.fill();
   c.restore()},
  captions(c,e,lt,info){const {w,h}=info,s=info.template.style,t=info.time;const groups=captionGroups(e);if(!groups.length)return;
-  const g=groups.find(x=>t>=x.start&&t<x.end+.12);if(!g)return;if(e.variant==='pill'||e.variant==='pillword'||e.variant==='standard'||e.variant==='stack')return pillCaption(c,e,g,info);const emph=new Set(e.emphasis);const v=e.variant==='standard'?'minimal':e.variant;
+  const g=groups.find(x=>t>=x.start&&t<x.end+.12);if(!g)return;if(e.design||e.variant==='pill'||e.variant==='pillword'||e.variant==='standard'||e.variant==='stack')return pillCaption(c,e,g,info);const emph=new Set(e.emphasis);const v=e.variant==='standard'?'minimal':e.variant;
   const base=w*(v==='box'||v==='outline'?.075:.058),upper=v==='box'||v==='outline';c.save();c.textBaseline='middle';
   const fontFor=(wd,active)=>{const ac=emph.has(cleanWord(wd));if(v==='script'&&ac)return font(s.accentFont==='script'?'script':'serif',base*1.35,{italic:s.accentFont!=='script'});return font(v==='minimal'?'sans':'sans',base*(active&&v!=='minimal'?1.06:1),{weight:v==='minimal'?600:900})};
   const words=g.words.map(([wd,ws,wdur])=>({wd:upper?wd.toUpperCase():wd,ws,active:t>=ws&&t<ws+Math.max(wdur,.12),spoken:t>=ws}));
@@ -217,33 +217,92 @@ const groupCache=new WeakMap();
 const CAP_SKIP=new Set(['the','and','but','that','this','with','from','have','just','your','you','are','was','were','they','them','then','than','what','when','its','it’s',"it's",'our','for','not','all','can','will','into','out','about','been','very','really','like','some','because','recently','actually','literally','basically','going','gonna','there','their','here','where','which','would','could','should','yeah','okay','so','a','an','i','im',"i'm",'to','of','in','on','at','is','it','my','me','we','he','she','do','be','if','or','as','by','up','um','uh']);
 function heroIndex(words,emph){let best=-1,score=2;words.forEach(([wd],i)=>{const k=cleanWord(wd);if(!k)return;const sc=(emph.has(k)?100:0)+(CAP_SKIP.has(k)?-50:0)+Math.min(k.length,10);if(sc>score){score=sc;best=i}});return best}
 const lum=hex=>{const n=parseInt(String(hex).slice(1),16);if(!Number.isFinite(n))return 1;const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(n>>16&255)+.7152*f(n>>8&255)+.0722*f(n&255)};
-function pillCaption(c,e,g,info){const {w,h}=info,s=info.template.style,t=info.time,emph=new Set(e.emphasis),follow=e.variant==='pillword';
- const unit=Math.min(w,h*.75)*.084*(info.capScale||1),kind=s.font==='condensed'?'condensed':'sans',fnt=sz=>font(kind,sz,{weight:900});
- const words=g.words.map(([wd,ws,d])=>({label:String(wd).replace(/[,.;:"“”]+$/g,'').replace(/^["“]+/,'').toUpperCase(),ws,end:ws+Math.max(d,.12)})).filter(x=>x.label);if(!words.length)return;
- // Which word wears the pill right now.
- let pi=-1;if(follow){for(let i=0;i<words.length;i++)if(t>=words[i].ws-.03)pi=i}else pi=heroIndex(g.words,emph);
- const hero=follow?-1:pi;// pill mode: the key word sits on its own line
- const maxW=Math.min(w*.88,unit*13),gap=unit*.3,padX=unit*.3;c.font=fnt(unit);
- const wid=words.map(x=>c.measureText(x.label).width);
- const lines=[];let cur=[],cw=0;const push=()=>{if(cur.length)lines.push({idx:cur,w:cw});cur=[];cw=0};
- words.forEach((x,i)=>{const ww=wid[i]+(i===pi?padX*2:0);
-  if(i===hero&&i>0&&words.length>2)push();// break before the key word: "I ONLY HAVE / FOLLOWERS"
-  if(cur.length&&cw+gap+ww>maxW)push();cw+=(cur.length?gap:0)+ww;cur.push(i)});push();
- const lh=unit*1.42,total=lines.length*lh,letter=h*(s.letterbox||0);
- let top=h*(POS_Y[e.position]??.7)-total/2;top=Math.max(letter+unit,Math.min(top,h-letter-unit*.9-total));
- const k=ease((t-g.start)/.14),out=Math.max(0,Math.min(1,(t-g.end-.05)/.1)),dark=lum(s.accent)>.45;
- c.save();c.globalAlpha*=k*(1-out);c.textBaseline='middle';c.textAlign='left';c.font=fnt(unit);c.lineJoin='round';
- const sc=.9+.1*k;c.translate(w/2,top+total/2);c.scale(sc,sc);c.translate(-w/2,-(top+total/2));
- lines.forEach((l,li)=>{let x=w/2-l.w/2;const y=top+li*lh+lh/2;
-  for(const i of l.idx){const it=words[i],on=i===pi,ww=wid[i]+(on?padX*2:0);
-   if(on){const since=Math.max(0,t-it.ws),grow=follow?1:ease(since/.12),pop=1+.1*Math.exp(-since*14);
-    if(t>=it.ws-.03||follow){c.save();c.translate(x+ww/2,y);c.scale(pop*(.6+.4*grow),pop);
-     if(s.glow>.3){c.shadowColor=s.accent;c.shadowBlur=unit*.9*s.glow}else{c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=unit*.35;c.shadowOffsetY=unit*.06}
-     c.fillStyle=s.accent;rr(c,-ww/2,-unit*.66,ww,unit*1.3,unit*.26);c.fill();c.shadowColor='transparent';
-     c.fillStyle=dark?'#111111':'#ffffff';c.fillText(it.label,-ww/2+padX,unit*.04);c.restore();x+=ww+gap;continue}}
-   // Plain word (also the key word before it is spoken, drawn where the pill will appear).
-   const px=on?x+padX:x;c.save();c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=unit*.3;c.shadowOffsetY=unit*.05;c.lineWidth=unit*.17;c.strokeStyle='rgba(0,0,0,.82)';c.strokeText(it.label,px,y);c.restore();
-   c.fillStyle=s.ink||'#ffffff';c.fillText(it.label,px,y);x+=ww+gap}});
+/* Caption designs: every template has its own typography, highlight and motion, all drawn by one renderer.
+   Layout never collapses: lines wrap to the frame, shrink when a single word is too wide, keep room for highlight
+   boxes between lines, and the block is clamped inside the frame (and above any letterbox). */
+const CAP_DESIGNS={
+ pop:{label:'Pop highlight',case:'upper',font:'sans',weight:900,text:'stroke',hi:'pill',motion:'pop',heroBreak:true},
+ jump:{label:'Gliding highlight',case:'upper',font:'sans',weight:900,text:'stroke',hi:'pill',motion:'slide',follow:true,bounce:true},
+ slab:{label:'Slab',case:'upper',font:'sans',weight:900,text:'plain',line:'slab',hi:'box',motion:'pop',tilt:-2,heroBreak:true},
+ karaoke:{label:'Karaoke fill',case:'upper',font:'sans',weight:900,text:'stroke',hi:'fill',dim:.5,follow:true},
+ sticker:{label:'Sticker',case:'lower',font:'sans',weight:900,text:'sticker',hi:'tag',motion:'pop',tilt:-1.5,heroBreak:true},
+ tall:{label:'Tall underline',case:'upper',font:'condensed',weight:700,text:'shadow',hi:'underline',motion:'wipe',align:'left',size:1.12,heroBreak:true},
+ neon:{label:'Neon',case:'upper',font:'condensed',weight:700,text:'glow',hi:'glow',motion:'flicker',follow:true,size:1.06},
+ single:{label:'One word',case:'upper',font:'sans',weight:900,text:'plain',hi:'invert',motion:'pop',reveal:'single',size:1.9,follow:true},
+ marker:{label:'Highlighter pen',case:'upper',font:'condensed',weight:700,text:'shadow',hi:'marker',motion:'wipe',size:1.06,heroBreak:true},
+ soft:{label:'Soft serif',case:'lower',font:'serif',weight:600,italic:true,text:'softglow',hi:'text',motion:'fade',size:1.05},
+ type:{label:'Typewriter',case:'sentence',font:'mono',weight:700,text:'shadow',hi:'underline',motion:'wipe',reveal:'letter',size:.86},
+ cinema:{label:'Subtitle bar',case:'sentence',font:'sans',weight:600,text:'plain',line:'bar',hi:'text',size:.8},
+ clean:{label:'Fine outline',case:'sentence',font:'sans',weight:700,text:'shadow',hi:'outline',motion:'pop',size:.92},
+ bubble:{label:'Chat bubble',case:'sentence',font:'sans',weight:800,text:'dark',line:'bubble',hi:'pill',motion:'pop',size:.9}
+};
+const BOXY=new Set(['pill','box','tag','invert','outline']);
+function designFor(e){return CAP_DESIGNS[e.design]||(e.variant==='pillword'?CAP_DESIGNS.jump:CAP_DESIGNS.pop)}
+function pillCaption(c,e,g,info){const D=designFor(e),{w,h}=info,s=info.template.style,t=info.time,emph=new Set(e.emphasis),follow=!!D.follow;
+ const fnt=sz=>font(D.font||'sans',sz,{weight:D.weight||900,italic:!!D.italic});
+ const tidy=x=>String(x).replace(/[,.;:"“”]+$/g,'').replace(/^["“]+/,'');
+ const cased=(x,i)=>D.case==='upper'?x.toUpperCase():D.case==='lower'?x.toLowerCase():(i===0?x.charAt(0).toUpperCase()+x.slice(1):x);
+ let words=g.words.map(([wd,ws,d],i)=>({label:cased(tidy(wd),i),ws,d:Math.max(d,.12)})).filter(x=>x.label);if(!words.length)return;
+ let cur=-1;for(let i=0;i<words.length;i++)if(t>=words[i].ws-.03)cur=i;
+ let pi=follow?cur:heroIndex(g.words,emph);
+ if(D.reveal==='single'){if(cur<0)return;words=[words[cur]];cur=0;pi=0}
+ const boxy=BOXY.has(D.hi),pad=i=>boxy&&(follow||i===pi)?1:0;
+ let unit=Math.min(w,h*.75)*.084*(D.size||1)*(info.capScale||1);const maxW=w*(D.align==='left'?.84:.88);let wid=[],lines=[];
+ const layout=()=>{c.font=fnt(unit);wid=words.map(x=>c.measureText(x.label).width);lines=[];let L=[],lw=0;const push=()=>{if(L.length)lines.push({idx:L,w:lw});L=[];lw=0};
+  const gap=unit*.3,px=unit*.3;
+  words.forEach((x,i)=>{const ww=wid[i]+pad(i)*px*2;
+   if(D.heroBreak&&!follow&&i===pi&&i>0&&words.length>2)push();
+   if(L.length&&lw+gap+ww>maxW)push();lw+=(L.length?gap:0)+ww;L.push(i)});push()};
+ layout();
+ // Never collapse: a line that still doesn't fit (one long word) shrinks the whole caption; so does a 4th line.
+ for(let k=0;k<2;k++){const widest=Math.max(...lines.map(l=>l.w));if(widest>maxW){unit*=maxW/widest*.98;layout()}else if(lines.length>3){unit*=.85;layout()}else break}
+ const gap=unit*.3,px=unit*.3,lined=D.line&&D.line!=='none',lh=unit*(lined?1.72:1.48),total=lines.length*lh,letter=h*(s.letterbox||0);
+ let top=h*(POS_Y[e.position]??.7)-total/2;top=Math.max(letter+unit*.7,Math.min(top,h-letter-unit*.7-total));
+ const appear=ease((t-g.start)/.16),out=Math.max(0,Math.min(1,(t-(words.at(-1).ws+words.at(-1).d)-.05)/.1)),dark=lum(s.accent)>.45,ink=D.text==='dark'?'#151515':(s.ink||'#ffffff');
+ // Word positions (stable for the whole phrase, so highlights can move between words).
+ const pos=[];lines.forEach((l,li)=>{let x=D.align==='left'?w*.08:w/2-l.w/2;const y=top+li*lh+lh/2;for(const i of l.idx){const ww=wid[i]+pad(i)*px*2;pos[i]={x,y,w:ww,tx:x+pad(i)*px,li};x+=ww+gap}});
+ c.save();c.globalAlpha*=appear*(1-out);c.textBaseline='middle';c.textAlign='left';c.lineJoin='round';c.font=fnt(unit);
+ const cx=w/2,cy=top+total/2,sc=(D.motion==='fade'?1:.93+.07*appear);c.translate(cx,cy);if(D.tilt)c.rotate(D.tilt*Math.PI/180);c.scale(sc,sc);c.translate(-cx,-cy);
+ // Line backgrounds.
+ if(lined)lines.forEach(l=>{const a=pos[l.idx[0]],b=pos[l.idx.at(-1)],x0=a.x-unit*.42,x1=b.x+b.w+unit*.42,y=a.y;c.save();
+  if(D.line==='bubble'){c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=unit*.5;c.shadowOffsetY=unit*.08;c.fillStyle='#ffffff';rr(c,x0,y-unit*.74,x1-x0,unit*1.48,unit*.74);c.fill()}
+  else if(D.line==='bar'){c.fillStyle='rgba(0,0,0,.58)';rr(c,x0,y-unit*.7,x1-x0,unit*1.4,unit*.14);c.fill()}
+  else{c.fillStyle='rgba(8,8,10,.7)';rr(c,x0,y-unit*.74,x1-x0,unit*1.48,unit*.1);c.fill()}c.restore()});
+ // The highlight for word pi, behind its text.
+ const H=pi>=0&&pos[pi]?pos[pi]:null,since=H?Math.max(0,t-words[pi].ws):0,lit=H&&(follow||t>=words[pi].ws-.03),wipe=ease(since/.18);
+ let hx=H?.x,hw=H?.w;if(H&&D.motion==='slide'&&pi>0&&pos[pi-1]?.li===H.li&&since<.14){const k=ease(since/.14),P=pos[pi-1];hx=P.x+(H.x-P.x)*k;hw=P.w+(H.w-P.w)*k}
+ const hy=H?H.y-(D.bounce?unit*.16*Math.exp(-since*12):0):0,pop=D.motion==='pop'||D.motion==='slide'?1+.1*Math.exp(-since*14):1;
+ if(lit&&D.hi!=='fill'&&D.hi!=='text'&&D.hi!=='glow'){c.save();c.translate(hx+hw/2,hy);c.scale(pop,pop);
+  if(D.motion==='flicker')c.globalAlpha*=since<.22&&Math.sin(since*80)<0?.35:1;
+  if(s.glow>.3){c.shadowColor=s.accent;c.shadowBlur=unit*.9*s.glow}else{c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=unit*.35;c.shadowOffsetY=unit*.06}
+  c.fillStyle=D.hi==='invert'?'#ffffff':s.accent;c.strokeStyle=s.accent;
+  if(D.hi==='pill'){rr(c,-hw/2,-unit*.66,hw,unit*1.32,unit*.28);c.fill()}
+  else if(D.hi==='box'||D.hi==='invert'){rr(c,-hw/2,-unit*.68,hw,unit*1.36,unit*.06);c.fill()}
+  else if(D.hi==='tag'){c.rotate(-4*Math.PI/180);rr(c,-hw/2,-unit*.68,hw,unit*1.36,unit*.3);c.fill();c.shadowColor='transparent';c.lineWidth=unit*.12;c.strokeStyle='#ffffff';c.stroke()}
+  else if(D.hi==='outline'){c.shadowColor='transparent';c.lineWidth=Math.max(1.5,unit*.09);rr(c,-hw/2,-unit*.64,hw,unit*1.28,unit*.22);c.stroke()}
+  else if(D.hi==='underline'){c.shadowColor='transparent';c.fillStyle=s.accent;rr(c,-hw/2,unit*.42,hw*wipe,unit*.17,unit*.08);c.fill()}
+  else if(D.hi==='marker'){c.shadowColor='transparent';c.globalAlpha*=.92;c.transform(1,0,-.18,1,0,0);rr(c,-hw/2-unit*.12,-unit*.5,(hw+unit*.24)*wipe,unit*1.02,unit*.16);c.fill()}
+  c.restore()}
+ // Text.
+ const base=(label,x,y,fill)=>{c.save();
+  if(D.text==='stroke'){c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=unit*.3;c.shadowOffsetY=unit*.05;c.lineWidth=unit*.17;c.strokeStyle='rgba(0,0,0,.82)';c.strokeText(label,x,y);c.shadowColor='transparent'}
+  else if(D.text==='sticker'){c.shadowColor=s.accent;c.shadowOffsetX=unit*.09;c.shadowOffsetY=unit*.11;c.lineWidth=unit*.28;c.strokeStyle='#1b1b1b';c.strokeText(label,x,y);c.shadowColor='transparent'}
+  else if(D.text==='glow'){c.shadowColor=s.accent;c.shadowBlur=unit*.7;c.lineWidth=Math.max(1,unit*.06);c.strokeStyle=s.accent;c.strokeText(label,x,y)}
+  else if(D.text==='softglow'){c.shadowColor='rgba(255,196,150,.55)';c.shadowBlur=unit*.8}
+  else if(D.text==='shadow'){c.shadowColor='rgba(0,0,0,.62)';c.shadowBlur=unit*.45;c.shadowOffsetY=unit*.06}
+  else if(D.text==='plain'&&!lined){c.shadowColor='rgba(0,0,0,.5)';c.shadowBlur=unit*.25}
+  c.fillStyle=fill;c.fillText(label,x,y);c.restore()};
+ words.forEach((it,i)=>{const P=pos[i];if(!P)return;let label=it.label;
+  if(D.reveal==='letter'){if(i>cur)return;if(i===cur){const n=Math.ceil(label.length*Math.min(1,(t-it.ws)/Math.min(.28,it.d)));label=label.slice(0,Math.max(1,n))}}
+  const spoken=t>=it.ws-.03,isHi=i===pi&&lit;c.save();if(D.dim&&!spoken)c.globalAlpha*=D.dim;
+  let y=P.y,fill=ink;
+  if(isHi){if(D.bounce)y=hy;
+   if(boxy&&D.hi!=='outline'){fill=D.hi==='invert'?'#111111':(dark?'#111111':'#ffffff');c.save();c.translate(hx+hw/2,y);c.scale(pop,pop);if(D.hi==='tag')c.rotate(-4*Math.PI/180);c.fillStyle=fill;c.fillText(label,-hw/2+px+(P.tx-P.x-px),unit*.04);c.restore();c.restore();return}
+   if(D.hi==='marker')fill=dark?'#111111':'#ffffff';
+   if(D.hi==='text'||D.hi==='outline')fill=s.accent;
+   if(D.hi==='glow'){c.save();c.shadowColor=s.accent;c.shadowBlur=unit*1.1;if(D.motion==='flicker'&&since<.22&&Math.sin(since*80)<0)c.globalAlpha*=.4;c.fillStyle=s.accent;c.fillText(label,P.tx,y);c.fillText(label,P.tx,y);c.restore();c.restore();return}}
+  if(D.hi==='fill'&&spoken&&i===cur){base(label,P.tx,y,ink);const pr=Math.min(1,(t-it.ws)/Math.max(.12,it.d));c.save();c.beginPath();c.rect(P.tx-2,y-unit,(wid[i]+4)*pr,unit*2);c.clip();c.fillStyle=s.accent;c.fillText(label,P.tx,y);c.restore();c.restore();return}
+  base(label,P.tx,y,fill);c.restore()});
  c.restore()}
 function captionGroups(e){let g=groupCache.get(e);if(g)return g;g=[];let cur=null;
  for(const wd of e.words||[]){const [text,t,d]=wd;if(!cur||t-cur.end>.55||cur.words.length>=4||/[.!?]$/.test(cur.words.at(-1)[0])){cur={start:t,end:t+d,words:[]};g.push(cur)}cur.words.push(wd);cur.end=t+d}
@@ -355,7 +414,8 @@ const applyLabel=(d,current)=>ui.busy===d.id?'<span class="tpl-spin"></span>Fitt
 /* Caption-style chip: the highlight in the template's own colour, so every card reads as a caption style. */
 const capKind=d=>d.caption==='pillword'?{tag:'WORD',label:'Each word',long:'Highlight on each spoken word'}:{tag:'KEY',label:'Key word',long:'Key word of each line highlighted'};
 function capChip(d,withLabel=true){const a=/^#[0-9a-f]{6}$/i.test(d.style?.accent||'')?d.style.accent:'#e2ab77',n=parseInt(a.slice(1),16),dark=(.299*(n>>16&255)+.587*(n>>8&255)+.114*(n&255))>150,k=capKind(d);
- return `<span class="tpl-cap" title="Captions · ${esc(k.long)}"><i style="--a:${a};--ai:${dark?'#111':'#fff'}">${k.tag}</i>${withLabel?`<span>Captions</span>`:''}</span>`}
+ return `<span class="tpl-cap" title="${esc(designLabel(d))} captions · ${esc(k.long)}"><i style="--a:${a};--ai:${dark?'#111':'#fff'}">${k.tag}</i>${withLabel?`<span>${esc(designLabel(d))}</span>`:''}</span>`}
+function designLabel(d){return CAP_DESIGNS[d?.design]?.label||'Captions'}
 function cardMarkup(d,big=false){const current=E()?.template?.get?.()?.id===d.id;
  return `<article class="tpl-card${big?' tpl-card-big':''}${current?' is-current':''}" data-tpl="${esc(d.id)}" data-ratio="${esc(d.ratio)}">
  <div class="tpl-thumb tpl-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" aria-hidden="true"></canvas>
@@ -438,7 +498,7 @@ function detailMarkup(d){const current=E()?.template?.get?.()?.id===d.id;const i
  const list=visibleIds(),i=list.indexOf(d.id);const ready=claudeReady()&&ui.claudeOn;
  return `<div class="tpl-detail-backdrop" data-tpl-action="close-detail"></div>
  <section class="tpl-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="tplDetailTitle" tabindex="-1">
-  <div class="tpl-detail-media"><article class="tpl-card tpl-card-detail" data-tpl="${esc(d.id)}"><div class="tpl-thumb">${previewMarkup(d)}<button class="tpl-preview-toggle" type="button" data-tpl-action="preview" aria-label="Play ${esc(d.name)} preview" aria-pressed="false">${PT_GLYPH}</button></div></article></div>
+  <div class="tpl-detail-media"><article class="tpl-card tpl-card-detail" data-tpl="${esc(d.id)}"><div class="tpl-thumb tpl-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" aria-hidden="true"></canvas></div></article></div>
   <div class="tpl-detail-info">
    <div class="tpl-detail-top"><span class="tpl-kicker">Captions · ${esc(capKind(d).label)} · ${ratioWord(d.ratio)} ${esc(d.ratio)}</span><div class="tpl-detail-nav">
     <button class="tpl-round" type="button" data-tpl-action="detail-step" data-step="-1" aria-label="Previous template" ${i<=0?'disabled':''}>${ico('chevron-down')}</button>
@@ -447,7 +507,7 @@ function detailMarkup(d){const current=E()?.template?.get?.()?.id===d.id;const i
    <h2 id="tplDetailTitle">${esc(d.name)}${d.tag?` <em>${esc(d.tag)}</em>`:''}</h2>
    <p class="tpl-detail-desc">${esc(d.desc)}</p>
    ${d.needsSubject?`<p class="tpl-detail-note">${ico('layers')}<span>Text sits behind the person. Separation runs on this device, so no frames are uploaded.</span></p>`:''}
-   <h3>What's inside</h3><ul class="tpl-inside"><li>${capChip(d,false)} Captions timed to your speech</li><li>${esc(capKind(d).long)}</li><li>Matching colour grade</li></ul>
+   <h3>What's inside</h3><ul class="tpl-inside"><li>${capChip(d,false)} ${esc(designLabel(d))} captions, timed to your speech</li><li>${esc(capKind(d).long)}</li><li>Matching colour grade</li></ul>
    <div class="tpl-detail-actions"><button class="tpl-primary" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''}>${ui.busy===d.id?'<span class="tpl-spin"></span>Fitting…':`${ready?ico('sparkles')+' ':''}${current?'Re-apply':'Use template'}${ready?' with AI':''}`}</button>
    <p class="tpl-hint">${esc(ready?'AI picks the key words to highlight from your transcript.':claudeHint())}</p></div>
   </div></section>`}
@@ -458,7 +518,7 @@ function openDetail(id){const d=Catalog.get(id);if(!d)return;let el=document.que
   const onKey=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();closeDetail()}else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))return;e.preventDefault();stepDetail(e.key==='ArrowRight'?1:-1)}
    else if(e.key==='Tab'){const b=[...el.querySelectorAll('button:not(:disabled)')].filter(x=>x.getClientRects().length),f=b[0],l=b.at(-1);if(e.shiftKey&&document.activeElement===f){e.preventDefault();l?.focus()}else if(!e.shiftKey&&document.activeElement===l){e.preventDefault();f?.focus()}}};
   document.addEventListener('keydown',onKey,true);el._onKey=onKey}
- disposePreviews(el);el.dataset.id=id;el.innerHTML=detailMarkup(d);paintThumbs(el);
+ disposePreviews(el);el.dataset.id=id;el.innerHTML=detailMarkup(d);paintThumbs(el);mountSwatches(el);
  const entry=previewEntries.get(el.querySelector('video[data-tpl-video]'));if(entry){entry.manual=true;entry.ratio=1;reconcilePreviews()}
  (el.querySelector('.tpl-primary')||el.querySelector('.tpl-detail-sheet')).focus({preventScroll:true})}
 function stepDetail(step){const el=document.querySelector('.tpl-detail');if(!el)return;const ids=visibleIds(),i=ids.indexOf(el.dataset.id),next=ids[i+step];if(next)openDetail(next)}
@@ -504,7 +564,7 @@ function stopHover(){if(!hoverAnim)return;const entry=previewEntries.get(hoverAn
 
 /* ---------- Gallery modal ---------- */
 function openGallery(){closeGallery();const opener=document.activeElement,el=document.createElement('div');el.className='tpl-gallery';el.innerHTML=`<div class="tpl-gallery-backdrop" data-tpl-action="close-gallery"></div><section class="tpl-gallery-sheet" role="dialog" aria-modal="true" aria-labelledby="tplGalleryTitle" tabindex="-1">
- <header><div><span class="tpl-kicker">Caption templates</span><h2 id="tplGalleryTitle">Find your caption style.</h2><p>Each style plays like speech. Open one to see it on video, or use it straight away.</p></div>
+ <header><div><span class="tpl-kicker">Caption templates</span><h2 id="tplGalleryTitle">Find your caption style.</h2><p>Each style plays like speech. Open one for the details, or use it straight away.</p></div>
  <div class="tpl-gallery-nav"><button class="tpl-round" type="button" data-tpl-action="close-gallery" aria-label="Close gallery">${ico('x')}</button></div></header>
  <div class="tpl-gallery-toolbar">${filterMarkup('all',true)}<span class="tpl-gallery-count" role="status">${Catalog.TEMPLATES.length} caption styles</span></div>
  <div class="tpl-gallery-row">${Catalog.TEMPLATES.map(d=>cardMarkup(d,true)).join('')}</div></section>`;
@@ -673,7 +733,7 @@ function mountSwatches(root){if(!root)return;SW.still=matchMedia('(prefers-reduc
  root.querySelectorAll('canvas.mt-cap[data-tpl]').forEach((cv,k)=>{if(SW.items.has(cv))return;const sp=swatchSpec(cv.dataset.tpl);if(!sp)return;
   const it={cv,sp,state:SW.still?-1:0,visible:false,t0:performance.now()/1000-k*.37};SW.items.set(cv,it);SW.io.observe(cv);SW.ro.observe(cv);sizeSwatch(it)});
  if(!SW.timer&&SW.items.size)SW.timer=setInterval(tickSwatches,100)}
-window.ReplotreTemplates={captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
+window.ReplotreTemplates={designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
  workspace:()=>({filter:ui.filter,query:ui.query,view:ui.view}),
  restoreWorkspace:settings=>{const s=window.ReplotreWorkspaceState?.sanitize({templates:settings}).templates;if(s){ui.filter=s.filter;ui.query=s.query;ui.view=s.view}},
  invalidate:()=>{templateRevision++},rerender,_paintPreview:paintPreview,_previewInstance:previewInstance};

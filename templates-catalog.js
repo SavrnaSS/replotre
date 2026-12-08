@@ -17,72 +17,72 @@ const pick=(v,list,d)=>list.includes(v)?v:d;
 const round=n=>Math.round(n*1000)/1000;
 
 const TEMPLATES=[
- {id:'interview-glow',name:'Lime Pop',tag:'',ratio:'9:16',desc:'Bold white captions with the key word of every line in a lime highlight.',caption:'pill',
+ {id:'interview-glow',name:'Lime Pop',tag:'',ratio:'9:16',desc:'Bold white captions with a lime pill that pops onto the key word of every line.',caption:'pill',design:'pop',
   thumb:{bg:'linear-gradient(160deg,#3f5a12,#0d1206)',word:'FOLLOWERS',kicker:'I ONLY HAVE',font:'sans'},
   needsSubject:false,
   style:{accent:'#c6f432',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.2,grain:0,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
   grade:{brightness:100,contrast:106,saturation:104,warmth:0}},
- {id:'pop-captions',name:'Word Pop',tag:'',ratio:'9:16',desc:'A yellow highlight jumps to each word the moment it is spoken.',caption:'pillword',
+ {id:'pop-captions',name:'Word Pop',tag:'',ratio:'9:16',desc:'A yellow pill glides from word to word and bounces as each one is spoken.',caption:'pillword',design:'jump',
   thumb:{bg:'linear-gradient(160deg,#f5b400,#7a4b00)',word:'NOW',kicker:'WATCH THIS',font:'sans'},
   needsSubject:false,
   style:{accent:'#ffd60a',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.2,grain:0,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
   grade:{brightness:103,contrast:110,saturation:112,warmth:0}},
- {id:'crimson',name:'Crimson Pop',tag:'',ratio:'9:16',desc:'White captions with the key word set in a deep red highlight.',caption:'pill',
+ {id:'crimson',name:'Crimson Pop',tag:'',ratio:'9:16',desc:'Captions set on dark slabs at a slight angle, with the key word in a red box.',caption:'pill',design:'slab',
   thumb:{bg:'linear-gradient(160deg,#8f1d30,#2a060d)',word:'CONTENT',kicker:'POST MORE',font:'sans'},
   needsSubject:false,
   style:{accent:'#e11d48',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.3,grain:0,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
   grade:{brightness:101,contrast:108,saturation:100,warmth:4}},
- {id:'beat-keyword',name:'Electric Blue',tag:'',ratio:'9:16',desc:'An electric-blue highlight follows the spoken word across punchy white captions.',caption:'pillword',
+ {id:'beat-keyword',name:'Electric Blue',tag:'',ratio:'9:16',desc:'Karaoke style: each word fills with electric blue as it is spoken.',caption:'pillword',design:'karaoke',
   thumb:{bg:'linear-gradient(170deg,#1e3a8a,#0b1533)',word:'BOLD',kicker:'DRESSED IN',font:'sans'},
   needsSubject:false,
   style:{accent:'#2f7bff',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.3,grain:0,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
   grade:{brightness:102,contrast:114,saturation:110,warmth:-6}},
- {id:'hero-float',name:'Hot Pink',tag:'',ratio:'9:16',desc:'Playful captions with the key word in a hot-pink highlight.',caption:'pill',
+ {id:'hero-float',name:'Hot Pink',tag:'',ratio:'9:16',desc:'Chunky lowercase sticker text with a hot-pink drop shadow and a tilted tag on the key word.',caption:'pill',design:'sticker',
   thumb:{bg:'linear-gradient(160deg,#b3203a,#2a040b)',word:'GLOW',kicker:'MADE TO',font:'sans'},
   needsSubject:false,
   style:{accent:'#ff3d8b',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.2,grain:0,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
   grade:{brightness:104,contrast:108,saturation:114,warmth:2}},
- {id:'property-reel',name:'Cream Reel',tag:'',ratio:'9:16',desc:'Tall condensed captions with a soft cream highlight, made for tours and walkthroughs.',caption:'pill',
+ {id:'property-reel',name:'Cream Reel',tag:'',ratio:'9:16',desc:'Tall condensed captions, left-aligned, with a cream underline that wipes under the key word.',caption:'pill',design:'tall',
   thumb:{bg:'linear-gradient(160deg,#426c67,#101d17)',word:'HOME',kicker:'STEP INSIDE YOUR',font:'condensed'},
   needsSubject:false,
   style:{accent:'#ffe2b7',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.2,grain:0,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'condensed',accentFont:'sans'},
   grade:{brightness:102,contrast:108,saturation:105,warmth:8}},
- {id:'neon-pulse',name:'Neon Night',tag:'',ratio:'9:16',desc:'A glowing magenta highlight jumps word to word over a night-drive grade.',caption:'pillword',
+ {id:'neon-pulse',name:'Neon Night',tag:'',ratio:'9:16',desc:'Glowing neon lettering; the spoken word flickers on in magenta.',caption:'pillword',design:'neon',
   thumb:{bg:'linear-gradient(160deg,#5b0f6b,#0b1030)',word:'LONG',kicker:'ALL NIGHT',font:'condensed'},
   needsSubject:false,
   style:{accent:'#ff3df2',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0.1,vignette:0.45,grain:0,glow:0.7,letterbox:0,leak:0,flicker:false,scanlines:false,font:'condensed',accentFont:'sans'},
   grade:{brightness:96,contrast:116,saturation:124,warmth:-18}},
- {id:'motion-deck',name:'Mono Bold',tag:'',ratio:'9:16',desc:'Black-and-white grade with crisp white captions and a white highlight.',caption:'pill',
+ {id:'motion-deck',name:'Mono Bold',tag:'',ratio:'9:16',desc:'One big word at a time, flashed in a white box. Fast and punchy.',caption:'pillword',design:'single',
   thumb:{bg:'linear-gradient(160deg,#3a3d44,#16171b)',word:'SHORTER',kicker:'KEEP IT',font:'sans'},
   needsSubject:false,
   style:{accent:'#ffffff',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.35,grain:0.06,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
   grade:{brightness:98,contrast:116,saturation:0,warmth:0}},
- {id:'editorial',name:'Highlighter',tag:'',ratio:'9:16',desc:'Monochrome footage with a neon-yellow highlighter on the key word.',caption:'pill',
+ {id:'editorial',name:'Highlighter',tag:'',ratio:'9:16',desc:'Condensed captions with a neon-yellow highlighter pen swiped across the key word.',caption:'pill',design:'marker',
   thumb:{bg:'linear-gradient(110deg,#454b47,#242828)',word:'MATTERS',kicker:'ONLY WHAT',font:'condensed'},
   needsSubject:false,
   style:{accent:'#e8ff5a',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.3,grain:0.08,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'condensed',accentFont:'sans'},
   grade:{brightness:100,contrast:120,saturation:14,warmth:0}},
- {id:'candlelit',name:'Candle Glow',tag:'',ratio:'9:16',desc:'Warm, soft-graded footage with captions and a peach highlight.',caption:'pill',
+ {id:'candlelit',name:'Candle Glow',tag:'',ratio:'9:16',desc:'Soft italic serif captions with a warm glow and the key word in peach.',caption:'pill',design:'soft',
   thumb:{bg:'linear-gradient(160deg,#7a2c5c,#1b0715)',word:'SIMPLE',kicker:'KEEP IT',font:'sans'},
   needsSubject:false,
   style:{accent:'#ffb38a',ink:'#fff7f0',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.35,grain:0,glow:0,letterbox:0,leak:0.12,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
   grade:{brightness:100,contrast:104,saturation:92,warmth:20}},
- {id:'field-journal',name:'Golden Hour',tag:'',ratio:'9:16',desc:'Film-warm grade with grain and an amber highlight on the key word.',caption:'pill',
+ {id:'field-journal',name:'Golden Hour',tag:'',ratio:'9:16',desc:'Typewriter captions that type out letter by letter, with an amber underline on the key word.',caption:'pill',design:'type',
   thumb:{bg:'linear-gradient(110deg,#4c3b32,#b58a66)',word:'MOMENT',kicker:'LIVE IN THE',font:'sans'},
   needsSubject:false,
   style:{accent:'#ffb020',ink:'#fff4e6',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.4,grain:0.18,glow:0,letterbox:0,leak:0.3,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
   grade:{brightness:103,contrast:96,saturation:88,warmth:30}},
- {id:'cinematic-wide',name:'Cinema Captions',tag:'',ratio:'16:9',desc:'Landscape captions sized for widescreen, with an orange highlight and a teal-and-orange grade.',caption:'pill',
+ {id:'cinematic-wide',name:'Cinema Captions',tag:'',ratio:'16:9',desc:'Classic subtitle bar sized for widescreen, with the key word in orange.',caption:'pill',design:'cinema',
   thumb:{bg:'linear-gradient(110deg,#233a43,#5d7269)',word:'ANGLE',kicker:'A DIFFERENT',font:'sans'},
   needsSubject:false,
   style:{accent:'#ff9a3c',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.35,grain:0,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
   grade:{brightness:98,contrast:112,saturation:106,warmth:10}},
- {id:'documentary',name:'Clean Sand',tag:'',ratio:'16:9',desc:'Calm widescreen captions with a sand-coloured highlight and a natural grade.',caption:'pill',
+ {id:'documentary',name:'Clean Sand',tag:'',ratio:'16:9',desc:'Calm sentence-case captions with a fine sand outline around the key word.',caption:'pill',design:'clean',
   thumb:{bg:'linear-gradient(110deg,#2f3a33,#7b8a72)',word:'STARTED',kicker:'WHERE IT ALL',font:'sans'},
   needsSubject:false,
   style:{accent:'#e2c77d',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.3,grain:0.08,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
   grade:{brightness:100,contrast:104,saturation:90,warmth:6}},
- {id:'quote-card',name:'Mint Fresh',tag:'',ratio:'4:5',desc:'Feed-ready 4:5 captions with a fresh mint highlight.',caption:'pill',
+ {id:'quote-card',name:'Mint Fresh',tag:'',ratio:'4:5',desc:'Captions in white chat bubbles, with the key word in a mint pill.',caption:'pill',design:'bubble',
   thumb:{bg:'linear-gradient(110deg,#0f5a45,#06231b)',word:'SIMPLE',kicker:'MAKE IT',font:'sans'},
   needsSubject:false,
   style:{accent:'#5ef0b5',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.2,grain:0,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
@@ -107,7 +107,7 @@ function captionWords(ctx,start=0,end=ctx.duration){
 const el=(type,start,duration,extra={})=>({type,start:round(Math.max(0,start)),duration:round(Math.max(.3,duration)),...extra});
 
 /** Every template is one caption track over the whole timeline, styled by the template; emphasis = the clip's key words. */
-function captionTrack(tpl,ctx){const D=ctx.duration;return [el('captions',0,D,{variant:tpl.caption||'pill',emphasis:keywordsFrom(ctx,10),position:tpl.ratio==='16:9'?'bottom':'lower',words:captionWords(ctx)})]}
+function captionTrack(tpl,ctx){const D=ctx.duration;return [el('captions',0,D,{variant:tpl.caption||'pill',...(tpl.design?{design:tpl.design}:{}),emphasis:keywordsFrom(ctx,10),position:tpl.ratio==='16:9'?'bottom':'lower',words:captionWords(ctx)})]}
 
 /* ---------- Validation ---------- */
 function sanitizeStyle(s,base){s=s&&typeof s==='object'?s:{};base=base||TEMPLATES[0].style;
@@ -117,11 +117,13 @@ function sanitizeStyle(s,base){s=s&&typeof s==='object'?s:{};base=base||TEMPLATE
   font:pick(s.font,FONTS,base.font),accentFont:pick(s.accentFont,FONTS,base.accentFont)}}
 function sanitizeGrade(g,base){g=g&&typeof g==='object'?g:{};base=base||{brightness:100,contrast:100,saturation:100,warmth:0};
  return {brightness:Math.round(num(g.brightness,60,140,base.brightness)),contrast:Math.round(num(g.contrast,60,140,base.contrast)),saturation:Math.round(num(g.saturation,0,180,base.saturation)),warmth:Math.round(num(g.warmth,-60,60,base.warmth))}}
+const DESIGNS=['pop','jump','slab','karaoke','sticker','tall','neon','single','marker','soft','type','cinema','clean','bubble'];
 function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.includes(e.type))return null;
  const start=num(e.start,0,limit,0),duration=num(e.duration,.3,Math.max(.3,limit-start||.3),3);
  const out={id:str(e.id,60)||`tpl_${i}_${e.type}`,type:e.type,start:round(start),duration:round(duration),text:str(e.text,160),sub:str(e.sub,90),
   items:Array.isArray(e.items)?e.items.slice(0,8).map(x=>str(x,40)).filter(Boolean):[],emphasis:Array.isArray(e.emphasis)?e.emphasis.slice(0,16).map(x=>str(x,40).toLowerCase()).filter(Boolean):[],
   value:num(e.value,-1e6,1e6,0),behind:e.behind===true,position:pick(e.position,POSITIONS,'center'),variant:pick(e.variant==='standard'?'pill':e.variant,VARIANTS,'pill')};
+ if(typeof e.design==='string'&&DESIGNS.includes(e.design))out.design=e.design;
  if(out.type==='keyword'&&out.items.length){const strong=out.items.filter(x=>{const w=String(x).toLowerCase().replace(/[^a-z0-9'’-]/g,'');return w.length>=3&&!STOP.has(w)});if(strong.length)out.items=strong}
  if(Array.isArray(e.beats))out.beats=e.beats.filter(t=>typeof t==='number'&&Number.isFinite(t)&&t>=0&&t<=3600).slice(0,200).map(round);
  if(Array.isArray(e.words))out.words=e.words.filter(w=>Array.isArray(w)&&w.length===3&&typeof w[1]==='number'&&typeof w[2]==='number'&&Number.isFinite(w[1])&&Number.isFinite(w[2])).slice(0,600).map(w=>[str(w[0],40),round(Math.max(0,w[1])),round(num(w[2],.02,10,.3))]);
