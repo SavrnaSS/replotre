@@ -107,7 +107,9 @@ async function direct({prompt,operations}={}){if(!user||!project){authDialog();t
 async function restoreRevision(version){if(!project||serverEditing)return;serverEditing=true;E().lockEditing(true);try{await saveNow();const result=await api(`/api/projects/${project.id}/revisions/${version}/restore`,{method:'POST',body:{version:project.version,clientId}});project=result.project;E().loadSavedEdit(project.data);dirty=false;setLabel('Saved to cloud');emit('project.restored',{version:project.version});return result}finally{serverEditing=false;E().lockEditing(false)}}
 async function renderMP4(resolution=720,range=null){if(!user||!project){authDialog('login');return}try{
  await saveNow();if(saveBlocked)throw Error('A save conflict must be resolved before rendering.');
- const result=await api(`/api/projects/${project.id}/renders`,{method:'POST',body:range?{resolution,range}:{resolution}}),job=result.render;
+ // Template captions are drawn here (same renderer as the preview) and sent as a strip of PNG states.
+ let captions=null;try{captions=await window.ReplotreTemplates?.captionSprites?.({resolution,range})}catch(e){console.warn('[export] captions skipped',e)}
+ const result=await api(`/api/projects/${project.id}/renders`,{method:'POST',body:{resolution,...(range?{range}:{}),...(captions?{captions}:{})}}),job=result.render;
  document.querySelector('#modalRoot').innerHTML='';
  const snap=E().snapshot?.()||{},aspect=snap.aspect||'9:16',dur=range?Math.max(0,range.end-range.start):(snap.clips||[]).reduce((t,c)=>t+Math.max(0,((+c.out||0)-(+c.in||0))/(+c.speed||1)),0),mmss=d=>`${Math.floor(d/60)}:${String(Math.round(d%60)).padStart(2,'0')}`;
  const R=34,CIRC=+(2*Math.PI*R).toFixed(2);

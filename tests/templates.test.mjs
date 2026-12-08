@@ -83,3 +83,16 @@ test('caption templates: one track over the whole timeline, highlight on spoken 
  const plain=Catalog.build('interview-glow',{duration:9,title:'',words:[]});
  assert.equal(plain.elements.length,1);assert.equal(plain.elements[0].words.length,0,'waits for a transcript instead of inventing captions');
 });
+
+test('MP4 caption overlay: only well-formed PNG strips that fit the frame are accepted', async()=>{
+ const {parseCaptionOverlay,frameSize}=await import('../src/render.mjs');
+ const png=(w,h)=>{const b=Buffer.alloc(80);Buffer.from('89504e470d0a1a0a','hex').copy(b,0);b.writeUInt32BE(w,16);b.writeUInt32BE(h,20);return b.toString('base64')};
+ const size={...frameSize(720,'9:16'),duration:10};assert.deepEqual(frameSize(720,'9:16'),{w:406,h:720});
+ const ok=parseCaptionOverlay({x:10,y:400,w:300,h:120,images:[png(300,120),png(300,120)],segments:[[.3,1.5,1],[1.5,2,0]]},size);
+ assert.equal(ok.images.length,2);assert.deepEqual(ok.segments[0],[.3,1.5,1]);
+ assert.throws(()=>parseCaptionOverlay({x:200,y:400,w:300,h:120,images:[png(300,120)],segments:[]},size),/fit the frame/);
+ assert.throws(()=>parseCaptionOverlay({x:10,y:400,w:300,h:120,images:[png(200,120)],segments:[]},size),/Invalid caption image/,'image size must match the strip');
+ assert.throws(()=>parseCaptionOverlay({x:10,y:400,w:300,h:120,images:[Buffer.from('not a png at all, really not a png at all, nope nope nope nope nope').toString('base64')],segments:[]},size),/Invalid caption image/);
+ assert.throws(()=>parseCaptionOverlay({x:10,y:400,w:300,h:120,images:[png(300,120)],segments:[[2,1,0]]},size),/timing/);
+ assert.throws(()=>parseCaptionOverlay({x:10,y:400,w:300,h:120,images:[png(300,120)],segments:[[0,1,5]]},size),/timing/,'image index must exist');
+});

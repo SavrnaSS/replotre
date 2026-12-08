@@ -1,5 +1,6 @@
 import {spawn} from 'node:child_process';
 import {mkdir,mkdtemp,rm,writeFile,stat} from 'node:fs/promises';
+import {mkdirSync,writeFileSync,existsSync,rmSync} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {uuid,now,err,finite} from './core.mjs';
@@ -34,6 +35,24 @@ export function sliceTimeline(data,start,end){
  const texts=(data.texts||[]).filter(t=>t.start<end&&t.start+t.duration>start).map(t=>{const s=Math.max(t.start,start),e=Math.min(t.start+t.duration,end);return {...t,start:s-start,duration:e-s}}).filter(t=>t.duration>=.1);
  if(clips[0])clips[0]={...clips[0],xfade:0};
  return {...data,clips,texts,music:data.music?{...data.music,offset:num(data.music.offset,0)+start}:data.music,range:{start,end}}}
+/* Template captions for MP4. The studio draws every distinct caption state with the same renderer as the preview,
+   cropped to one strip, and sends them as PNGs with a timeline of segments. The render overlays that strip as a single
+   image-sequence input, so the MP4 matches the preview without the server needing fonts or layout code. */
+export function frameSize(resolution,aspect){const h=resolution===1080?1080:720;return {w:Math.round(h*({'9:16':9/16,'16:9':16/9,'1:1':1,'4:5':4/5}[aspect]||9/16)/2)*2,h}}
+const PNG_SIG='89504e470d0a1a0a';
+export function parseCaptionOverlay(c,{w,h,duration}){if(!c||typeof c!=='object')return null;
+ const int=v=>Number.isInteger(v)?v:NaN,x=int(c.x),y=int(c.y),cw=int(c.w),ch=int(c.h);
+ if(!(x>=0&&y>=0&&cw>0&&ch>0&&x+cw<=w&&y+ch<=h))err(400,'Caption overlay does not fit the frame');
+ if(!Array.isArray(c.images)||!c.images.length||c.images.length>1500)err(400,'Invalid caption overlay');
+ let total=0;const images=c.images.map(b64=>{if(typeof b64!=='string')err(400,'Invalid caption image');const buf=Buffer.from(b64,'base64');total+=buf.length;
+  if(buf.length<60||buf.length>400_000||buf.subarray(0,8).toString('hex')!==PNG_SIG||buf.readUInt32BE(16)!==cw||buf.readUInt32BE(20)!==ch)err(400,'Invalid caption image');return buf});
+ if(total>20*1024**2)err(413,'Caption overlay is too large');
+ if(!Array.isArray(c.segments)||c.segments.length>6000)err(400,'Invalid caption timing');
+ let last=0;const segments=[];
+ for(const sg of c.segments){if(!Array.isArray(sg)||sg.length!==3)err(400,'Invalid caption timing');const [a,b,k]=sg;
+  if(!(Number.isFinite(a)&&Number.isFinite(b)&&Number.isInteger(k)&&k>=0&&k<images.length&&a>=last-1e-3&&b>a&&a<duration+1))err(400,'Invalid caption timing');segments.push([Math.max(a,last),Math.min(b,duration),k]);last=b}
+ return {x,y,w:cw,h:ch,images,segments:segments.filter(([a,b])=>b-a>.001)}}
+const capDir=(dataDir,id)=>path.join(dataDir,'renders','caps',id);
 function validateRender(db,project,user,data){
  const clips=data.clips; if(!clips.length)err(400,'Add footage to the timeline before rendering');if(clips.length>120)err(400,'MP4 rendering supports up to 120 clips per render');
  let duration=0;const source=[];
@@ -46,9 +65,11 @@ function validateRender(db,project,user,data){
 export class RenderQueue{
  constructor(db,dataDir,hub){this.db=db;this.dataDir=dataDir;this.hub=hub;this.jobs=db.prepare("SELECT id FROM renders WHERE status='queued' ORDER BY created_at").all().map(r=>r.id);this.active=null;this.idle=null;this.currentProcess=null;this.closing=false;queueMicrotask(()=>this.pump())}
  emit(id){const row=this.db.prepare('SELECT * FROM renders WHERE id=?').get(id);if(row)this.hub?.publish(row.user_id,'render.updated',{render:renderPublic(row)},row.project_id)}
- request(project,user,resolution,snapshot=null,range=null){if(![720,1080].includes(resolution))err(400,'Resolution must be 720 or 1080');let encoded=snapshot||project.data_json,data=JSON.parse(encoded);if(range&&!snapshot){data=sliceTimeline(data,range.start,range.end);encoded=JSON.stringify(data)}validateRender(this.db,project,user,data);const active=this.db.prepare("SELECT COUNT(*) n FROM renders WHERE user_id=? AND status IN ('queued','running')").get(user.id).n;if(active>=2)err(429,'Two render jobs are already queued');
- const id=uuid(),t=now();this.db.prepare('INSERT INTO renders(id,project_id,user_id,status,resolution,progress,snapshot_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)').run(id,project.id,user.id,'queued',resolution,0,encoded,t,t);this.jobs.push(id);this.emit(id);queueMicrotask(()=>this.pump());return renderPublic(this.db.prepare('SELECT * FROM renders WHERE id=?').get(id))}
- cancel(id){const row=this.db.prepare('SELECT * FROM renders WHERE id=?').get(id);if(!row)return;if(['queued','running'].includes(row.status)){this.db.prepare("UPDATE renders SET status='cancelled',error=NULL,updated_at=? WHERE id=?").run(now(),id);this.jobs=this.jobs.filter(j=>j!==id);if(this.active===id)this.currentProcess?.kill('SIGKILL');this.emit(id)}return renderPublic(this.db.prepare('SELECT * FROM renders WHERE id=?').get(id))}
+ request(project,user,resolution,snapshot=null,range=null,captions=null){if(![720,1080].includes(resolution))err(400,'Resolution must be 720 or 1080');let encoded=snapshot||project.data_json,data=JSON.parse(encoded);if(range&&!snapshot){data=sliceTimeline(data,range.start,range.end);encoded=JSON.stringify(data)}validateRender(this.db,project,user,data);const active=this.db.prepare("SELECT COUNT(*) n FROM renders WHERE user_id=? AND status IN ('queued','running')").get(user.id).n;if(active>=2)err(429,'Two render jobs are already queued');
+ const id=uuid(),t=now();
+ if(captions){const dir=capDir(this.dataDir,id);mkdirSync(dir,{recursive:true});captions.images.forEach((b,i)=>writeFileSync(path.join(dir,`${i}.png`),b));data.captionOverlay={x:captions.x,y:captions.y,w:captions.w,h:captions.h,segments:captions.segments};encoded=JSON.stringify(data)}
+ this.db.prepare('INSERT INTO renders(id,project_id,user_id,status,resolution,progress,snapshot_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)').run(id,project.id,user.id,'queued',resolution,0,encoded,t,t);this.jobs.push(id);this.emit(id);queueMicrotask(()=>this.pump());return renderPublic(this.db.prepare('SELECT * FROM renders WHERE id=?').get(id))}
+ cancel(id){const row=this.db.prepare('SELECT * FROM renders WHERE id=?').get(id);if(!row)return;if(['queued','running'].includes(row.status)){this.db.prepare("UPDATE renders SET status='cancelled',error=NULL,updated_at=? WHERE id=?").run(now(),id);this.jobs=this.jobs.filter(j=>j!==id);if(this.active===id)this.currentProcess?.kill('SIGKILL');rmSync(capDir(this.dataDir,id),{recursive:true,force:true});this.emit(id)}return renderPublic(this.db.prepare('SELECT * FROM renders WHERE id=?').get(id))}
  cancelProject(id){for(const row of this.db.prepare("SELECT id FROM renders WHERE project_id=? AND status IN ('queued','running')").all(id))this.cancel(row.id)}
  async pump(){if(this.active||this.closing)return;const id=this.jobs.shift();if(!id)return;let release;this.idle=new Promise(resolve=>release=resolve);this.active=id;try{await this.execute(id)}catch(e){const row=this.db.prepare('SELECT status FROM renders WHERE id=?').get(id);if(row&&row.status!=='cancelled'){console.error('[render]',id,e.message);this.db.prepare("UPDATE renders SET status='failed',error=?,updated_at=? WHERE id=?").run(String(e.message||'Rendering failed').slice(0,250),now(),id);this.emit(id)}}finally{this.active=null;this.currentProcess=null;release();this.idle=null;this.pump()}}
  async execute(id){const job=this.db.prepare('SELECT * FROM renders WHERE id=?').get(id);if(!job||job.status!=='queued')return;const project=this.db.prepare('SELECT * FROM projects WHERE id=? AND user_id=?').get(job.project_id,job.user_id);const user=this.db.prepare('SELECT id FROM users WHERE id=?').get(job.user_id);if(!project||!user)throw Error('Project was removed');const data=JSON.parse(job.snapshot_json||project.data_json);const {source,music,duration}=validateRender(this.db,project,user,data);
@@ -65,6 +86,11 @@ export class RenderQueue{
  const hs=source.map((s,i)=>{if(s.media.kind!=='video'||!anyXf)return {pre:0,post:0};const sp=s.clip.speed||1,md=num(s.media.duration,0);return {pre:Math.max(0,Math.min(xf0[i]/2*sp,s.clip.in)),post:Math.max(0,Math.min((xf0[i+1]||0)/2*sp,md>0?md-s.clip.out:0))}});
  for(let k=0;k<source.length;k++){const s=source[k],f=path.join(this.dataDir,s.media.stored_name);args.push('-threads','1');if(s.media.kind==='image')args.push('-loop','1','-t',fmt(s.dur),'-i',f);else args.push('-ss',fmt(s.clip.in-hs[k].pre),'-t',fmt(s.raw+hs[k].pre+hs[k].post),'-i',f);meta.push(s.media.kind==='video'?await probe(f):Array.isArray(s.clip.keys)&&s.clip.keys.length?{...await probe(f).catch(()=>({})),hasAudio:false}:{hasAudio:false})}
  let musicIndex=-1;if(music){musicIndex=source.length;const md=num(music.duration,0),offset=md>0?Math.max(0,num(data.music.offset,0))%md:Math.max(0,num(data.music.offset,0));args.push('-stream_loop','-1');if(offset>.01)args.push('-ss',fmt(offset));args.push('-i',path.join(this.dataDir,music.stored_name))}
+ // Template captions: one concat input of PNG states (index 0 is the empty strip), overlaid before the text layers.
+ const cap=data.captionOverlay,capFiles=capDir(this.dataDir,id);let capIndex=-1;
+ if(cap&&Array.isArray(cap.segments)&&cap.segments.length&&existsSync(capFiles)){const lines=['ffconcat version 1.0'];let at=0;const entry=(k,d)=>{if(d>.0005)lines.push(`file '${path.join(capFiles,`${k}.png`)}'`,`duration ${fmt(d)}`)};
+  for(const [a,b,k] of cap.segments){if(a>=duration)break;entry(0,a-at);entry(k,Math.min(b,duration)-Math.max(a,at));at=Math.min(b,duration)}entry(0,Math.max(.04,duration-at));lines.push(`file '${path.join(capFiles,'0.png')}'`);
+  const list=path.join(temp,'captions.txt');await writeFile(list,lines.join('\n'),'utf8');capIndex=source.length+(music?1:0);args.push('-f','concat','-safe','0','-i',list)}
  const filters=[],toConcat=[];
  for(let i=0;i<source.length;i++){
   const {clip,dur,raw,media}=source[i];const rate=clip.speed;
@@ -102,6 +128,7 @@ export class RenderQueue{
   // Sound: overlap the extended segments with an equal-power crossfade (quarter-sine curves) at each transition.
   let aacc='a0';for(let i=1;i<source.length;i++){const lbl=i===source.length-1?'aconcat':`ax${i}`;filters.push(xf[i]>0?`[${aacc}][a${i}]acrossfade=d=${fmt(xf[i])}:c1=qsin:c2=qsin[${lbl}]`:`[${aacc}][a${i}]concat=n=2:v=0:a=1[${lbl}]`);aacc=lbl}}
  const texts=data.texts.filter(t=>t.text.trim()&&t.start<duration&&t.start+t.duration>0).slice(0,120);let previous='vconcat';
+ if(capIndex>=0){filters.push(`[${capIndex}:v:0]fps=30,format=rgba[capv]`,`[vconcat][capv]overlay=x=${cap.x|0}:y=${cap.y|0}:eof_action=pass:format=auto[vcap]`);previous='vcap'}
  const font=process.env.FONT_FILE||'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
  for(let j=0;j<texts.length;j++){
   const t=texts[j],file=path.join(temp,`title-${j}.txt`);await writeFile(file,t.text.slice(0,500),'utf8');
@@ -121,7 +148,7 @@ export class RenderQueue{
  await this.ffmpeg(args,id,duration);
  if(this.db.prepare('SELECT status FROM renders WHERE id=?').get(id)?.status!=='running')throw Error('Render cancelled');
  const st=await stat(output);if(st.size<1000)throw Error('Render output is empty');
- this.db.prepare("UPDATE renders SET status='completed',stored_name=?,progress=100,updated_at=? WHERE id=?").run(outputName,now(),id);this.onStored?.('renders',id,outputName,'video/mp4');
+ this.db.prepare("UPDATE renders SET status='completed',stored_name=?,progress=100,updated_at=? WHERE id=?").run(outputName,now(),id);rmSync(capFiles,{recursive:true,force:true});this.onStored?.('renders',id,outputName,'video/mp4');
  this.emit(id);
  }catch(e){await rm(output,{force:true}).catch(()=>{});throw e}finally{await rm(temp,{recursive:true,force:true}).catch(()=>{})}
  }

@@ -84,7 +84,7 @@ export const publicPages = [
         'Preview and export a short test before rendering the full edit.',
       ] },
       { id: 'export', title: 'Choose an export that supports your design', paragraphs: [
-        'Browser WebM export includes template motion layers. Server MP4 rendering includes the grade and supported text layers, but does not reproduce every template motion effect. Use WebM when your finished piece relies on those motion layers, and check platform format support before delivery.',
+        'Template captions are included in both exports: browser WebM and server MP4. The MP4 shows each caption line and highlight exactly as the preview does, with the highlight changing on the spoken word; the small pop-in animation plays only in WebM. Check platform format support before delivery.',
         'Built-in templates can lay out without an external styling key. AI fitting and designing a look require the configured styling provider and use your account’s AI allowance. Requested AI styling may use transcript context, timing and sampled frames to fit the design.',
       ] },
     ],

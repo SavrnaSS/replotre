@@ -611,7 +611,35 @@ function onOut(ev){const card=ev.target.closest?.('.tpl-card');if(card&&!card.co
 function bind(root){if(root._tplBound)return;root._tplBound=true;root.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.matches?.('[data-tpl-brief="create"]')&&!e.target.value.trim()){e.preventDefault();ui.aiOpen=false;ui.brief='';rerender();panelRoot?.querySelector('[data-tpl-action="ai-open"]')?.focus();return}if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.target.matches?.('[data-tpl-brief="create"],[data-tpl-brief="refit"]')){e.preventDefault();e.target.closest('.tpl-ai,.tpl-refit')?.querySelector('[data-tpl-action="create"],[data-tpl-action="refit"]')?.click()}});root.addEventListener('click',onClick);root.addEventListener('input',onChange);root.addEventListener('change',onChange);root.addEventListener('pointerover',onOver);root.addEventListener('pointerout',onOut);root.addEventListener('focusin',onOver);root.addEventListener('focusout',onOut)}
 
 let lastConnected=null;window.addEventListener('replotre:cloud',()=>{const c=!!Cloud()?.isConnected?.();if(c!==lastConnected){lastConnected=c;rerender()}});
-window.ReplotreTemplates={drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
+/* ---------- Template captions for MP4 export ----------
+   The server can't run this renderer, so the studio draws each distinct caption state once at export size, crops all
+   of them to one shared strip and sends the PNGs with a timeline of [from, to, image] segments. States are sampled
+   just after each change (the pop-in has settled), so the MP4 shows exactly what the preview shows. */
+async function captionSprites({resolution=720,range=null}={}){
+ const snap=E()?.snapshot?.();const t=snap?.template&&Catalog.sanitize(snap.template);if(!t)return null;
+ const els=t.elements.filter(e=>e.type==='captions'&&(e.words?.length||e.text));if(!els.length)return null;
+ const H=resolution===1080?1080:720,W=Math.round(H*({'9:16':9/16,'16:9':16/9,'1:1':1,'4:5':4/5}[snap.aspect]||9/16)/2)*2;
+ const total=(snap.clips||[]).reduce((n,c)=>n+Math.max(0,(c.out-c.in)/(c.speed||1)),0),start=Math.max(0,range?.start||0),end=Math.min(total,range?.end??total);if(!(end-start>.1))return null;
+ try{await document.fonts?.ready}catch{}
+ const cuts=new Set([start,end]);
+ for(const e of els){cuts.add(e.start);cuts.add(e.start+e.duration);for(const g of captionGroups(e)){cuts.add(g.start);cuts.add(g.end+.12);for(const [,ws] of g.words)cuts.add(Math.max(g.start,ws-.03))}}
+ const times=[...cuts].map(x=>+x.toFixed(3)).filter(x=>x>=start&&x<=end).sort((a,b)=>a-b).filter((x,i,a)=>i===0||x-a[i-1]>.02);
+ const cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d',{willReadFrequently:true});
+ const draw=time=>{c.clearRect(0,0,W,H);const info={w:W,h:H,time,template:t,clip:null,src:null,geom:null,filter:'none',playing:false,exporting:true,fade:0};let any=false;
+  for(const e of els)if(time>=e.start&&time<e.start+e.duration){R.captions(c,e,time-e.start,info);any=true}return any};
+ const box=()=>{const d=c.getImageData(0,0,W,H).data;let x0=W,y0=H,x1=-1,y1=-1;for(let y=0;y<H;y+=2){const row=y*W*4;for(let x=0;x<W;x+=2)if(d[row+x*4+3]>2){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}return x1<0?null:[x0,y0,x1,y1]};
+ const spans=[];for(let i=0;i<times.length-1;i++){const a=times[i],b=times[i+1];spans.push([a,b,Math.min(a+.24,(a+b)/2)])}
+ // Pass 1: which spans show anything, and the strip that holds all of them.
+ let U=null;const shown=[];for(const sp of spans){if(!draw(sp[2]))continue;const bb=box();if(!bb)continue;shown.push(sp);U=U?[Math.min(U[0],bb[0]),Math.min(U[1],bb[1]),Math.max(U[2],bb[2]),Math.max(U[3],bb[3])]:bb}
+ if(!U)return null;
+ const pad=6,x=Math.max(0,U[0]-pad),y=Math.max(0,U[1]-pad),w=Math.min(W,U[2]+pad+2)-x,h=Math.min(H,U[3]+pad+2)-y;
+ const strip=document.createElement('canvas');strip.width=w;strip.height=h;const sc=strip.getContext('2d');
+ const png=()=>strip.toDataURL('image/png').slice(22);const images=[png()],index=new Map([[images[0],0]]),segments=[];
+ // Pass 2: crop each state to the strip; identical states share one image.
+ for(const [a,b,s] of shown){draw(s);sc.clearRect(0,0,w,h);sc.drawImage(cv,x,y,w,h,0,0,w,h);const p=png();let k=index.get(p);if(k==null){k=images.length;images.push(p);index.set(p,k)}
+  const prev=segments.at(-1),A=+(a-start).toFixed(3),B=+(b-start).toFixed(3);if(prev&&prev[2]===k&&Math.abs(prev[1]-A)<.001)prev[1]=B;else segments.push([A,B,k])}
+ return {x,y,w,h,images,segments}}
+window.ReplotreTemplates={captionSprites,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
  workspace:()=>({filter:ui.filter,query:ui.query,view:ui.view}),
  restoreWorkspace:settings=>{const s=window.ReplotreWorkspaceState?.sanitize({templates:settings}).templates;if(s){ui.filter=s.filter;ui.query=s.query;ui.view=s.view}},
  invalidate:()=>{templateRevision++},rerender,_paintPreview:paintPreview,_previewInstance:previewInstance};
