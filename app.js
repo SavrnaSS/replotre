@@ -20,7 +20,7 @@ const iconPaths={
 'monitor-play':'<rect x="2" y="3" width="20" height="15" rx="2"/><path d="m10 7 5 3.5-5 3V7ZM8 22h8M12 18v4"/>',
 'grid':'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
 'rectangle-horizontal':'<rect x="2" y="5" width="20" height="14" rx="2"/>',
-'chevron-down':'<path d="m6 9 6 6 6-6"/>',
+'chevron-down':'<path d="m6 9 6 6 6-6"/>','chevron-up':'<path d="m18 15-6-6-6 6"/>',
 'maximize':'<path d="M8 3H3v5m18 8v5h-5M3 16v5h5M16 3h5v5"/>',
 'sparkles':'<path d="m12 3 1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6L12 3ZM5 16l.8 2.2L8 19l-2.2.8L5 22l-.8-2.2L2 19l2.2-.8L5 16ZM19 2l.7 1.3L21 4l-1.3.7L19 6l-.7-1.3L17 4l1.3-.7L19 2Z"/>',
 'mouse-pointer-2':'<path d="m5 3 14 9-7 1-3 7-4-17Z"/>',
@@ -657,9 +657,9 @@ function assetCardMarkup(m){const poster=m.kind==='image'?m.url:(m.analysis?.thu
    thumbnails and loaded hover previews, template previews keep playing, and only new cards animate in. */
 const mediaCardEls=new Map();
 function patchPart(body,name,html,after){const el=body.querySelector(`:scope>[data-part="${name}"]`);if(!el||el.__html===html)return;el.__html=html;el.innerHTML=html;after?.(el)}
-function renderMediaPanel(body,{zone,head,list,empty,tpl,project}){
+function renderMediaPanel(body,{zone,head,list,empty,more='',tpl,project}){
  const fresh=!body.querySelector(':scope>[data-part="grid"]');
- if(fresh){body.innerHTML='<div data-part="zone"></div><div id="importTrayHost" data-part="tray"></div><div data-part="head"></div><div data-part="grid"></div><div data-part="tpl"></div><div data-part="project"></div>';mediaCardEls.clear()}
+ if(fresh){body.innerHTML='<div data-part="zone"></div><div id="importTrayHost" data-part="tray"></div><div data-part="head"></div><div data-part="grid"></div><div data-part="more"></div><div data-part="tpl"></div><div data-part="project"></div>';mediaCardEls.clear()}
  patchPart(body,'zone',zone);patchPart(body,'tray',importTrayMarkup());patchPart(body,'head',head);
  const part=body.querySelector(':scope>[data-part="grid"]');
  if(!list.length)patchPart(body,'grid',empty);
@@ -673,7 +673,7 @@ function renderMediaPanel(body,{zone,head,list,empty,tpl,project}){
    keep.add(rec.el);if(grid.children[i]!==rec.el)grid.insertBefore(rec.el,grid.children[i]||null);i++}
   for(const el of [...grid.children])if(!keep.has(el))el.remove()}
  for(const id of mediaCardEls.keys())if(!getMedia(id))mediaCardEls.delete(id);
- patchPart(body,'tpl',tpl,playTemplateTiles);patchPart(body,'project',project)}
+ patchPart(body,'more',more);patchPart(body,'tpl',tpl,playTemplateTiles);patchPart(body,'project',project)}
 function renderAssetPanel(){const headings={media:'Media library',intelligence:'Intelligence',templates:'Templates',text:'Typography',audio:'Audio studio',brand:'Brand kit',variants:'Creative variants',effects:'Effects',transitions:'Transitions'};$('#assetHeading').textContent=headings[state.tab];$$('.rail-item[data-tab]').forEach(btn=>{btn.classList.toggle('active',btn.dataset.tab===state.tab);btn.setAttribute('aria-current',btn.dataset.tab===state.tab?'page':'false')});$$('.mt-chip').forEach(c=>{const on=c.dataset.value===state.tab;c.classList.toggle('is-active',on);c.setAttribute('aria-selected',String(on));if(on&&innerWidth<=700)c.scrollIntoView?.({block:'nearest',inline:'nearest'})});updateRailIndicator();updateRailBadges();const body=$('#assetContent');if(state.tab==='intelligence'){window.ReplotreIntelligence?.render(body);return}if(state.tab==='effects'){body.innerHTML=renderEffectsPanel();return}if(state.tab==='transitions'){body.innerHTML=renderTransitionsPanel();return}const uploadInfo=window.ReplotreCloud?.isConnected?.()?'Uploaded media is private to your account.':'Files stay on this device until you sign in.';
  if(state.tab==='media'){
   const kinds=['video','image','audio'].map(k=>[k,state.media.filter(m=>m.kind===k).length]).filter(([,n])=>n),filter=kinds.some(([k])=>k===state.mediaFilter)?state.mediaFilter:'all';
@@ -685,7 +685,11 @@ function renderAssetPanel(){const headings={media:'Media library',intelligence:'
   const head=`<div class="section-heading"><span>Your uploads <span class="section-count">${state.media.length}</span></span></div>${chips}`;
   const tpl=tplCards?`<div class="section-heading"><span>Templates</span><button class="section-add" data-action="see-templates">${ico('grid')}<span>See all</span></button></div><div class="mt-grid">${tplCards}</div><p class="mt-note">Pick a look: it fits itself to your clips, speech and beats.</p>`:'';
   const project=`<div class="section-heading"><span>Project file</span></div><button class="mini-action" data-action="download-project">${ico('file-json')} Download project JSON</button><button class="mini-action" data-action="open-project" style="margin-top:8px">${ico('upload-cloud')} Open saved project</button>`;
-  renderMediaPanel(body,{zone,head,list,empty:`<div class="asset-placeholder">Imported footage appears here. ${uploadInfo}</div>`,tpl,project});
+  // Show the newest few uploads (new imports land first); the rest sit behind one tap so the panel stays tidy.
+  // Never hide a single item behind the button: five uploads just show all five.
+  const PEEK=4,shown=state.mediaExpanded||list.length<=PEEK+1?list:list.slice(0,PEEK),hiddenN=list.length-shown.length;
+  const more=list.length>PEEK+1?`<button class="mini-action media-more" data-action="media-more" aria-expanded="${!!state.mediaExpanded}" style="margin-top:10px;justify-content:center">${state.mediaExpanded?`${ico('chevron-up')} Show fewer`:`${ico('chevron-down')} Show all ${list.length} uploads <span class="section-count" style="margin-left:6px">+${hiddenN}</span>`}</button>`:'';
+  renderMediaPanel(body,{zone,head,list:shown,more,empty:`<div class="asset-placeholder">Imported footage appears here. ${uploadInfo}</div>`,tpl,project});
  }else if(state.tab==='templates'){
   if(window.ReplotreTemplates){window.ReplotreTemplates.render(body);return}body.innerHTML='<p class="panel-intro">Templates are loading…</p>';
  }else if(state.tab==='text'){
@@ -1548,7 +1552,8 @@ function templateTileMarkup(t){const tEsc=v=>String(v??'').replace(/[&<>"']/g,c=
  return `<button type="button" class="mt-tile${cur?' is-current':''}" data-action="open-template" data-id="${tEsc(t.id)}" aria-label="${tEsc(t.name)} template: ${tEsc(t.desc||'')}"><span class="mt-thumb"><img src="/assets/templates/${tEsc(t.preview?.poster||t.id+'.jpg')}" alt="" loading="lazy" decoding="async" width="360" height="640"><video class="mt-vid" data-src="/assets/templates/${tEsc(t.preview?.video||t.id+'.mp4')}" muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video>${cur?`<em class="mt-cur">In use</em>`:''}</span><strong>${tEsc(t.name)}</strong><small>${ratio}</small></button>`}
 function setMobileNav(section){if(section!=='ai'&&!workspaceRestoring)directorFirst=false;workspaceMobileSection=section;$$('.mobile-bottom-nav button').forEach(b=>b.classList.remove('mobile-nav-active'));if(section==='assets')$('#mobileAssets').classList.add('mobile-nav-active');else if(section==='ai')$('#mobileAI').classList.add('mobile-nav-active');else $('#mobileStudio').classList.add('mobile-nav-active')}
 function handleAction(action,el,event){const id=el.dataset.id;switch(action){case 'upload':$('#mediaInput').click();break;case 'upload-folder':$('#folderInput').click();break;
- case 'media-filter':state.mediaFilter=el.dataset.value;renderAssetPanel();break;
+ case 'media-filter':state.mediaFilter=el.dataset.value;state.mediaExpanded=false;renderAssetPanel();break;
+ case 'media-more':{const opening=!state.mediaExpanded;state.mediaExpanded=opening;renderAssetPanel();if(!opening)$('#assetContent [data-part="head"]')?.scrollIntoView({block:'nearest',behavior:'smooth'});break}
  case 'import-cancel':cancelImport(importJobs.find(j=>j.id===id));break;case 'import-retry':retryImport(importJobs.find(j=>j.id===id));break;
  case 'import-dismiss':{const i=importJobs.findIndex(j=>j.id===id);if(i>=0&&!IMPORT_BUSY.has(importJobs[i].status))importJobs.splice(i,1);renderImportTray();break}
  case 'import-cancel-all':importJobs.filter(j=>IMPORT_BUSY.has(j.status)).forEach(cancelImport);break;
