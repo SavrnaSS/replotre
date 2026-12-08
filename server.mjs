@@ -36,8 +36,12 @@ const canonicalHost=(()=>{try{return new URL(origin).host.toLowerCase()}catch{re
 const seoIndexable=process.env.SEO_INDEXABLE==='true'||production&&process.env.SEO_INDEXABLE!=='false';
 const seoOptions={indexable:seoIndexable,googleVerification:process.env.GOOGLE_SITE_VERIFICATION||'',bingVerification:process.env.BING_SITE_VERIFICATION||''};
 fs.mkdirSync(dataDir,{recursive:true,mode:0o700});
-// Keep a copy of bundled template previews on the volume, so builds that omit some (git deploys exclude third-party media) still serve them.
-try{const src=path.join(root,'assets','templates'),dst=path.join(dataDir,'templates');fs.mkdirSync(dst,{recursive:true});for(const f of fs.readdirSync(src))if(/^[a-z0-9-]{1,40}\.(mp4|jpg)$/.test(f)&&!fs.existsSync(path.join(dst,f)))fs.copyFileSync(path.join(src,f),path.join(dst,f))}catch(e){console.warn('[templates] preview mirror skipped:',e.message)}
+// Mirror the bundled template previews onto the volume (kept in step with the build: changed files are replaced and
+// previews no longer bundled, such as retired third-party references, are removed so they're never served again).
+try{const src=path.join(root,'assets','templates'),dst=path.join(dataDir,'templates'),ok=f=>/^[a-z0-9-]{1,40}\.(mp4|jpg)$/.test(f);fs.mkdirSync(dst,{recursive:true});
+ const bundled=new Set(fs.readdirSync(src).filter(ok));
+ for(const f of bundled){const a=path.join(src,f),b=path.join(dst,f);if(!fs.existsSync(b)||fs.statSync(b).size!==fs.statSync(a).size)fs.copyFileSync(a,b)}
+ if(bundled.size)for(const f of fs.readdirSync(dst))if(ok(f)&&!bundled.has(f))fs.rmSync(path.join(dst,f),{force:true})}catch(e){console.warn('[templates] preview mirror skipped:',e.message)}
 const db=openDatabase(path.join(dataDir,'replotre.sqlite'));
 initAccountSchema(db);initGoogleSchema(db);initResetSchema(db);
 const hub=new EventHub(db);

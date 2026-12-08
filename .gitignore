@@ -10,10 +10,3 @@ backups/
 output/
 .railway/
 # Third-party preview media (SkilledCut / Pinterest). Not ours to redistribute in a public repo.
-assets/templates/wine.*
-assets/templates/plum.*
-assets/templates/layers.*
-assets/templates/cobalt.*
-assets/templates/float-ad.*
-assets/templates/interview-glow.*
-assets/templates/property-reel.*

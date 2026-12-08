@@ -20,7 +20,7 @@ const W=360,H=640,FPS=24,SECONDS=6;
 /* Footage (Mixkit free licence, see assets/demo/CREDITS.md) and demo copy for each template. */
 const SHOTS={
  'crimson':{zoom:.74,clip:'vlog.mp4',title:'matter how much',hero:'content',caption:'it does not matter how much content you post'},
- 'candlelit':{zoom:.74,clip:'looks.mp4',title:'every move is',hero:'minimal',caption:'keep every move simple and minimal'},
+ 'candlelit':{zoom:.74,clip:'looks.mp4',title:'every move is',hero:'minimal.',title2:'keep it',hero2:'simple.',card:'',caption:'keep every move simple and minimal'},
  'motion-deck':{clip:'vlog.mp4',title:'I bet I could do a',hero:'SHORTER',items:['Essay','Draft','Edit','Post'],chips:['Essay','13 rules'],caption:'a lot of people never start'},
  'beat-keyword':{clip:'export.mp4',title:'dressed in',items:['LOVE','BOLD','RED','LOUD'],caption:'dressed in love every single day'},
  'hero-float':{clip:'friends.mp4',title:'Introducing',hero:'Made to glow',cta:'Shop now'},
@@ -30,7 +30,9 @@ const SHOTS={
  'neon-pulse':{clip:'export.mp4',items:['NIGHT','DRIVE','GLOW','LOUD'],caption:'turn it up all night long'},
  'pop-captions':{clip:'vlog.mp4',cta:'Follow for more',caption:'watch this before you post your next video'},
  'documentary':{clip:'vlog.mp4',hero:'Field notes',quote:'Every place keeps a story.',caption:'this is where it all started for me'},
- 'quote-card':{clip:'looks.mp4',quote:'Make it simple, but significant.',caption:''}
+ 'quote-card':{clip:'looks.mp4',quote:'Make it simple, but significant.',caption:''},
+ 'interview-glow':{clip:'vlog.mp4',title:'make your words',hero:'powerful',title2:'and your story',hero2:'unique',caption:'make your words powerful and your story unique'},
+ 'property-reel':{zoom:.74,clip:'looks.mp4',title:'your next chapter',items:['HOME','LIGHT','SPACE','CALM'],cta:'Book a viewing',caption:'step inside your next chapter'}
 };
 
 const page=`<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000">
@@ -43,8 +45,14 @@ function filterFor(g){const p=[\`brightness(\${g.brightness/100}) contrast(\${g.
 window.prepare=(id,shot,duration)=>{
  const beats=[];for(let t=.35;t<duration;t+=.62)beats.push(+t.toFixed(2));
  const inst=C.build(id,{duration,title:shot.title||shot.hero||'',words:words(shot.caption,.4,duration-.2),beats});
+ const heads=inst.elements.filter(e=>e.type==='headline');
  for(const e of inst.elements){
-  if(e.type==='headline'){if(shot.hero)e.text=shot.hero;if(shot.title&&shot.hero)e.sub=shot.title;e.start=Math.min(e.start,.25);e.duration=Math.max(e.duration,duration*.6);if(e.position==='upper'&&inst.needsSubject)e.position='top'}
+  // Templates with two headlines show them one after the other: keep that order, never stack them.
+  // In a short preview, two headlines share the loop evenly.
+  if(e.type==='headline'){const k=heads.indexOf(e),half=duration/2;
+   if(k===0){if(shot.hero)e.text=shot.hero;if(shot.title&&shot.hero)e.sub=shot.title;e.start=Math.min(e.start,.25);e.duration=heads.length>1?half-e.start-.08:Math.max(e.duration,duration*.6)}
+   else{if(shot.hero2)e.text=shot.hero2;if(shot.title2)e.sub=shot.title2;e.start=half;e.duration=duration-half}
+   if(e.position==='upper'&&inst.needsSubject)e.position='top'}
   if(e.type==='keyword'&&shot.items){e.items=shot.items;if(shot.title)e.sub=shot.title}
   if(e.type==='phoneCard'&&id==='motion-deck'){e.text=shot.hero;e.sub=shot.title}
   if(e.type==='phoneCard'&&id==='crimson'){e.start=duration*.5;e.duration=duration*.5}
@@ -53,7 +61,7 @@ window.prepare=(id,shot,duration)=>{
   if(e.type==='cta'&&shot.cta)e.text=shot.cta;
   if(e.type==='lowerThird'&&shot.lower)e.text=shot.lower;
   if(e.type==='quote'&&shot.quote){e.text=shot.quote;e.start=Math.min(e.start,duration*.35);e.duration=duration-e.start}
-  if(e.type==='glassCard'){e.start=duration*.45;e.duration=duration*.55}
+  if(e.type==='glassCard'){e.start=duration*.45;e.duration=duration*.55;if(shot.card!=null){e.text=shot.card;e.sub=''}}
  }
  window.inst=C.sanitize(inst);window.zoom=shot.zoom||1;window.filter=filterFor(window.inst.grade);return window.inst.elements.map(e=>e.type);
 };
