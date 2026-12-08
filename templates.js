@@ -248,9 +248,11 @@ function headY(cut,info){
 const modeCache=new Map();
 function depthMode(e,head,info){const key=`${templateRevision}:${e.id}:${String(info.srcKey||'').split(':')[0].replace(/\d+$/,'')}`;if(modeCache.has(key))return modeCache.get(key);
  const {h}=info,gh=h*(e.type==='keyword'?.19:.1),safe=h*(.09+(info.template.style.letterbox||0));
- let y0=head.y-gh*.6;if(y0<safe)y0=safe;const above=(head.y-y0)/gh,cover=head.rows?bandCover(head.rows,y0,y0+gh,h):0;
- // Readable behind only if most of each letter stays above the head and the person doesn't cover much of the line.
- const m=above>=.45&&cover<=.34?'behind':'front';modeCache.set(key,m);if(modeCache.size>200)modeCache.delete(modeCache.keys().next().value);return m}
+ let y0=head.y-gh*.6;if(y0<safe)y0=safe;const above=(head.y-y0)/gh;
+ // The head covering the lower part of the letters is the look. What matters is the strip above the head line:
+ // if an arm, a hat or another person blocks the tops of the letters there, the word can't be read behind them.
+ const upper=head.rows&&head.y-y0>2?bandCover(head.rows,y0,head.y-1,h):0;
+ const m=above>=.45&&upper<=.22?'behind':'front';modeCache.set(key,m);if(modeCache.size>200)modeCache.delete(modeCache.keys().next().value);return m}
 /** Under-layer: backdrop, elements behind the subject, the subject cutout, then front elements. Called before user text layers. */
 function drawUnder(c,info){
  const t=info.template;if(!t)return;const s=t.style,{w,h}=info,els=active(t,info);
