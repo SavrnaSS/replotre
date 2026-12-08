@@ -14,6 +14,24 @@ const types={
 };
 function magicGood(buf,mime){if(mime==='image/jpeg')return buf[0]===0xff&&buf[1]===0xd8;if(mime==='image/png')return buf.toString('ascii',1,4)==='PNG';if(mime==='image/webp')return buf.toString('ascii',0,4)==='RIFF'&&buf.toString('ascii',8,12)==='WEBP';if(mime==='video/webm'||mime==='audio/webm')return buf.subarray(0,4).toString('hex')==='1a45dfa3';if(mime==='audio/wav'||mime==='audio/x-wav')return buf.toString('ascii',0,4)==='RIFF'&&buf.toString('ascii',8,12)==='WAVE';if(mime==='audio/ogg')return buf.toString('ascii',0,4)==='OggS';if(mime==='audio/mpeg')return buf.toString('ascii',0,3)==='ID3'||buf[0]===255&&(buf[1]&224)===224;if(['video/mp4','video/quicktime','audio/mp4','audio/x-m4a'].includes(mime))return buf.toString('ascii',4,8)==='ftyp';return false}
 export async function probe(file){return new Promise((resolve,reject)=>{const p=spawn(process.env.FFPROBE_PATH||'ffprobe',['-v','error','-show_entries','format=duration:stream=codec_type,width,height','-of','json',file],{stdio:['ignore','pipe','pipe']});let out='',stderr='';const t=setTimeout(()=>p.kill('SIGKILL'),15000);p.stdout.on('data',b=>out+=b.toString().slice(0,30000));p.stderr.on('data',b=>stderr+=b.toString().slice(0,1000));p.on('error',reject);p.on('close',code=>{clearTimeout(t);if(code!==0)return reject(new ApiError(422,`Unreadable media file${stderr?' (FFprobe rejected file)':''}`));try{const j=JSON.parse(out);const v=j.streams?.find(s=>s.codec_type==='video');const a=j.streams?.some(s=>s.codec_type==='audio');resolve({duration:Math.max(.1,Math.min(7200,Number(j.format?.duration)||5)),width:v?.width||0,height:v?.height||0,hasAudio:!!a,hasVideo:!!v})}catch{reject(new ApiError(422,'Unable to inspect media'))}})})}
+/* ---------- Direct uploads: the browser sends the bytes straight to the bucket through a signed link ---------- */
+/** Check a direct upload before any bytes move. Returns where the file will be stored. */
+export function planDirectUpload({db,user,projectId,mime,size,name,maxFileBytes,maxUserBytes}){
+ const t=types[String(mime||'').toLowerCase()];if(!t)err(415,'Unsupported media type');
+ size=Number(size);if(!Number.isInteger(size)||size<12)err(400,'Invalid file size');if(size>maxFileBytes)err(413,'File or storage quota exceeded');
+ const current=Number(db.prepare('SELECT COALESCE(SUM(size),0) size FROM assets WHERE user_id=? AND evicted=0').get(user.id).size);if(current+size>maxUserBytes)err(413,'Storage quota reached');
+ if(db.prepare('SELECT COUNT(*) n FROM assets WHERE project_id=?').get(projectId).n>=120)err(413,'Maximum assets reached for this project');
+ const id=uuid();return {id,mime:String(mime).toLowerCase(),kind:t[0],size,name:safeName(name||'Untitled media'),storedName:`assets/${projectId}/${id}${t[1]}`};
+}
+/** Validate a directly uploaded file (now in the local cache) exactly like a normal upload, then register it. */
+export async function registerDirectAsset({db,user,projectId,plan,file}){
+ const fd=await open(file,'r'),header=Buffer.alloc(32);let bytes=0;try{bytes=(await fd.read(header,0,32,0)).bytesRead}finally{await fd.close()}
+ if(bytes<12||!magicGood(header,plan.mime))err(422,'File content does not match its media type');
+ const meta=await probe(file);if(plan.kind==='video'&&!meta.hasVideo||plan.kind==='audio'&&!meta.hasAudio||plan.kind==='image'&&!meta.hasVideo)err(422,'Unexpected media stream');if(meta.duration>3600)err(413,'Maximum media duration is 1 hour');
+ const asset={id:plan.id,project_id:projectId,user_id:user.id,name:plan.name,kind:plan.kind,mime:plan.mime,size:plan.size,stored_name:plan.storedName,duration:plan.kind==='image'?5:meta.duration,width:meta.width,height:meta.height,created_at:now()};
+ db.prepare('INSERT INTO assets(id,project_id,user_id,name,kind,mime,size,stored_name,duration,width,height,created_at,remote) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1)').run(asset.id,asset.project_id,asset.user_id,asset.name,asset.kind,asset.mime,asset.size,asset.stored_name,asset.duration,asset.width,asset.height,asset.created_at);
+ return assetPublic(asset);
+}
 export async function receiveAsset({req,db,user,projectId,dataDir,maxFileBytes,maxUserBytes}){
  const mime=String(req.headers['content-type']||'').split(';')[0].toLowerCase();const t=types[mime];if(!t)err(415,'Unsupported media type');
  const current=Number(db.prepare('SELECT COALESCE(SUM(size),0) size FROM assets WHERE user_id=? AND evicted=0').get(user.id).size);if(current>=maxUserBytes)err(413,'Storage quota reached');

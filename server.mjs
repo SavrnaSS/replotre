@@ -8,7 +8,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {openDatabase,assetPublic,projectPublic,renderPublic,taskPublic} from './src/database.mjs';
 import {hashPassword,verifyPassword,emailValid,uuid,randomToken,hashToken,json,bodyJSON,ApiError,err,now,safeName,publicUser,validateProject} from './src/core.mjs';
-import {receiveAsset,restoreAsset,streamFile,streamStored} from './src/media.mjs';
+import {receiveAsset,restoreAsset,streamFile,streamStored,planDirectUpload,registerDirectAsset} from './src/media.mjs';
 import {MediaStore,presignedUrl} from './src/storage.mjs';
 import {RenderQueue} from './src/render.mjs';
 import {EventHub} from './src/realtime.mjs';
@@ -88,6 +88,13 @@ async function hybridSweep(need=0){if(store.remote||process.env.HYBRID_EVICTION=
   if(free+freed>=target)break;if(busy.has(a.id))continue;
   await store.remove(a.stored_name,a.remote);db.prepare('UPDATE assets SET evicted=1,remote=0 WHERE id=?').run(a.id);freed+=a.size}
  if(freed)console.log(`[storage] freed ${(freed/1048576).toFixed(0)} MB of server copies that users' devices also hold`);return freed}
+/* Direct uploads: browsers send footage straight to the bucket through a short-lived signed link, so the server
+   never relays the bytes (Railway bills service→bucket traffic as egress; bucket→server is free). Offered only once
+   the bucket accepts uploads from our site; the studio falls back to the normal upload on any failure. */
+const directTickets=new Map();
+store.directReady=false;
+if(store.remote&&origin)store.ensureCors([origin,...(/^https:\/\/replotre\.com$/.test(origin)?['https://www.replotre.com']:[])]).then(ok=>{store.directReady=ok;if(ok)console.log('[storage] direct browser uploads enabled')});
+setInterval(()=>{const t=now();for(const [k,v] of directTickets)if(v.expires<t)directTickets.delete(k)},600000).unref();
 async function ensureDiskFor(bytes){if(await store.makeRoom(bytes,store.isRemote))return;await hybridSweep(bytes);if(!await store.makeRoom(bytes,store.isRemote))err(507,'Storage on the server is full right now. Please try again shortly.')}
 const maxFileBytes=Number(process.env.MAX_FILE_MB||300)*1024*1024;
 const maxUserBytes=Number(process.env.USER_STORAGE_GB||2)*1024**3;
@@ -98,7 +105,7 @@ const staticFiles=new Set(['/','/typography.css','/legal.css','/privacy','/terms
 const vendorFiles=new Set(['/vendor/mediapipe/vision_bundle.mjs','/vendor/mediapipe/selfie_segmenter.tflite','/vendor/mediapipe/wasm/vision_wasm_internal.js','/vendor/mediapipe/wasm/vision_wasm_internal.wasm']);
 const mime={'.woff2':'font/woff2','.mjs':'text/javascript; charset=utf-8','.wasm':'application/wasm','.tflite':'application/octet-stream','.mp4':'video/mp4','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.txt':'text/plain; charset=utf-8','.xml':'application/xml; charset=utf-8','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.ico':'image/x-icon','.webmanifest':'application/manifest+json; charset=utf-8'};
 const idRegex='[a-f0-9-]{36}';
-function security(res,html=''){const hashes=[...html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','DENY');res.setHeader('Cross-Origin-Opener-Policy','same-origin');res.setHeader('Cross-Origin-Resource-Policy','same-origin');res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self' 'wasm-unsafe-eval'${hashes.length?' '+hashes.join(' '):''}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`);if(production)res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains')}
+function security(res,html=''){const hashes=[...html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','DENY');res.setHeader('Cross-Origin-Opener-Policy','same-origin');res.setHeader('Cross-Origin-Resource-Policy','same-origin');res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self' 'wasm-unsafe-eval'${hashes.length?' '+hashes.join(' '):''}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'${store.directReady?' '+store.uploadOrigin:''}; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`);if(production)res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains')}
 function publicResponse(req,res,body,type,status=200){const b=Buffer.from(body),etag=`"${createHash('sha1').update(b).digest('base64url').slice(0,22)}"`,headers={'Content-Type':type,'Cache-Control':'no-cache','ETag':etag};if(status===200&&req.headers['if-none-match']===etag){res.writeHead(304,headers);return res.end()}res.writeHead(status,{...headers,'Content-Length':b.length});return res.end(req.method==='HEAD'?undefined:b)}
 function rate(key,limit,windowMs){const stamp=now();let v=counters.get(key)||[];v=v.filter(t=>stamp-t<windowMs);if(v.length>=limit)err(429,'Too many requests, try again later');v.push(stamp);counters.set(key,v);if(counters.size>10000){for(const [k,t] of counters){if(t[t.length-1]<stamp-windowMs)counters.delete(k)}}}
 function csrf(req){if(['POST','PUT','PATCH','DELETE'].includes(req.method)){if(req.headers['x-replotre-client']!=='studio')err(403,'Required client header missing');if(req.headers.origin&&req.headers.origin!==origin)err(403,'Origin is not allowed')}}
@@ -221,6 +228,21 @@ const server=http.createServer(async(req,res)=>{
    if(method==='GET')return json(res,200,{assets:db.prepare('SELECT * FROM assets WHERE project_id=? ORDER BY created_at').all(p.id).map(assetPublic)});
    if(method==='POST'){rate(`upload:${user.id}`,60,3600000);const ent=entitlements(db,user.id);if(Number(req.headers['content-length']||0)>ent.maxFileBytes)upgradeErr(`Files over ${Math.round(ent.maxFileBytes/1048576)} MB need a bigger plan.`,'upload');const used=db.prepare('SELECT COALESCE(SUM(size),0) n FROM assets WHERE user_id=? AND evicted=0').get(user.id).n;if(used+Number(req.headers['content-length']||0)>ent.maxStorageBytes)upgradeErr(`You've reached your ${Math.round(ent.maxStorageBytes/1024**3)} GB storage. Upgrade or delete media to upload more.`,'storage');await ensureDiskFor(Number(req.headers['content-length']||0));const asset=await receiveAsset({req,db,user,projectId:p.id,dataDir,maxFileBytes:ent.maxFileBytes,maxUserBytes:ent.maxStorageBytes});hub.publish(user.id,'asset.created',{asset,projectId:p.id},p.id);offloadAsset(asset.id);let task=null;try{task=analysisQueue.request(p,user,ownAsset(asset.id,p.id,user),'analyze')}catch{}return json(res,201,{asset,task})}
   }
+  const directRoute=pathname.match(new RegExp(`^/api/projects/(${idRegex})/assets/direct(?:/(${idRegex})/complete)?$`));
+  if(directRoute&&method==='POST'){const user=authorized(req),p=ownProject(directRoute[1],user);
+   if(!directRoute[2]){rate(`direct:${user.id}`,120,3600000);const b=await bodyJSON(req,4000);if(!store.remote||!store.directReady)return json(res,200,{direct:false});
+    const ent=entitlements(db,user.id);if(Number(b.size)>ent.maxFileBytes)upgradeErr(`Files over ${Math.round(ent.maxFileBytes/1048576)} MB need a bigger plan.`,'upload');
+    const used=db.prepare('SELECT COALESCE(SUM(size),0) n FROM assets WHERE user_id=? AND evicted=0').get(user.id).n;if(used+Number(b.size||0)>ent.maxStorageBytes)upgradeErr(`You've reached your ${Math.round(ent.maxStorageBytes/1024**3)} GB storage. Upgrade or delete media to upload more.`,'storage');
+    const plan=planDirectUpload({db,user,projectId:p.id,mime:b.type,size:b.size,name:b.name,maxFileBytes:ent.maxFileBytes,maxUserBytes:ent.maxStorageBytes});
+    directTickets.set(plan.id,{...plan,userId:user.id,projectId:p.id,expires:now()+3600000});
+    return json(res,200,{direct:true,uploadId:plan.id,url:presignedUrl(store.cfg,plan.storedName,{method:'PUT',expires:3600,headers:{'content-length':plan.size}}),headers:{'Content-Type':plan.mime}})}
+   const ticket=directTickets.get(directRoute[2]);if(!ticket||ticket.userId!==user.id||ticket.projectId!==p.id)err(404,'Upload not found or expired. Please upload the file again.');
+   rate(`upload:${user.id}`,60,3600000);directTickets.delete(ticket.id);
+   const size=await store.size(ticket.storedName);if(size==null)err(409,'The upload did not reach storage. Please try again.');
+   if(size!==ticket.size){await store.remove(ticket.storedName,true);err(422,'Upload was incomplete')}
+   let asset;try{await ensureDiskFor(size);const file=await store.ensureLocal(ticket.storedName,true);asset=await registerDirectAsset({db,user,projectId:p.id,plan:ticket,file})}
+   catch(e){await store.remove(ticket.storedName,true);throw e}
+   hub.publish(user.id,'asset.created',{asset,projectId:p.id},p.id);let task=null;try{task=analysisQueue.request(p,user,ownAsset(asset.id,p.id,user),'analyze')}catch{}return json(res,201,{asset,task,direct:true})}
   const heldRoute=pathname.match(new RegExp(`^/api/projects/(${idRegex})/assets/held$`));
   if(heldRoute&&method==='POST'){const user=authorized(req),p=ownProject(heldRoute[1],user),b=await bodyJSON(req,20000);const ids=Array.isArray(b.ids)?b.ids.filter(x=>typeof x==='string').slice(0,200):[];
    for(const id of ids)db.prepare('UPDATE assets SET held=1 WHERE id=? AND project_id=? AND user_id=?').run(id,p.id,user.id);return json(res,200,{ok:true})}

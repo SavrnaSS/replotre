@@ -37,13 +37,15 @@ export function signedRequest(cfg,method,key,{headers={},query={},now=new Date()
 }
 
 /** A time-limited GET link straight to the bucket (query-string SigV4): downloads skip the server, and bucket egress is free. */
-export function presignedUrl(cfg,key,{expires=900,query={},now=new Date()}={}){
+export function presignedUrl(cfg,key,{expires=900,query={},now=new Date(),method='GET',headers={}}={}){
  const base=new URL(cfg.endpoint),host=cfg.pathStyle?base.host:`${cfg.bucket}.${base.host}`;
  const canonicalPath=(cfg.pathStyle?`/${cfg.bucket}`:'')+'/'+key.split('/').map(enc).join('/');
  const amz=now.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''),day=amz.slice(0,8),scope=`${day}/${cfg.region}/s3/aws4_request`;
- const q={...query,'X-Amz-Algorithm':'AWS4-HMAC-SHA256','X-Amz-Credential':`${cfg.key}/${scope}`,'X-Amz-Date':amz,'X-Amz-Expires':String(expires),'X-Amz-SignedHeaders':'host'};
+ // extra signed headers (e.g. content-length) must then be sent exactly as signed: a PUT link can't carry a different size
+ const h={host,...Object.fromEntries(Object.entries(headers).map(([k,v])=>[k.toLowerCase(),String(v).trim()]))},names=Object.keys(h).sort();
+ const q={...query,'X-Amz-Algorithm':'AWS4-HMAC-SHA256','X-Amz-Credential':`${cfg.key}/${scope}`,'X-Amz-Date':amz,'X-Amz-Expires':String(expires),'X-Amz-SignedHeaders':names.join(';')};
  const qs=Object.keys(q).sort().map(k=>`${enc(k)}=${enc(q[k])}`).join('&');
- const canonical=['GET',canonicalPath,qs,`host:${host}\n`,'host','UNSIGNED-PAYLOAD'].join('\n'),toSign=['AWS4-HMAC-SHA256',amz,scope,sha(canonical)].join('\n');
+ const canonical=[method,canonicalPath,qs,names.map(n=>`${n}:${h[n]}\n`).join(''),names.join(';'),'UNSIGNED-PAYLOAD'].join('\n'),toSign=['AWS4-HMAC-SHA256',amz,scope,sha(canonical)].join('\n');
  const kSign=hmac(hmac(hmac(hmac('AWS4'+cfg.secret,day),cfg.region),'s3'),'aws4_request');
  return `${base.protocol}//${host}${canonicalPath}?${qs}&X-Amz-Signature=${createHmac('sha256',kSign).update(toSign).digest('hex')}`;
 }
@@ -55,9 +57,11 @@ export class MediaStore{
   this.cacheBytes=cacheBytes??Number(process.env.MEDIA_CACHE_BYTES||2.5*1024**3);this.reserveBytes=reserveBytes??Number(process.env.DISK_RESERVE_BYTES||400*1024**2);
  }
  get remote(){return !!this.cfg}
+ /** The origin browsers upload to (for the page's Content-Security-Policy). */
+ get uploadOrigin(){if(!this.cfg)return '';const u=new URL(this.cfg.endpoint);return this.cfg.pathStyle?u.origin:`${u.protocol}//${this.cfg.bucket}.${u.host}`}
  local(name){return path.join(this.dataDir,name)}
- async s3(method,key,{body,headers={},length}={}){
-  const r=signedRequest(this.cfg,method,key,{headers:{...headers,...(length!=null?{'content-length':length}:{})}});
+ async s3(method,key,{body,headers={},length,query={}}={}){
+  const r=signedRequest(this.cfg,method,key,{query,headers:{...headers,...(length!=null?{'content-length':length}:{})}});
   const res=await fetch(r.url,{method,headers:r.headers,body,...(body?{duplex:'half'}:{}),signal:AbortSignal.timeout(method==='PUT'?30*60*1000:120000)});
   if(!res.ok&&!(method==='DELETE'&&res.status===404)&&!(method==='GET'&&res.status===206)){const text=await res.text().catch(()=>'');const e=Error(`Storage ${method} failed (${res.status}) ${text.slice(0,160)}`);e.status=res.status;throw e}
   return res;
@@ -81,6 +85,17 @@ export class MediaStore{
  }
  /** Stream a stored file to an HTTP response: the cached copy if present, otherwise proxied from the bucket with the same Range. */
  async openRemote(name,range){return this.s3('GET',name,{headers:range?{range}:{}})}
+ /** Let browsers on our own site upload straight to the bucket (PUT through a signed link). Idempotent. */
+ async ensureCors(origins){
+  if(!this.cfg||!origins.length)return false;
+  const want=[...new Set(origins)].sort();
+  try{const r=await this.s3('GET','',{query:{cors:''}});const xml=await r.text();if(want.every(o=>xml.includes(`<AllowedOrigin>${o}</AllowedOrigin>`))&&/<AllowedMethod>PUT<\/AllowedMethod>/.test(xml))return true}catch(e){if(e.status&&e.status!==404)console.warn('[storage] reading CORS failed',e.message)}
+  const body=`<?xml version="1.0" encoding="UTF-8"?><CORSConfiguration><CORSRule>${want.map(o=>`<AllowedOrigin>${o}</AllowedOrigin>`).join('')}<AllowedMethod>PUT</AllowedMethod><AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedHeader>*</AllowedHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>3600</MaxAgeSeconds></CORSRule></CORSConfiguration>`;
+  try{await this.s3('PUT','',{query:{cors:''},body,length:Buffer.byteLength(body),headers:{'content-type':'application/xml','content-md5':createHash('md5').update(body).digest('base64')}});return true}
+  catch(e){console.warn('[storage] browser uploads unavailable (CORS):',e.message);return false}
+ }
+ /** Size of a stored object, or null when it doesn't exist. */
+ async size(key){try{const r=await this.s3('HEAD',key);return Number(r.headers.get('content-length'))}catch(e){if(e.status===404||e.status===403)return null;throw e}}
  /** Every object under a prefix as {key,modified}, page by page (ListObjectsV2). */
  async *list(prefix=''){
   if(!this.cfg)return;let token='';

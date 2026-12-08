@@ -70,3 +70,16 @@ test('export downloads get a short-lived signed link straight to the bucket',asy
  assert.equal(u.searchParams.get('X-Amz-Expires'),'900');assert.equal(u.searchParams.get('response-content-disposition'),'attachment; filename="a.mp4"');
  assert.match(u.searchParams.get('X-Amz-Signature'),/^[0-9a-f]{64}$/);
 });
+
+test('direct upload links lock the exact file size, and uploads are planned against plan limits',async t=>{
+ const {presignedUrl}=await import('../src/storage.mjs');
+ const u=new URL(presignedUrl({bucket:'b',endpoint:'https://t3.storageapi.dev',region:'auto',key:'k',secret:'s'},'assets/p/a.mp4',{method:'PUT',expires:3600,headers:{'content-length':1234}}));
+ assert.equal(u.searchParams.get('X-Amz-SignedHeaders'),'content-length;host');
+ const {openDatabase}=await import('../src/database.mjs');const {planDirectUpload}=await import('../src/media.mjs');
+ const dir=await mkdtemp(path.join(os.tmpdir(),'replotre-direct-')),db=openDatabase(path.join(dir,'t.sqlite'));t.after(async()=>{db.close();await rm(dir,{recursive:true,force:true})});
+ db.prepare('INSERT INTO users VALUES(?,?,?,?,?)').run('u','u@example.test','s','h',1);
+ const base={db,user:{id:'u'},projectId:'p',name:'a.mp4',maxFileBytes:1000,maxUserBytes:5000};
+ const plan=planDirectUpload({...base,mime:'video/mp4',size:900});assert.match(plan.storedName,/^assets\/p\/[0-9a-f-]+\.mp4$/);assert.equal(plan.kind,'video');
+ assert.throws(()=>planDirectUpload({...base,mime:'video/mp4',size:2000}),e=>e.status===413);
+ assert.throws(()=>planDirectUpload({...base,mime:'application/pdf',size:100}),e=>e.status===415);
+});
