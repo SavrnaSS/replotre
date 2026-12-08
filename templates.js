@@ -343,7 +343,7 @@ const FILTERS=[['all','All'],['key','Key word'],['word','Word by word'],['vertic
 const inFilter=(d,f)=>f==='all'||(f==='key'&&d.caption!=='pillword')||(f==='word'&&d.caption==='pillword')||(f==='vertical'&&d.ratio==='9:16')||(f==='wide'&&d.ratio!=='9:16');
 async function loadStatus(){if(ui.statusLoaded)return ui.status;ui.statusLoaded=true;try{const r=await fetch('/api/status',{credentials:'same-origin'});ui.status=await r.json()}catch{ui.status={}}rerender();return ui.status}
 const claudeReady=()=>!!ui.status?.claude&&!!Cloud()?.isConnected?.();
-function claudeHint(){if(!Cloud()?.isConnected?.())return 'Sign in to let AI fit templates to your transcript, beats and frames.';if(!ui.status?.claude)return 'AI styling is not set up on this server yet. Templates still lay out against your transcript and beats.';return `AI reads your transcript, beats, scene cuts and sampled frames, then writes copy and timing that match.`}
+function claudeHint(){if(!Cloud()?.isConnected?.())return 'Sign in to let AI pick the key words and colours from your footage.';if(!ui.status?.claude)return 'AI styling is not set up on this server yet. Caption templates still caption your transcript and highlight its key words.';return `AI reads your transcript and sampled frames, then picks the key words to highlight and a colour that suits the footage.`}
 let panelRoot=null;
 function rerender(){if(panelRoot&&panelRoot.isConnected&&panelRoot.querySelector('.tpl-panel'))renderPanel(panelRoot)}
 const PREVIEW_BASE='/assets/templates/',PV='?v=3';// bump when previews are re-rendered
@@ -352,15 +352,19 @@ function previewMarkup(d){const poster=PREVIEW_BASE+(d.preview?.poster||`${d.id}
 const PT_GLYPH='<span class="tpl-pt-ring" aria-hidden="true"></span><svg class="tpl-pt-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="tpl-pt-play" d="M7.6 4.6v14.8a1.2 1.2 0 0 0 1.84 1.02l11.6-7.4a1.2 1.2 0 0 0 0-2.04L9.44 3.58A1.2 1.2 0 0 0 7.6 4.6z"/><g class="tpl-pt-pause"><rect x="5.4" y="4.4" width="5" height="15.2" rx="1.6"/><rect x="13.6" y="4.4" width="5" height="15.2" rx="1.6"/></g></svg>';
 const ratioWord=r=>r==='16:9'?'Landscape':r==='4:5'?'Portrait':r==='1:1'?'Square':'Vertical';
 const applyLabel=(d,current)=>ui.busy===d.id?'<span class="tpl-spin"></span>Fitting…':current?'Re-apply':'Use';
+/* Caption-style chip: the highlight in the template's own colour, so every card reads as a caption style. */
+const capKind=d=>d.caption==='pillword'?{tag:'WORD',label:'Each word',long:'Highlight on each spoken word'}:{tag:'KEY',label:'Key word',long:'Key word of each line highlighted'};
+function capChip(d,withLabel=true){const a=/^#[0-9a-f]{6}$/i.test(d.style?.accent||'')?d.style.accent:'#e2ab77',n=parseInt(a.slice(1),16),dark=(.299*(n>>16&255)+.587*(n>>8&255)+.114*(n&255))>150,k=capKind(d);
+ return `<span class="tpl-cap" title="Captions · ${esc(k.long)}"><i style="--a:${a};--ai:${dark?'#111':'#fff'}">${k.tag}</i>${withLabel?`<span>Captions</span>`:''}</span>`}
 function cardMarkup(d,big=false){const current=E()?.template?.get?.()?.id===d.id;
  return `<article class="tpl-card${big?' tpl-card-big':''}${current?' is-current':''}" data-tpl="${esc(d.id)}" data-ratio="${esc(d.ratio)}">
  <div class="tpl-thumb">${previewMarkup(d)}
   <button class="tpl-open" type="button" data-tpl-action="detail" data-id="${esc(d.id)}" aria-label="Preview ${esc(d.name)}: ${esc(d.desc)}"></button>
-  <div class="tpl-badges" aria-hidden="true"><span class="tpl-ratio" title="${ratioWord(d.ratio)} ${esc(d.ratio)}">${esc(d.ratio)}</span>${d.needsSubject?`<span class="tpl-depth" title="Type goes behind the person">${ico('layers')}<b>Depth</b></span>`:''}</div>
+  <div class="tpl-badges" aria-hidden="true">${capChip(d,false)}<span class="tpl-ratio" title="${ratioWord(d.ratio)} ${esc(d.ratio)}">${esc(d.ratio)}</span>${d.needsSubject?`<span class="tpl-depth" title="Type goes behind the person">${ico('layers')}<b>Depth</b></span>`:''}</div>
   <div class="tpl-overlay"><div class="tpl-overlay-text"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">Applied</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div>
    <button class="tpl-apply" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} aria-label="${current?'Re-apply':'Use'} ${esc(d.name)}">${applyLabel(d,current)}</button></div>
  </div>
- ${big?`<div class="tpl-info"><p>${esc(d.desc)}</p></div>`:`<div class="tpl-meta"><div class="tpl-meta-head"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">Applied</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div><p>${esc(d.desc)}</p><div class="tpl-meta-foot"><span class="tpl-meta-tags">${d.ratio!=='9:16'?`<span>${esc(d.ratio)}</span>`:''}${d.needsSubject?`<span>${ico('layers')}Depth</span>`:''}</span><button class="tpl-apply tpl-apply-list" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} aria-label="${current?'Re-apply':'Use'} ${esc(d.name)}">${applyLabel(d,current)}</button></div></div>`}</article>`}
+ ${big?`<div class="tpl-info">${capChip(d)}<p>${esc(d.desc)}</p></div>`:`<div class="tpl-meta"><div class="tpl-meta-head"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">Applied</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div><p>${esc(d.desc)}</p><div class="tpl-meta-foot"><span class="tpl-meta-tags">${capChip(d)}${d.ratio!=='9:16'?`<span>${esc(d.ratio)}</span>`:''}${d.needsSubject?`<span>${ico('layers')}Depth</span>`:''}</span><button class="tpl-apply tpl-apply-list" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} aria-label="${current?'Re-apply':'Use'} ${esc(d.name)}">${applyLabel(d,current)}</button></div></div>`}</article>`}
 function section(key,title,body,extra=''){const open=ui.open[key];return `<section class="tpl-sec${open?' is-open':''}" data-sec="${key}"><button type="button" class="tpl-sec-head" data-tpl-action="toggle-sec" data-sec="${key}" aria-expanded="${open}"><span>${title}</span>${extra}<i aria-hidden="true">${ico('chevron-down')}</i></button>${open?`<div class="tpl-sec-body">${body}</div>`:''}</section>`}
 function activeMarkup(t){const types=Catalog.ELEMENT_TYPES;const s=t.style;const d=Catalog.get(t.id);
  const FONT_SAMPLE={serif:'Aa',sans:'Aa',condensed:'AA',script:'Aa',mono:'Aa'};
@@ -412,7 +416,7 @@ function renderPanel(root){panelRoot=root;loadStatus();const t=E()?.template?.ge
   <button class="tpl-gallery-btn" type="button" data-tpl-action="gallery" aria-label="Open template gallery" title="Open gallery">${ico('maximize')}</button></div>
  ${aiMarkup()}
  ${t?activeMarkup(t):''}
- <div class="tpl-browse"><div class="tpl-browse-head"><span>${t?'Switch template':'Templates'}</span><small class="tpl-count" role="status"></small><div class="tpl-view" role="group" aria-label="Layout"><button type="button" data-tpl-action="view" data-value="grid" aria-pressed="${ui.view==='grid'}" title="Grid">${ico('grid')}</button><button type="button" data-tpl-action="view" data-value="list" aria-pressed="${ui.view==='list'}" title="List">${ico('list')}</button></div></div>${filterMarkup(ui.filter)}</div>
+ <div class="tpl-browse"><div class="tpl-browse-head"><span>${t?'Switch caption style':'Caption templates'}</span><small class="tpl-count" role="status"></small><div class="tpl-view" role="group" aria-label="Layout"><button type="button" data-tpl-action="view" data-value="grid" aria-pressed="${ui.view==='grid'}" title="Grid">${ico('grid')}</button><button type="button" data-tpl-action="view" data-value="list" aria-pressed="${ui.view==='list'}" title="List">${ico('list')}</button></div></div>${filterMarkup(ui.filter)}</div>
  <div class="tpl-grid${ui.view==='list'?' is-list':''}">${Catalog.TEMPLATES.map(d=>cardMarkup(d)).join('')}</div>
  <p class="tpl-empty" hidden>No templates match. <button type="button" data-tpl-action="clear-search">Clear search</button></p></div>`;
  applyPanelFilter(root,false);paintThumbs(root);
@@ -435,16 +439,16 @@ function detailMarkup(d){const current=E()?.template?.get?.()?.id===d.id;const i
  <section class="tpl-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="tplDetailTitle" tabindex="-1">
   <div class="tpl-detail-media"><article class="tpl-card tpl-card-detail" data-tpl="${esc(d.id)}"><div class="tpl-thumb">${previewMarkup(d)}<button class="tpl-preview-toggle" type="button" data-tpl-action="preview" aria-label="Play ${esc(d.name)} preview" aria-pressed="false">${PT_GLYPH}</button></div></article></div>
   <div class="tpl-detail-info">
-   <div class="tpl-detail-top"><span class="tpl-kicker">${ratioWord(d.ratio)} ${esc(d.ratio)}${d.needsSubject?' · Depth':''}</span><div class="tpl-detail-nav">
+   <div class="tpl-detail-top"><span class="tpl-kicker">Captions · ${esc(capKind(d).label)} · ${ratioWord(d.ratio)} ${esc(d.ratio)}</span><div class="tpl-detail-nav">
     <button class="tpl-round" type="button" data-tpl-action="detail-step" data-step="-1" aria-label="Previous template" ${i<=0?'disabled':''}>${ico('chevron-down')}</button>
     <button class="tpl-round" type="button" data-tpl-action="detail-step" data-step="1" aria-label="Next template" ${i>=list.length-1?'disabled':''}>${ico('chevron-down')}</button>
     <button class="tpl-round" type="button" data-tpl-action="close-detail" aria-label="Close preview">${ico('x')}</button></div></div>
    <h2 id="tplDetailTitle">${esc(d.name)}${d.tag?` <em>${esc(d.tag)}</em>`:''}</h2>
    <p class="tpl-detail-desc">${esc(d.desc)}</p>
    ${d.needsSubject?`<p class="tpl-detail-note">${ico('layers')}<span>Text sits behind the person. Separation runs on this device, so no frames are uploaded.</span></p>`:''}
-   <h3>What's inside</h3><ul class="tpl-inside">${inside.map(x=>`<li>${esc(ELEMENT_LABEL[x]||x)}</li>`).join('')}</ul>
+   <h3>What's inside</h3><ul class="tpl-inside"><li>${capChip(d,false)} Captions timed to your speech</li><li>${esc(capKind(d).long)}</li><li>Matching colour grade</li></ul>
    <div class="tpl-detail-actions"><button class="tpl-primary" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''}>${ui.busy===d.id?'<span class="tpl-spin"></span>Fitting…':`${ready?ico('sparkles')+' ':''}${current?'Re-apply':'Use template'}${ready?' with AI':''}`}</button>
-   <p class="tpl-hint">${esc(ready?'AI writes copy from your transcript and times it to your beats.':claudeHint())}</p></div>
+   <p class="tpl-hint">${esc(ready?'AI picks the key words to highlight from your transcript.':claudeHint())}</p></div>
   </div></section>`}
 function visibleIds(){const scope=document.querySelector('.tpl-gallery')||panelRoot;const cards=scope?[...scope.querySelectorAll('.tpl-card[data-tpl]:not([hidden])')].filter(c=>!c.closest('.tpl-detail')):[];const ids=cards.map(c=>c.dataset.tpl);return ids.length?ids:Catalog.TEMPLATES.map(t=>t.id)}
 function openDetail(id){const d=Catalog.get(id);if(!d)return;let el=document.querySelector('.tpl-detail');const fresh=!el;
@@ -499,9 +503,9 @@ function stopHover(){if(!hoverAnim)return;const entry=previewEntries.get(hoverAn
 
 /* ---------- Gallery modal ---------- */
 function openGallery(){closeGallery();const opener=document.activeElement,el=document.createElement('div');el.className='tpl-gallery';el.innerHTML=`<div class="tpl-gallery-backdrop" data-tpl-action="close-gallery"></div><section class="tpl-gallery-sheet" role="dialog" aria-modal="true" aria-labelledby="tplGalleryTitle" tabindex="-1">
- <header><div><span class="tpl-kicker">Templates</span><h2 id="tplGalleryTitle">Find your next look.</h2><p>Preview the motion. Pick a template and make it yours.</p></div>
+ <header><div><span class="tpl-kicker">Caption templates</span><h2 id="tplGalleryTitle">Find your caption style.</h2><p>Preview each style. Pick one and it captions your speech, with the key words highlighted.</p></div>
  <div class="tpl-gallery-nav"><button class="tpl-round" type="button" data-tpl-action="close-gallery" aria-label="Close gallery">${ico('x')}</button></div></header>
- <div class="tpl-gallery-toolbar">${filterMarkup('all',true)}<span class="tpl-gallery-count" role="status">${Catalog.TEMPLATES.length} templates</span></div>
+ <div class="tpl-gallery-toolbar">${filterMarkup('all',true)}<span class="tpl-gallery-count" role="status">${Catalog.TEMPLATES.length} caption styles</span></div>
  <div class="tpl-gallery-row">${Catalog.TEMPLATES.map(d=>cardMarkup(d,true)).join('')}</div></section>`;
  document.body.appendChild(el);el.addEventListener('click',onClick);el.addEventListener('pointerover',onOver);el.addEventListener('pointerout',onOut);
  el.addEventListener('focusin',onOver);el.addEventListener('focusout',onOut);
@@ -513,7 +517,7 @@ function openGallery(){closeGallery();const opener=document.activeElement,el=doc
 function closeGallery(){const el=document.querySelector('.tpl-gallery');if(!el)return;stopHover();disposePreviews(el);document.removeEventListener('keydown',el._onKey,true);document.body.style.overflow=el._overflow||'';for(const node of el._inert||[])node.inert=false;el.remove();if(el._opener?.isConnected)el._opener.focus({preventScroll:true});reconcilePreviews()}
 function filterGallery(value){const gallery=document.querySelector('.tpl-gallery');if(!gallery)return;
  gallery.querySelectorAll('[data-tpl-action="gallery-filter"]').forEach(button=>{const on=button.dataset.value===value;button.classList.toggle('is-on',on);button.setAttribute('aria-pressed',String(on))});
- let count=0;gallery.querySelectorAll('.tpl-card').forEach(card=>{card.hidden=!inFilter(Catalog.get(card.dataset.tpl),value);if(!card.hidden)count++});gallery.querySelector('.tpl-gallery-count').textContent=`${count} template${count===1?'':'s'}`;reconcilePreviews()}
+ let count=0;gallery.querySelectorAll('.tpl-card').forEach(card=>{card.hidden=!inFilter(Catalog.get(card.dataset.tpl),value);if(!card.hidden)count++});gallery.querySelector('.tpl-gallery-count').textContent=`${count} caption style${count===1?'':'s'}`;reconcilePreviews()}
 
 
 /* ---------- Automatic transcription for captions and speech-synced headlines ---------- */
