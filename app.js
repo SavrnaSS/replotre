@@ -8,6 +8,7 @@ const escapeHTML = (v) => String(v??'').replace(/[&<>"']/g, c => ({'&':'&amp;','
 const clamp = (n,min,max) => Math.min(Math.max(Number(n)||0,min),max);
 const fmt = (secs) => {const s=Math.max(0,secs);const h=Math.floor(s/3600);const m=Math.floor(s%3600/60);const ss=Math.floor(s%60);return h>0?`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`:`${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`};
 const iconPaths={
+'folder':'<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
 'film':'<rect x="2" y="3" width="20" height="18" rx="2"/><path d="M7 3v18M17 3v18M2 8h5m-5 8h5m10-8h5m-5 8h5"/>',
 'layout':'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/>',
 'type':'<path d="M4 7V4h16v3M12 4v16m-5 0h10"/>',
@@ -180,7 +181,7 @@ function loadChat(){try{const c=JSON.parse(localStorage.getItem(CHAT_KEY)||'null
  if(c.draft&&!state.chatDraft)state.chatDraft=c.draft;state.lastDirectorPrompt=c.last||null;
  if(state.messages.length){state.chatRestoredAt=c.at||Date.now();state.chatRestoredCount=0}updateHistoryButtons();renderRightPanel()}catch(e){console.warn('Chat restore skipped',e)}}
 window.addEventListener('pagehide',saveChat);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveChat()});
-function saveState(){saveChat();try{localStorage.setItem('replotre_project_v1',JSON.stringify({project:snapshot(),media:state.media.filter(m=>!m.cloud).map(({id,name,kind,duration})=>({id,name,kind,duration}))}));if(!window.ReplotreCloud?.isConnected?.())$('#savedLabel').textContent='Saved locally';}catch(e){$('#savedLabel').textContent='Storage unavailable'}}
+function saveState(){saveChat();try{localStorage.setItem('replotre_project_v1',JSON.stringify({project:snapshot(),media:state.media.filter(m=>!m.cloud).map(({id,name,kind,duration,sig})=>({id,name,kind,duration,sig}))}));if(!window.ReplotreCloud?.isConnected?.())$('#savedLabel').textContent='Saved locally';}catch(e){$('#savedLabel').textContent='Storage unavailable'}}
 function applyMutation(fn, message){if(state.serverBusy)return toast('Director is applying your edit');checkpoint(message);fn();state.playhead=clamp(state.playhead,0,totalDuration());refreshAll();queueSave();if(message)toast(message)}
 function refreshAll(){invalidatePreview();updateCanvasSize();playback.update(state.clips,state.media,state.music,state.playhead);renderAssetPanel();renderTimeline();renderRightPanel();updateHeader();drawPreview()}
 /* ---------- Preview panel ---------- */
@@ -260,9 +261,84 @@ async function getFile(id){try{const db=await openDB();return await new Promise(
 async function restore(){try{const saved=JSON.parse(localStorage.getItem('replotre_project_v1'));if(!saved)return;const obj=JSON.parse(saved.project);Object.assign(state,obj);state.media=saved.media||[];const restored=await Promise.all(state.media.map(async m=>{const file=await getFile(m.id);return file?{...m,url:URL.createObjectURL(file)}:null}));state.media=restored.filter(Boolean);state.clips=state.clips.filter(c=>c.kind==='demo'||state.media.some(m=>m.id===c.mediaId));if(state.music&&!state.media.some(m=>m.id===state.music.mediaId))state.music=null;state.selectedClipId=state.clips[0]?.id||null;state.playhead=0;refreshAll()}catch(e){console.warn('Project restore skipped',e)}}
 async function getMediaMetadata(file,kind,url){
  if(kind==='image')return {duration:5,width:0,height:0};const el=document.createElement(kind==='audio'?'audio':'video');el.preload='metadata';
- return new Promise(resolve=>{let done=false;const timer=setTimeout(finish,4000);function finish(){if(done)return;done=true;clearTimeout(timer);const meta={duration:Math.min(3600,Number.isFinite(el.duration)?el.duration:10),width:el.videoWidth||0,height:el.videoHeight||0};el.onloadedmetadata=null;el.onerror=null;el.removeAttribute('src');el.load();resolve(meta)}el.onloadedmetadata=finish;el.onerror=finish;el.src=url});
+ return new Promise(resolve=>{let done=false;const timer=setTimeout(finish,4000);function finish(ev){if(done)return;done=true;clearTimeout(timer);const meta={failed:ev?.type==='error',duration:Math.min(3600,Number.isFinite(el.duration)?el.duration:10),width:el.videoWidth||0,height:el.videoHeight||0};el.onloadedmetadata=null;el.onerror=null;el.removeAttribute('src');el.load();resolve(meta)}el.onloadedmetadata=finish;el.onerror=finish;el.src=url});
 }
-async function importFiles(files){const selected=[...files].filter(f=>/^(video|image|audio)\//.test(f.type));if(!selected.length){toast('Choose a video, image, or audio file');return}let cleared=false;for(const file of selected){const kind=file.type.split('/')[0];let id=uid('media'),url=URL.createObjectURL(file),meta=await getMediaMetadata(file,kind,url),cloud=false;try{if(window.ReplotreCloud?.isConnected?.()){const asset=await window.ReplotreCloud.upload(file);id=asset.id;URL.revokeObjectURL(url);url=asset.url;meta={...meta,duration:asset.duration};cloud=true;}}catch(e){URL.revokeObjectURL(url);toast(`Upload failed: ${e.message}`);continue}const m={id,name:file.name,kind,url,duration:Math.max(.2,meta.duration),width:meta.width,height:meta.height,cloud};state.media.push(m);if(!cloud)putFile(id,file);if(kind==='audio'){applyMutation(()=>{state.music={mediaId:id,start:0,volume:.3}},`Added soundtrack: ${file.name}`)}else{applyMutation(()=>{if(!cleared&&state.clips.length&&state.clips.every(c=>c.kind==='demo')){state.clips=[];state.texts=[];state.selectedTextId=null;cleared=true}const c={id:uid('clip'),name:file.name,kind,mediaId:id,in:0,out:kind==='image'?5:m.duration,speed:1,volume:1,brightness:100,saturation:100};state.clips.push(c);state.selectedClipId=c.id;state.playhead=0},`Added ${file.name}`)}}refreshAll()}
+/* ---------- Media import: parallel, ordered, with progress ----------
+   Files are read (and uploaded when signed in) a few at a time, but land on the timeline in the order they were
+   chosen, sorted by name so "clip 2" comes before "clip 10". Each finished run is one undo step. */
+const MEDIA_EXT={video:/\.(mp4|m4v|mov|webm|ogv|mkv|avi|3gp)$/i,image:/\.(jpe?g|png|gif|webp|avif|bmp|svg)$/i,audio:/\.(mp3|wav|m4a|aac|ogg|oga|opus|flac)$/i};
+function mediaKindOf(f){const t=(f.type||'').split('/')[0];if(t==='video'||t==='image'||t==='audio')return t;for(const k in MEDIA_EXT)if(MEDIA_EXT[k].test(f.name||''))return k;return null}
+const fileSig=f=>`${f.name}|${f.size}|${f.lastModified||0}`;
+const fmtBytes=n=>!n?'':n<1048576?`${Math.max(1,Math.round(n/1024))} KB`:n<1073741824?`${(n/1048576).toFixed(n<10485760?1:0)} MB`:`${(n/1073741824).toFixed(1)} GB`;
+const importJobs=[];let importActive=0,importCleanupTimer=null,importTrayFrame=null;
+const IMPORT_BUSY=new Set(['queued','reading','uploading']);
+function importFiles(files){
+ const all=[...(files||[])].filter(f=>!/^\./.test(f.name||'')),ok=all.filter(f=>mediaKindOf(f)),rejected=all.length-ok.length;
+ if(!ok.length){toast(all.length?`${all.length===1?'That file isn’t':'Those files aren’t'} a video, image or audio file`:'Choose a video, image, or audio file');return Promise.resolve()}
+ if(rejected)toast(`Skipped ${rejected} unsupported file${rejected===1?'':'s'}`);
+ ok.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}));
+ const batch=newImportBatch();
+ for(const file of ok){const job={id:uid('imp'),file,name:file.name,size:file.size,kind:mediaKindOf(file),status:'queued',progress:0,error:'',batch,ctrl:null,media:null};batch.jobs.push(job);importJobs.push(job)}
+ clearTimeout(importCleanupTimer);
+ if(state.tab!=='media'&&innerWidth>700){state.tab='media';renderAssetPanel()}
+ pumpImports();return batch.promise}
+function newImportBatch(){const b={jobs:[],next:0,cleared:false,wasEmpty:!state.clips.some(c=>c.kind!=='demo'),audioSet:false};b.promise=new Promise(r=>b.resolve=r);return b}
+const importLimit=()=>window.ReplotreCloud?.isConnected?.()?2:4;
+function pumpImports(){while(importActive<importLimit()){const job=importJobs.find(j=>j.status==='queued');if(!job)break;importActive++;runImport(job).catch(e=>{job.status='error';job.error=e?.message||'Import failed'}).finally(()=>{importActive--;commitImports(job.batch);pumpImports()})}renderImportTray()}
+async function runImport(job){const {file,kind}=job,sig=fileSig(file);
+ const dup=state.media.find(m=>m.sig===sig)||importJobs.find(j=>j!==job&&j.media?.sig===sig)?.media;
+ if(dup){job.media=dup;job.reused=true;job.status='done';job.progress=1;return}
+ job.status='reading';renderImportTray();
+ let id=uid('media'),url=URL.createObjectURL(file),meta=await getMediaMetadata(file,kind,url),cloud=false;
+ if(job.status==='cancelled'){URL.revokeObjectURL(url);return}
+ const connected=window.ReplotreCloud?.isConnected?.();
+ if(meta.failed&&!connected){URL.revokeObjectURL(url);job.status='error';job.error='This browser can’t play this format';return}
+ if(connected){job.status='uploading';job.ctrl=new AbortController();renderImportTray();
+  try{const asset=await window.ReplotreCloud.upload(file,{signal:job.ctrl.signal,onProgress:p=>{job.progress=p;renderImportTray()}});id=asset.id;URL.revokeObjectURL(url);url=asset.url;meta={...meta,duration:asset.duration||meta.duration};cloud=true}
+  catch(e){URL.revokeObjectURL(url);job.ctrl=null;if(e.name==='AbortError')job.status='cancelled';else{job.status='error';job.error=e.message||'Upload failed'}return}
+  job.ctrl=null}
+ job.media={id,name:file.name,kind,url,duration:Math.max(.2,meta.duration||5),width:meta.width,height:meta.height,cloud,sig,size:file.size};
+ if(!cloud)putFile(id,file);
+ job.status='done';job.progress=1}
+// Commit finished jobs strictly in order; a slow upload holds back the ones after it, never reorders them.
+function commitImports(batch){const ready=[];
+ while(batch.next<batch.jobs.length){const j=batch.jobs[batch.next];if(IMPORT_BUSY.has(j.status))break;batch.next++;if(j.status==='done'&&!j.committed){j.committed=true;ready.push(j)}}
+ if(ready.length){
+  for(const j of ready)if(!state.media.includes(j.media))state.media.push(j.media);
+  const visual=ready.filter(j=>j.kind!=='audio'),audio=ready.filter(j=>j.kind==='audio'),soundtrack=!batch.audioSet&&audio[0];
+  const parts=[];if(visual.length)parts.push(visual.length===1?`Added ${visual[0].name}`:`Added ${visual.length} clips`);
+  if(soundtrack)parts.push(visual.length?'soundtrack set':`Added soundtrack: ${soundtrack.name}`);
+  const extra=audio.length-(soundtrack?1:0);if(extra)parts.push(`${extra} audio file${extra===1?'':'s'} in library`);
+  applyMutation(()=>{
+   if(visual.length&&!batch.cleared&&state.clips.length&&state.clips.every(c=>c.kind==='demo')){state.clips=[];state.texts=[];state.selectedTextId=null;batch.cleared=true}
+   for(const j of visual){const m=j.media,c={id:uid('clip'),name:m.name,kind:m.kind,mediaId:m.id,in:0,out:m.kind==='image'?5:m.duration,speed:1,volume:1,brightness:100,saturation:100};state.clips.push(c);state.selectedClipId=c.id;state.selectedTextId=null}
+   if(soundtrack){state.music={mediaId:soundtrack.media.id,start:0,volume:.3};batch.audioSet=true}
+   if(batch.wasEmpty&&visual.length)state.playhead=0},parts.join(' · '));
+ }
+ if(batch.next>=batch.jobs.length&&!batch.done){batch.done=true;batch.resolve();
+  const failed=batch.jobs.filter(j=>j.status==='error').length;if(failed)toast(`${failed} file${failed===1?'':'s'} couldn’t be imported`)}
+ if(!importJobs.some(j=>IMPORT_BUSY.has(j.status))){clearTimeout(importCleanupTimer);importCleanupTimer=setTimeout(()=>{for(let i=importJobs.length-1;i>=0;i--)if(['done','cancelled'].includes(importJobs[i].status))importJobs.splice(i,1);renderImportTray()},6000)}
+ renderImportTray()}
+function cancelImport(job){if(!job)return;if(job.status==='uploading')job.ctrl?.abort();else if(job.status==='queued'||job.status==='reading'){job.status='cancelled';commitImports(job.batch);pumpImports()}}
+function retryImport(job){if(!job||job.status!=='error'&&job.status!=='cancelled')return;const b=newImportBatch();Object.assign(job,{status:'queued',error:'',progress:0,batch:b,committed:false});b.jobs.push(job);clearTimeout(importCleanupTimer);pumpImports()}
+function importStatusText(j){return j.status==='queued'?'Waiting':j.status==='reading'?'Reading':j.status==='uploading'?(j.progress>=.995?'Processing':`Uploading ${Math.round(j.progress*100)}%`):j.status==='done'?(j.reused?'Already in library':'Added'):j.status==='cancelled'?'Cancelled':j.error||'Failed'}
+function importTrayMarkup(){if(!importJobs.length)return '';
+ const busy=importJobs.filter(j=>IMPORT_BUSY.has(j.status)),live=importJobs.filter(j=>j.status!=='cancelled'),done=live.filter(j=>j.status==='done').length,failed=live.filter(j=>j.status==='error').length;
+ const weight=j=>Math.max(j.size||0,1),total=live.reduce((s,j)=>s+weight(j),0)||1,pct=Math.round(100*live.reduce((s,j)=>s+weight(j)*(j.status==='done'||j.status==='error'?1:j.status==='reading'?.15:j.progress),0)/total);
+ const title=busy.length?`Importing ${done+failed+1>live.length?live.length:done+failed+1} of ${live.length}`:failed?`${done} imported · ${failed} failed`:`${done} file${done===1?'':'s'} imported`;
+ const rows=importJobs.map(j=>{const icon=j.status==='error'?'alert-triangle':j.status==='done'?'check':j.kind==='video'?'film':j.kind==='audio'?'music':'image';
+  const act=IMPORT_BUSY.has(j.status)?['import-cancel','x','Cancel']:j.status==='error'||j.status==='cancelled'?['import-retry','rotate-cw','Try again']:['import-dismiss','x','Dismiss'];
+  const p=j.status==='done'?100:j.status==='reading'?15:Math.round(j.progress*100);
+  return `<li class="it-row is-${j.status}"><span class="it-ico">${j.status==='reading'||j.status==='uploading'?`<i class="it-spin"></i>`:ico(icon)}</span><div class="it-main"><div class="it-name" title="${escapeHTML(j.name)}">${escapeHTML(j.name)}</div><div class="it-meta"><span class="it-status">${escapeHTML(importStatusText(j))}</span>${j.size?`<span class="it-size">${fmtBytes(j.size)}</span>`:''}</div>${IMPORT_BUSY.has(j.status)?`<div class="it-prog"><i style="width:${p}%"></i></div>`:''}</div><button class="it-act" data-action="${act[0]}" data-id="${j.id}" title="${act[2]}" aria-label="${act[2]} ${escapeHTML(j.name)}">${ico(act[1])}</button></li>`}).join('');
+ return `<div class="import-tray ${busy.length?'is-busy':'is-idle'}" role="status" aria-live="polite"><div class="it-head"><span class="it-title">${title}</span>${busy.length?`<span class="it-pct">${pct}%</span>`:''}<button class="it-clear" data-action="${busy.length?'import-cancel-all':'import-clear'}">${busy.length?'Cancel all':'Clear'}</button></div>${busy.length?`<div class="it-bar"><i style="width:${pct}%"></i></div>`:''}<ul class="it-list">${rows}</ul></div>`}
+function renderImportTray(){if(importTrayFrame)return;importTrayFrame=requestAnimationFrame(()=>{importTrayFrame=null;const host=$('#importTrayHost');if(host)host.innerHTML=importTrayMarkup();
+ const rail=document.querySelector('.rail-item[data-tab="media"]');rail?.classList.toggle('is-importing',importJobs.some(j=>IMPORT_BUSY.has(j.status)))})}
+// Dropped folders are walked (up to 500 files, 6 levels deep); entries must be taken synchronously in the drop event.
+function filesFromDrop(dt){const entries=[...(dt?.items||[])].filter(i=>i.kind==='file').map(i=>i.webkitGetAsEntry?.()).filter(Boolean),plain=[...(dt?.files||[])];
+ if(!entries.some(e=>e.isDirectory))return Promise.resolve(plain);
+ const out=[],readAll=dir=>new Promise(res=>{const r=dir.createReader(),acc=[];const next=()=>r.readEntries(b=>{if(!b.length)return res(acc);acc.push(...b);next()},()=>res(acc));next()});
+ const walk=async(e,depth)=>{if(out.length>=500)return;if(e.isFile){const f=await new Promise(res=>e.file(res,()=>res(null)));if(f)out.push(f)}else if(e.isDirectory&&depth<6)for(const c of await readAll(e))await walk(c,depth+1)};
+ return (async()=>{for(const e of entries)await walk(e,0);return out})()}
 function addExistingMedia(id){const m=getMedia(id);if(!m)return;if(m.kind==='audio'){applyMutation(()=>state.music={mediaId:id,start:0,volume:.3},'Soundtrack added');return}applyMutation(()=>{const c={id:uid('clip'),name:m.name,kind:m.kind,mediaId:id,in:0,out:m.kind==='image'?5:m.duration,speed:1,volume:1,brightness:100,saturation:100};state.clips.push(c);state.selectedClipId=c.id},'Added clip to timeline')}
 function addText(text='Your story starts here',kind='title',start=state.playhead,duration=3){applyMutation(()=>{const t={id:uid('txt'),text,start:clamp(start,0,Math.max(totalDuration()-.1,0)),duration:Math.max(.5,Math.min(duration,totalDuration()||3)),position:kind==='caption'?'bottom':'center',kind,fontSize:kind==='caption'?27:45,color:'#ffffff',fontWeight:600};state.texts.push(t);state.selectedTextId=t.id;state.selectedClipId=null;state.rightTab='properties'},`${kind==='caption'?'Caption':'Text'} added`)}
 // Split follows the selection: a selected text layer is cut at the playhead; otherwise the clip under it.
@@ -549,9 +625,12 @@ function assetCardMarkup(m){const poster=m.kind==='image'?m.url:(m.analysis?.thu
  `<div class="asset-sub">${escapeHTML(meta)}</div></button>`}
 function renderAssetPanel(){const headings={media:'Media library',intelligence:'Intelligence',templates:'Templates',text:'Typography',audio:'Audio studio',brand:'Brand kit',variants:'Creative variants',effects:'Effects',transitions:'Transitions'};$('#assetHeading').textContent=headings[state.tab];$$('.rail-item[data-tab]').forEach(btn=>{btn.classList.toggle('active',btn.dataset.tab===state.tab);btn.setAttribute('aria-current',btn.dataset.tab===state.tab?'page':'false')});$$('.mt-chip').forEach(c=>{const on=c.dataset.value===state.tab;c.classList.toggle('is-active',on);c.setAttribute('aria-selected',String(on));if(on&&innerWidth<=700)c.scrollIntoView?.({block:'nearest',inline:'nearest'})});updateRailIndicator();updateRailBadges();const body=$('#assetContent');if(state.tab==='intelligence'){window.ReplotreIntelligence?.render(body);return}if(state.tab==='effects'){body.innerHTML=renderEffectsPanel();return}if(state.tab==='transitions'){body.innerHTML=renderTransitionsPanel();return}const uploadInfo=window.ReplotreCloud?.isConnected?.()?'Uploaded media is private to your account.':'Files stay on this device until you sign in.';
  if(state.tab==='media'){
-  const cards=state.media.map(assetCardMarkup).join('');
+  const kinds=['video','image','audio'].map(k=>[k,state.media.filter(m=>m.kind===k).length]).filter(([,n])=>n),filter=kinds.some(([k])=>k===state.mediaFilter)?state.mediaFilter:'all';
+  const cards=state.media.filter(m=>filter==='all'||m.kind===filter).map(assetCardMarkup).join('');
+  const chips=kinds.length>1?`<div class="media-filter" role="tablist" aria-label="Filter media">${[['all',state.media.length],...kinds].map(([k,n])=>`<button class="mf-chip ${filter===k?'is-active':''}" role="tab" aria-selected="${filter===k}" data-action="media-filter" data-value="${k}">${k==='all'?'All':k[0].toUpperCase()+k.slice(1)}<b>${n}</b></button>`).join('')}</div>`:'';
+  const zone=`<div class="upload-zone ${state.media.length?'is-compact':''}" data-action="upload" role="button" tabindex="0" aria-label="Upload media: drop files here or browse"><span class="upload-icon">${ico('cloud-upload')}</span><span class="uz-text"><strong><span class="uz-fine">Drop videos, images or audio</span><span class="uz-touch">Add footage</span></strong><small><span class="uz-fine">or <em>browse files</em> · pick several at once</span><span class="uz-touch">Tap to choose several at once</span></small></span><span class="uz-formats">MP4 · MOV · WebM · JPG · PNG · MP3 · WAV</span></div><button class="uz-folder" data-action="upload-folder">${ico('folder')}<span>Import a whole folder</span></button>`;
   const tplCards=featuredTemplates().map(templateTileMarkup).join('');
-  body.innerHTML=`<div class="upload-zone" data-action="upload"><span class="upload-icon">${ico('cloud-upload')}</span><strong>Drop your footage here</strong><small>Or <em>browse files</em> to upload<br/>MP4, MOV, WebM, images & audio</small></div><div class="section-heading"><span>Your uploads <span class="section-count">${state.media.length}</span></span><button class="section-add" data-action="upload">${ico('plus')}<span>Add new</span></button></div>${state.media.length?`<div class="media-grid">${cards}</div>`:`<div class="asset-placeholder">Imported footage appears here. ${uploadInfo}</div>`}${tplCards?`<div class="section-heading"><span>Templates</span><button class="section-add" data-action="see-templates">${ico('grid')}<span>See all</span></button></div><div class="mt-grid">${tplCards}</div><p class="mt-note">Pick a look: it fits itself to your clips, speech and beats.</p>`:''}<div class="section-heading"><span>Project file</span></div><button class="mini-action" data-action="download-project">${ico('file-json')} Download project JSON</button><button class="mini-action" data-action="open-project" style="margin-top:8px">${ico('upload-cloud')} Open saved project</button>`;
+  body.innerHTML=`${zone}<div id="importTrayHost">${importTrayMarkup()}</div><div class="section-heading"><span>Your uploads <span class="section-count">${state.media.length}</span></span><button class="section-add" data-action="upload">${ico('plus')}<span>Add files</span></button></div>${chips}${state.media.length?`<div class="media-grid">${cards}</div>`:`<div class="asset-placeholder">Imported footage appears here. ${uploadInfo}</div>`}${tplCards?`<div class="section-heading"><span>Templates</span><button class="section-add" data-action="see-templates">${ico('grid')}<span>See all</span></button></div><div class="mt-grid">${tplCards}</div><p class="mt-note">Pick a look: it fits itself to your clips, speech and beats.</p>`:''}<div class="section-heading"><span>Project file</span></div><button class="mini-action" data-action="download-project">${ico('file-json')} Download project JSON</button><button class="mini-action" data-action="open-project" style="margin-top:8px">${ico('upload-cloud')} Open saved project</button>`;
   playTemplateTiles(body);
  }else if(state.tab==='templates'){
   if(window.ReplotreTemplates){window.ReplotreTemplates.render(body);return}body.innerHTML='<p class="panel-intro">Templates are loading…</p>';
@@ -1333,7 +1412,12 @@ function featuredTemplates(){const C=window.ReplotreTemplateCatalog;if(!C?.TEMPL
 function templateTileMarkup(t){const tEsc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const cur=window.ReplotreEditor?.template?.get?.()?.id===t.id;const ratio=t.ratio==='16:9'?'Landscape':t.ratio==='4:5'?'Portrait':t.ratio==='1:1'?'Square':'Vertical';
  return `<button type="button" class="mt-tile${cur?' is-current':''}" data-action="open-template" data-id="${tEsc(t.id)}" aria-label="${tEsc(t.name)} template: ${tEsc(t.desc||'')}"><span class="mt-thumb"><img src="/assets/templates/${tEsc(t.preview?.poster||t.id+'.jpg')}" alt="" loading="lazy" decoding="async" width="360" height="640"><video class="mt-vid" data-src="/assets/templates/${tEsc(t.preview?.video||t.id+'.mp4')}" muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video>${cur?`<em class="mt-cur">In use</em>`:''}</span><strong>${tEsc(t.name)}</strong><small>${ratio}</small></button>`}
 function setMobileNav(section){if(section!=='ai'&&!workspaceRestoring)directorFirst=false;workspaceMobileSection=section;$$('.mobile-bottom-nav button').forEach(b=>b.classList.remove('mobile-nav-active'));if(section==='assets')$('#mobileAssets').classList.add('mobile-nav-active');else if(section==='ai')$('#mobileAI').classList.add('mobile-nav-active');else $('#mobileStudio').classList.add('mobile-nav-active')}
-function handleAction(action,el,event){const id=el.dataset.id;switch(action){case 'upload':$('#mediaInput').click();break;
+function handleAction(action,el,event){const id=el.dataset.id;switch(action){case 'upload':$('#mediaInput').click();break;case 'upload-folder':$('#folderInput').click();break;
+ case 'media-filter':state.mediaFilter=el.dataset.value;renderAssetPanel();break;
+ case 'import-cancel':cancelImport(importJobs.find(j=>j.id===id));break;case 'import-retry':retryImport(importJobs.find(j=>j.id===id));break;
+ case 'import-dismiss':{const i=importJobs.findIndex(j=>j.id===id);if(i>=0&&!IMPORT_BUSY.has(importJobs[i].status))importJobs.splice(i,1);renderImportTray();break}
+ case 'import-cancel-all':importJobs.filter(j=>IMPORT_BUSY.has(j.status)).forEach(cancelImport);break;
+ case 'import-clear':for(let i=importJobs.length-1;i>=0;i--)if(!IMPORT_BUSY.has(importJobs[i].status))importJobs.splice(i,1);renderImportTray();break;
  case 'add-demo':addSample(Number(el.dataset.index)||0);break;
  case 'see-templates':chooseTool('templates');break;
  case 'open-template':chooseTool('templates');requestAnimationFrame(()=>window.ReplotreTemplates?.openDetail?.(el.dataset.id));break;
@@ -1499,7 +1583,10 @@ document.addEventListener('focusin',()=>setTimeout(()=>aiKeyboardSync(),60));doc
 }
 function openHelp(){openModal('Studio shortcuts',`<p class="modal-description">Create with keyboard shortcuts or with the AI Director. These actions work locally and don't require a subscription.</p><div class="help-shortcuts">${[['Play / pause','Space'],['Split at playhead','S'],['Undo','⌘ / Ctrl + Z'],['Redo','⌘ / Ctrl + Shift + Z'],['Delete selected','Delete'],['Save project','⌘ / Ctrl + S']].map(([k,v])=>`<div class="shortcut"><span>${k}</span><kbd>${v}</kbd></div>`).join('')}</div><p class="text-help">Local editing and WebM export work in supported browsers. Sign in for persistent cloud projects, hosted media, server-rendered MP4, and optional AI edit planning. Open Insights for scene detection, measured waveforms, silence removal, beat cuts, speech transcription, version history, and live jobs. Transcription and visual understanding require a configured AI provider.</p>`)}
 $('#projectName').addEventListener('change',e=>{checkpoint();state.projectName=e.target.value.slice(0,80)||'Untitled project';queueSave()});
-$('#mediaInput').addEventListener('change',async e=>{await importFiles(e.target.files);e.target.value=''});
+for(const id of ['#mediaInput','#folderInput'])$(id)?.addEventListener('change',e=>{const files=[...e.target.files];e.target.value='';if(files.length)importFiles(files)});
+// Paste files (e.g. a screenshot or files copied in Finder) straight into the library.
+document.addEventListener('paste',e=>{const t=e.target;if(['INPUT','TEXTAREA','SELECT'].includes(t?.tagName)||t?.isContentEditable)return;const files=[...(e.clipboardData?.files||[])];if(!files.length)return;e.preventDefault();importFiles(files)});
+$('#assetContent').addEventListener('keydown',e=>{if(e.target.matches?.('.upload-zone')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();e.target.click()}});
 $('#projectInput').addEventListener('change',async e=>{if(e.target.files[0])await openProject(e.target.files[0]);e.target.value=''});
 document.addEventListener('input',e=>{if(e.target.id==='scriptInput'){state.script=e.target.value;queueSave()}if(e.target.dataset.change)trackInputChange(e.target)});
 document.addEventListener('change',e=>{if(e.target.dataset.change){trackInputChange(e.target);if(state.rightTab==='properties')renderRightPanel();else renderAssetPanel()}});
@@ -1625,12 +1712,18 @@ let trimDrag=null;
   else if(k==='k'||k==='K'){e.preventDefault();pause()}else if(k==='l'){e.preventDefault();play()}else if(k==='L'){e.preventDefault();handleAction('toggle-loop',document.body)}else if(k==='j'||k==='J'){e.preventDefault();if(state.playing)pause();seek(state.playhead-1)}
 });
 }
-{const empty=$('#previewEmpty');let depth=0;
- const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
- empty.addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();depth++;empty.classList.add('is-drag')});
- empty.addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy'});
- empty.addEventListener('dragleave',()=>{depth=Math.max(0,depth-1);if(!depth)empty.classList.remove('is-drag')});
- empty.addEventListener('drop',e=>{if(!e.dataTransfer?.files?.length)return;e.preventDefault();e.stopPropagation();depth=0;empty.classList.remove('is-drag');importFiles(e.dataTransfer.files)});
+// Drop files anywhere in the studio. One document-level handler (so nested panels can't import twice),
+// a full-window overlay while dragging, and the hovered drop target highlighted underneath it.
+{let depth=0,hideTimer=null;const overlay=document.createElement('div');overlay.className='drop-overlay';overlay.setAttribute('aria-hidden','true');
+ overlay.innerHTML=`<div class="do-card"><span class="do-icon">${ico('cloud-upload')}</span><strong class="do-title">Drop to import</strong><small>Videos, images, audio · whole folders too</small></div>`;document.body.append(overlay);
+ const isFileDrag=e=>!dragMediaId&&[...(e.dataTransfer?.types||[])].includes('Files');
+ const mark=target=>{$('#previewEmpty')?.classList.toggle('is-drag',!!target?.closest?.('#previewEmpty'));$$('.upload-zone').forEach(z=>z.classList.toggle('drag-over',!!target&&z.contains(target)))};
+ const hide=()=>{depth=0;clearTimeout(hideTimer);document.body.classList.remove('is-file-drag');mark(null)};
+ document.addEventListener('dragenter',e=>{if(!isFileDrag(e))return;e.preventDefault();if(!depth++){const n=[...(e.dataTransfer.items||[])].filter(i=>i.kind==='file').length;overlay.querySelector('.do-title').textContent=n>1?`Drop to import ${n} items`:'Drop to import';document.body.classList.add('is-file-drag')}});
+ document.addEventListener('dragover',e=>{if(!isFileDrag(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';document.body.classList.add('is-file-drag');mark(e.target);clearTimeout(hideTimer);hideTimer=setTimeout(hide,350)});
+ document.addEventListener('dragleave',e=>{if(!isFileDrag(e))return;depth=Math.max(0,depth-1);if(!depth||!e.relatedTarget)hide()});
+ document.addEventListener('drop',e=>{if(!isFileDrag(e))return;e.preventDefault();hide();if(state.serverBusy)return toast('Director is applying your edit, drop again in a moment');filesFromDrop(e.dataTransfer).then(importFiles)});
+ window.addEventListener('blur',hide);
 }
 if(matchMedia('(min-width:701px) and (max-width:980px) and (max-height:520px)').matches)setRightCollapsed(true);
 let textMoveJustEnded=false;
@@ -1743,11 +1836,6 @@ $('#timelineRuler').addEventListener('pointermove',e=>{if(scrubbing)seekFromPoin
 $('#timelineRuler').addEventListener('pointerup',e=>{if(scrubbing)seekFromPointer(e,true);scrubbing=false;scrubGeometry=null;showSnapGuide(null);e.currentTarget.releasePointerCapture?.(e.pointerId)});
 $('#timelineRuler').addEventListener('pointercancel',()=>{flushScrub();scrubbing=false;scrubGeometry=null});
 document.addEventListener('keydown',e=>{if(state.serverBusy&&e.code!=='Space'&&e.key!=='Escape'){e.preventDefault();return}const typing=['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)||document.activeElement.isContentEditable;if(e.key==='Escape'){if(state.editingMsg!=null){cancelPromptEdit();return}closeModal();return}if(typing){if(e.key==='Enter'&&e.target.id==='chatInput'&&!e.shiftKey){e.preventDefault();sendPrompt()}else if(e.target.classList?.contains('dr-edit-input')){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();resendEditedPrompt(+e.target.dataset.index,e.target.value)}else if(e.key==='Escape'){e.preventDefault();state.editingMsg=null;renderRightPanel()}}else if(e.key==='ArrowUp'&&e.target.id==='chatInput'&&!e.target.value){const lastU=state.messages.map((m,k)=>[m,k]).filter(([m])=>m.role==='user').pop();if(lastU){e.preventDefault();startPromptEdit(lastU[1])}}return}const mod=e.metaKey||e.ctrlKey;if(mod&&e.key.toLowerCase()==='s'){e.preventDefault();saveState();if(window.ReplotreCloud?.isConnected?.())window.ReplotreCloud.saveNow().catch(e=>toast(e.message));else toast('Saved locally');return}if(mod&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();return}if(e.code==='Space'){e.preventDefault();togglePlay()}else if(e.key.toLowerCase()==='s'&&!mod){e.preventDefault();splitAtPlayhead(e.shiftKey?'all':'auto')}else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();deleteSelection()}});
-for(const target of [$('#previewWorkspace'),$('#assetPanel'),$('#editor-main'),$('#previewStage'),$('#assetContent')].filter(Boolean)){
- target.addEventListener('dragover',e=>{if([...e.dataTransfer?.types||[]].includes('Files')){e.preventDefault();target.classList.add('drag-over')}});
- target.addEventListener('drop',e=>{if(e.dataTransfer?.files?.length){e.preventDefault();target.classList.remove('drag-over');importFiles(e.dataTransfer.files)}});
- target.addEventListener('dragleave',()=>target.classList.remove('drag-over'));
-}
 // The studio is sized to 100dvh, so on phones the virtual keyboard and the sliding address bar fire resize repeatedly.
 // The timeline and preview raster only depend on widths (the canvas has a fixed resolution and CSS scales it), so a
 // height-only change just re-applies the frame sizing instead of rebuilding every clip block and repainting the preview.
