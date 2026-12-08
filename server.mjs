@@ -19,7 +19,8 @@ import {initGoogleSchema,googleRoutes,googleConfigured} from './src/google-auth.
 import {initResetSchema,resetRoutes,resetConfigured} from './src/password-reset.mjs';
 import {inboundRoutes} from './src/inbound-mail.mjs';
 import {claudeConfigured,claudeTemplate,localTemplate,timelineContext,CLAUDE_MODEL} from './src/template-ai.mjs';
-import {claudeDirector} from './src/director-claude.mjs';
+import {claudeDirector,directorEstimate} from './src/director-claude.mjs';
+import {FLAT} from './src/credits.mjs';
 import {readActiveWorkspace,readProjectWorkspace,saveWorkspace} from './src/workspace.mjs';
 import {getPublicPage,renderPublicPage,renderNotFound} from './src/public-pages.mjs';
 import {applySeo,canonicalRedirect,robotsText,sitemapXml,INDEX_ROBOTS,NOINDEX_ROBOTS,INDEXNOW_KEY,GOOGLE_VERIFY_FILE} from './src/seo.mjs';
@@ -39,7 +40,7 @@ const db=openDatabase(path.join(dataDir,'replotre.sqlite'));
 initAccountSchema(db);initGoogleSchema(db);initResetSchema(db);
 const hub=new EventHub(db);
 const queue=new RenderQueue(db,dataDir,hub);
-const analysisQueue=new AnalysisQueue(db,dataDir,hub,aiQuota);
+const analysisQueue=new AnalysisQueue(db,dataDir,hub,{require:requireCredits,charge:chargeCredits});
 const maxFileBytes=Number(process.env.MAX_FILE_MB||300)*1024*1024;
 const maxUserBytes=Number(process.env.USER_STORAGE_GB||2)*1024**3;
 const maxUsers=Number(process.env.MAX_USERS||10000);
@@ -62,7 +63,16 @@ function ownRender(id,user){const r=db.prepare('SELECT * FROM renders WHERE id=?
 function ownTask(id,user){const t=db.prepare('SELECT * FROM tasks WHERE id=? AND user_id=?').get(id,user.id);if(!t)err(404,'Task not found');return t}
 function ownAsset(id,projectId,user){const a=db.prepare('SELECT * FROM assets WHERE id=? AND project_id=? AND user_id=?').get(id,projectId,user.id);if(!a)err(404,'Asset not found');return a}
 function upgradeErr(message,feature){const e=new ApiError(402,message);e.feature=feature;throw e}
-function aiQuota(user){const limit=entitlements(db,user.id).aiDaily,count=db.prepare('SELECT COUNT(*) n FROM ai_usage WHERE user_id=? AND created_at>?').get(user.id,now()-86400000).n;if(count>=limit)upgradeErr(`You've used today's ${limit} AI requests. Upgrade for more, or try again tomorrow.`,'ai');db.prepare('INSERT INTO ai_usage(id,user_id,created_at) VALUES(?,?,?)').run(uuid(),user.id,now())}
+/* AI credits (src/credits.mjs): one daily allowance, charged by real cost. Check before the work, charge after it,
+   so failed or cancelled calls cost the user nothing. */
+const DAY=86400000;
+const creditsUsed=userId=>db.prepare('SELECT COALESCE(SUM(credits),0) n FROM ai_usage WHERE user_id=? AND created_at>?').get(userId,now()-DAY).n;
+function requireCredits(userId,need=1){const limit=entitlements(db,userId).aiDaily,used=creditsUsed(userId);
+ if(used+need>limit)upgradeErr(used>=limit?`You've used today's ${limit} AI credits. They refresh over the next 24 hours.`:`This needs about ${need} AI credits and you have ${limit-used} left today.`,'ai');
+ return {limit,used}}
+function chargeCredits(userId,kind,credits){credits=Math.max(0,Math.ceil(credits||0));if(credits)db.prepare('INSERT INTO ai_usage(id,user_id,created_at,kind,credits) VALUES(?,?,?,?,?)').run(uuid(),userId,now(),kind,credits);const limit=entitlements(db,userId).aiDaily,used=creditsUsed(userId);return {used,limit,charged:credits}}
+// Small flat-priced AI calls: check and charge up front.
+function aiQuota(user,credits=FLAT.plan,kind='ai'){requireCredits(user.id,credits);chargeCredits(user.id,kind,credits)}
 function createSessionCookie(user){const token=randomToken(),t=now();db.prepare('INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES(?,?,?,?)').run(hashToken(token),user.id,t,t+authTTL);return cookieHeaders(token)['Set-Cookie']}
 let googleHandler=null,resetHandler=null,inboundHandler=null;
 async function startSession(res,user){const token=randomToken(),t=now();db.prepare('INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES(?,?,?,?)').run(hashToken(token),user.id,t,t+authTTL);return json(res,200,{user:publicUser(user)},cookieHeaders(token))}
@@ -92,7 +102,7 @@ const server=http.createServer(async(req,res)=>{
   if(method==='GET'&&pathname===`/${GOOGLE_VERIFY_FILE}`){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600'});return res.end(`google-site-verification: ${GOOGLE_VERIFY_FILE}`)}
   if(method==='GET'&&pathname===`/${INDEXNOW_KEY}.txt`){res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=86400'});return res.end(INDEXNOW_KEY)}
   if(method==='GET'&&pathname==='/api/healthz')return json(res,200,{status:'ok',service:'replotre',version:'2.1.0'});
-  if(method==='GET'&&pathname==='/api/status')return json(res,200,{cloud:true,authenticated:!!currentUser(req),ai:!!process.env.OPENAI_API_KEY,mp4:true,realtime:true,analysis:true,transcription:!!process.env.OPENAI_API_KEY,vision:!!process.env.OPENAI_API_KEY,director:true,maxRenderClips:120,signup:process.env.ALLOW_SIGNUP!=='false',google:googleConfigured(),inviteRequired:!!process.env.SIGNUP_INVITE_CODE,passwordReset:resetConfigured(),claude:claudeConfigured(),claudeModel:claudeConfigured()?CLAUDE_MODEL:null});
+  if(method==='GET'&&pathname==='/api/status')return json(res,200,{cloud:true,authenticated:!!currentUser(req),ai:!!process.env.OPENAI_API_KEY,mp4:true,realtime:true,analysis:true,transcription:!!process.env.OPENAI_API_KEY,vision:!!process.env.OPENAI_API_KEY,director:true,maxRenderClips:120,signup:process.env.ALLOW_SIGNUP!=='false',google:googleConfigured(),inviteRequired:!!process.env.SIGNUP_INVITE_CODE,passwordReset:resetConfigured(),claude:claudeConfigured(),claudeModel:claudeConfigured()?CLAUDE_MODEL:null,directorModel:claudeConfigured()?(process.env.DIRECTOR_MODEL||'claude-sonnet-5-5'):null});
   if(method==='GET'&&pathname==='/api/events'){const user=authorized(req);return hub.connect(req,res,user,()=>!!currentUser(req))}
   if(method==='GET'&&pathname==='/api/auth/me'){const user=currentUser(req);return json(res,200,{user:user?publicUser(user):null})}
   if(pathname==='/api/workspace'){
@@ -127,9 +137,11 @@ const server=http.createServer(async(req,res)=>{
    const b=await bodyJSON(req,50000);if(typeof b.prompt!=='string'||!b.prompt.trim()||b.prompt.length>2000)err(400,'Prompt must be 1–2000 characters');const plan=await aiPlan(b.prompt.trim(),b.project&&typeof b.project==='object'?b.project:{});
    return json(res,200,plan);
   }
+  // Built-in Director edits run in the browser at no provider cost; each still uses 1 credit of the daily allowance.
+  if(method==='POST'&&pathname==='/api/usage/edit'){const user=authorized(req);rate(`edit:${user.id}`,120,60000);requireCredits(user.id,FLAT.edit);return json(res,200,chargeCredits(user.id,'edit',FLAT.edit))}
   if(method==='GET'&&pathname==='/api/usage'){
    const user=authorized(req),storage=db.prepare('SELECT COALESCE(SUM(size),0) n FROM assets WHERE user_id=?').get(user.id).n;
-   const ent=entitlements(db,user.id);return json(res,200,{plan:ent.plan,storageBytes:storage,maxStorageBytes:ent.maxStorageBytes,maxFileBytes:ent.maxFileBytes,aiToday:db.prepare('SELECT COUNT(*) n FROM ai_usage WHERE user_id=? AND created_at>?').get(user.id,now()-86400000).n,aiDailyLimit:ent.aiDaily,maxExport:ent.maxExport})
+   const ent=entitlements(db,user.id);return json(res,200,{plan:ent.plan,storageBytes:storage,maxStorageBytes:ent.maxStorageBytes,maxFileBytes:ent.maxFileBytes,aiToday:creditsUsed(user.id),aiBreakdown:Object.fromEntries(db.prepare('SELECT kind,SUM(credits) n FROM ai_usage WHERE user_id=? AND created_at>? GROUP BY kind').all(user.id,now()-DAY).map(r=>[r.kind,r.n])),aiDailyLimit:ent.aiDaily,maxExport:ent.maxExport})
   }
   if(method==='GET'&&pathname==='/api/projects'){const user=authorized(req);return json(res,200,{projects:db.prepare('SELECT * FROM projects WHERE user_id=? ORDER BY updated_at DESC LIMIT 200').all(user.id).map(projectPublic)})}
   if(method==='POST'&&pathname==='/api/projects'){
@@ -196,9 +208,9 @@ const server=http.createServer(async(req,res)=>{
    const ctx=timelineContext(data,analyses);
    const wantClaude=b.engine!=='local'&&claudeConfigured();
    if(!wantClaude){if(mode==='create')err(503,'AI styling is not set up on this server yet.');return json(res,200,{...localTemplate(templateId,ctx),grounding:{words:ctx.words.length,beats:ctx.beats.length,scenes:ctx.scenes.length,frames:0}})}
-   aiQuota(user);const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort()});
+   requireCredits(user.id,60);const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort()});
    hub.publish(user.id,'director.status',{projectId:p.id,stage:mode==='create'?'Designing your look':'Fitting the template to your footage'},p.id);
-   const result=await claudeTemplate({templateId,mode,brief,ctx,dataDir,useFrames:b.frames!==false,signal:controller.signal});
+   const result=await claudeTemplate({templateId,mode,brief,ctx,dataDir,useFrames:b.frames!==false,signal:controller.signal});result.credits=chargeCredits(user.id,'template',result.credits);console.info('[template]',JSON.stringify({model:result.model,credits:result.credits.charged}));
    return json(res,200,{...result,grounding:{words:ctx.words.length,beats:ctx.beats.length,scenes:ctx.scenes.length,frames:result.frames}});
   }
   // Claude plans in the studio's edit vocabulary; nothing is saved here (the browser applies the plan as one undo step).
@@ -212,8 +224,10 @@ const server=http.createServer(async(req,res)=>{
    const analyses=new Map(db.prepare('SELECT media_analysis.* FROM media_analysis JOIN assets ON assets.id=media_analysis.asset_id WHERE assets.project_id=?').all(p.id).map(r=>[r.asset_id,JSON.parse(r.data_json)]));
    const c=b.context||{},context={selectedClipId:typeof c.selectedClipId==='string'?c.selectedClipId:null,selectedTextId:typeof c.selectedTextId==='string'?c.selectedTextId:null,playhead:Number.isFinite(c.playhead)?c.playhead:0};
    const history=(Array.isArray(b.history)?b.history:[]).slice(-6).map(m=>({role:m?.role==='user'?'editor':'director',text:String(m?.text||'').slice(0,400)}));
-   aiQuota(user);const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort()});
-   return json(res,200,await claudeDirector({prompt:b.prompt.trim(),project,analyses,context,history,signal:controller.signal}));
+   requireCredits(user.id,directorEstimate(b.prompt));const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort()});
+   const plan=await claudeDirector({prompt:b.prompt.trim(),project,analyses,context,history,signal:controller.signal});const credits=chargeCredits(user.id,'director',plan.credits);
+   console.info('[director]',JSON.stringify({model:plan.model,tier:plan.tier,credits:plan.credits,...plan.usage}));
+   return json(res,200,{...plan,credits});
   }
   const directorRoute=pathname.match(new RegExp(`^/api/projects/(${idRegex})/director$`));
   if(directorRoute&&method==='POST'){

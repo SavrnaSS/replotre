@@ -60,7 +60,7 @@ test('Claude planner sends a grounded structured-output request and grounds the 
   const result=await claudeTemplate({templateId:'crimson',mode:'apply',brief:'punchier',ctx,dataDir:'/nonexistent',useFrames:true});
   const sent=requests[0];
   assert.match(sent.url,/\/v1\/messages/);
-  assert.equal(sent.body.model,'claude-opus-5-5');
+  assert.equal(sent.body.model,'claude-sonnet-5-5');
   assert.equal(sent.body.fallbacks,'default');
   assert.match(String(sent.headers['anthropic-beta']),/server-side-fallback-2026-07-01/);
   assert.equal(sent.body.output_config.format.type,'json_schema');

@@ -2,10 +2,12 @@
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {err} from './core.mjs';
+import {claudeCredits} from './credits.mjs';
 import '../templates-catalog.js';
 
 const Catalog=globalThis.ReplotreTemplateCatalog;
-export const CLAUDE_MODEL=process.env.ANTHROPIC_MODEL||'claude-opus-5-5';
+// Templates are structured layout work: Claude Sonnet 5.5 does it well at half Opus's price. TEMPLATE_MODEL overrides.
+export const CLAUDE_MODEL=process.env.TEMPLATE_MODEL||'claude-sonnet-5-5';
 export const claudeConfigured=()=>!!(process.env.ANTHROPIC_API_KEY||process.env.ANTHROPIC_AUTH_TOKEN);
 
 const clipLength=c=>(c.out-c.in)/(c.speed||1);
@@ -136,5 +138,5 @@ export async function claudeTemplate({templateId,mode,brief,ctx,dataDir,useFrame
  const plan=response.parsed_output;if(!plan||!Array.isArray(plan.elements))err(502,'AI returned an unusable plan. Try again.');
  const template=Catalog.sanitize({id:mode==='apply'?base.id:'custom',name:mode==='apply'?base.name:plan.name,style:plan.style,grade:plan.grade,elements:groundElements(plan.elements.slice(0,12),ctx),engine:'claude',brief,needsSubject:mode==='apply'?base.needsSubject:undefined});
  if(!template.elements.length)err(502,'AI returned no usable elements. Try again.');
- return {template,engine:'claude',model:response.model,message:String(plan.message||'').slice(0,400)||`${template.name} designed with AI.`,frames:images.length};
+ return {template,engine:'claude',model:response.model,credits:claudeCredits(response.model||CLAUDE_MODEL,response.usage),message:String(plan.message||'').slice(0,400)||`${template.name} designed with AI.`,frames:images.length};
 }

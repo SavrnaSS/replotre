@@ -5,7 +5,7 @@ import {json,bodyJSON,err,now,uuid} from './core.mjs';
 export const setupMissing=d=>[!d?.role&&'role',!d?.aspect&&'aspect'].filter(Boolean);
 
 /* ---------- Plans ----------
-   Every limit listed here is enforced by the server (AI requests, storage, upload size, export resolution, render length).
+   Every limit listed here is enforced by the server (AI credits, storage, upload size, export resolution, render length).
    Prices are display values; the Whop plans (env WHOP_PLAN_*) are what customers are actually charged. */
 export const PLANS=[
  // Internal "no subscription" state: not offered for sale and gives no studio access (see subscribed()).
@@ -13,11 +13,11 @@ export const PLANS=[
   limits:{aiDaily:0,storageGB:0,maxFileMB:0,maxExport:0,renderMinutes:0,projects:0},
   features:[]},
  {id:'creator',name:'Creator',tagline:'For weekly creators',price:{month:12,year:115},popular:true,
-  limits:{aiDaily:100,storageGB:50,maxFileMB:2048,maxExport:1080,renderMinutes:5,projects:100},
-  features:['1080p MP4 export','100 AI requests a day','50 GB cloud storage','2 GB uploads','AI-fitted templates and Design with AI','Speech-synced captions']},
+  limits:{aiDaily:150,storageGB:50,maxFileMB:2048,maxExport:1080,renderMinutes:5,projects:100},
+  features:['1080p MP4 export','150 AI credits a day (a Director edit from 1 credit)','50 GB cloud storage','2 GB uploads','AI-fitted templates and Design with AI','Speech-synced captions']},
  {id:'pro',name:'Pro',tagline:'For editors on deadline',price:{month:29,year:278},
-  limits:{aiDaily:400,storageGB:250,maxFileMB:4096,maxExport:1080,renderMinutes:5,projects:1000},
-  features:['Everything in Creator','400 AI requests a day','250 GB cloud storage','4 GB uploads','Unlimited projects (up to 1,000)']}
+  limits:{aiDaily:375,storageGB:250,maxFileMB:4096,maxExport:1080,renderMinutes:5,projects:1000},
+  features:['Everything in Creator','375 AI credits a day (2.5× Creator)','250 GB cloud storage','4 GB uploads','Unlimited projects (up to 1,000)']}
 ];
 const PLAN_IDS=PLANS.filter(p=>!p.internal).map(p=>p.id);
 export const subscribed=(db,userId)=>effectivePlan(db,userId).id!=='free';

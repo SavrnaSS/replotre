@@ -60,7 +60,7 @@ test('onboarding profile, plan limits, test-mode subscriptions and Whop webhooks
  // Test-mode checkout subscribes instantly and opens the studio APIs; cancel/resume
  const up=await call('/api/billing/checkout',{method:'POST',body:{plan:'creator',interval:'year'}});assert.equal(up.status,200);assert.equal(up.json.test,true);assert.equal(up.json.account.plan.id,'creator');assert.equal(up.json.account.entitlements.maxExport,1080);assert.equal(up.json.account.subscription.interval,'year');assert.equal(up.json.account.subscribed,true);
  const proj=await call('/api/projects',{method:'POST',body:{data:pdata}});assert.equal(proj.status,201,'studio open after subscribing');
- const usage=await call('/api/usage');assert.equal(usage.json.aiDailyLimit,100);assert.equal(usage.json.maxExport,1080);
+ const usage=await call('/api/usage');assert.equal(usage.json.aiDailyLimit,150);assert.equal(usage.json.maxExport,1080);
  assert.equal((await call(`/api/projects/${proj.json.project.id}/renders`,{method:'POST',body:{resolution:1080}})).status!==402,true,'1080p allowed on Creator');
  let c=await call('/api/billing/cancel',{method:'POST',body:{}});assert.equal(c.json.account.subscription.cancelAtPeriodEnd,true);assert.equal(c.json.account.plan.id,'creator','stays active until period end');
  c=await call('/api/billing/cancel',{method:'POST',body:{resume:true}});assert.equal(c.json.account.subscription.cancelAtPeriodEnd,false);
@@ -74,7 +74,7 @@ test('onboarding profile, plan limits, test-mode subscriptions and Whop webhooks
  assert.equal((await hook({'webhook-id':'msg_x','webhook-timestamp':String(Math.floor(Date.now()/1000)),'webhook-signature':'v1,bad'})).status,400);
  const signed=whopHeaders(raw,secret,{id:'msg_dedupe'});
  assert.equal((await hook(signed)).status,200);
- acct=await call('/api/account');assert.equal(acct.json.plan.id,'pro');assert.equal(acct.json.subscription.provider,'whop');assert.equal(acct.json.subscription.interval,'month');assert.equal(acct.json.entitlements.aiDaily,400);assert.ok(acct.json.subscription.currentPeriodEnd>Date.now());
+ acct=await call('/api/account');assert.equal(acct.json.plan.id,'pro');assert.equal(acct.json.subscription.provider,'whop');assert.equal(acct.json.subscription.interval,'month');assert.equal(acct.json.entitlements.aiDaily,375);assert.ok(acct.json.subscription.currentPeriodEnd>Date.now());
  assert.equal((await (await hook(signed)).json()).duplicate,true,'redelivery is ignored');
  const sw=await call('/api/billing/checkout',{method:'POST',body:{plan:'creator',interval:'month'}});assert.equal(sw.status,409,'Whop subscribers cancel before switching');
  // Later event without our metadata still matches the stored membership; scheduled cancel then expiry.

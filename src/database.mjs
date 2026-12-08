@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS project_revisions(project_id TEXT NOT NULL REFERENCES
 CREATE TABLE IF NOT EXISTS user_workspaces(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,active_project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,updated_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS project_workspaces(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,data_json TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(user_id,project_id));
 `);
+ if(!db.prepare('PRAGMA table_info(ai_usage)').all().some(c=>c.name==='kind'))db.exec("ALTER TABLE ai_usage ADD COLUMN kind TEXT NOT NULL DEFAULT 'ai'");
+ if(!db.prepare('PRAGMA table_info(ai_usage)').all().some(c=>c.name==='credits'))db.exec('ALTER TABLE ai_usage ADD COLUMN credits INTEGER NOT NULL DEFAULT 1');
  if(!db.prepare('PRAGMA table_info(tasks)').all().some(c=>c.name==='options_json'))db.exec('ALTER TABLE tasks ADD COLUMN options_json TEXT');
  if(!db.prepare('PRAGMA table_info(renders)').all().some(c=>c.name==='snapshot_json'))db.exec('ALTER TABLE renders ADD COLUMN snapshot_json TEXT');
  db.prepare("UPDATE renders SET status='failed',error='Server restarted during rendering. Retry to render the saved snapshot.',updated_at=? WHERE status='running'").run(Date.now());

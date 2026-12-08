@@ -21,3 +21,23 @@ test('director context caps long content',()=>{
  const c=directorContext(many,new Map());
  assert.equal(c.texts.length,120);assert.equal(c.texts[0].text.length,200);
 });
+
+import {directorTier} from '../src/director-claude.mjs';
+test('director routes by cost: Haiku for quick edits and questions, Sonnet for writing and footage work',()=>{
+ for(const p of ['make it hello everyone','make the title pop','move the logo higher'])assert.deepEqual([directorTier(p).tier,directorTier(p).model],['fast','claude-haiku-5-5'],p);
+ assert.deepEqual(directorTier('make it pop').thinking,{type:'disabled'});
+ for(const p of ['what is my video about?','is this good for reels?'])assert.deepEqual([directorTier(p).tier,directorTier(p).model],['question','claude-haiku-5-5'],p);
+ for(const p of ['add a catchy hook and make it feel cinematic, then trim the intro','remove the pauses','translate the captions to Hindi','rewrite the title'])assert.equal(directorTier(p).model,'claude-sonnet-5-5',p);
+});
+
+import {claudeCost,claudeCredits,transcriptionCredits,creditsFor} from '../src/credits.mjs';
+test('credits charge real cost, rounded up, so a maxed-out plan keeps at least half its price',()=>{
+ assert.equal(claudeCredits('claude-haiku-5-5',{input_tokens:6000,output_tokens:400}),1,'a quick Haiku edit is 1 credit');
+ assert.equal(claudeCredits('claude-sonnet-5-5',{input_tokens:7000,output_tokens:1200}),26);
+ assert.equal(claudeCredits('claude-opus-5-5-20270101',{input_tokens:1000,output_tokens:0}),4,'dated model ids price like their family');
+ assert.equal(claudeCredits('unknown-model',{input_tokens:1000}),4,'unknown models price as the most expensive');
+ assert.equal(transcriptionCredits(60),6);assert.equal(transcriptionCredits(0),0);assert.equal(transcriptionCredits(5),1);
+ assert.ok(Math.abs(claudeCost('claude-sonnet-5-5',{input_tokens:1e6})-2)<1e-9);
+ assert.equal(creditsFor(.0010000001),2);assert.equal(creditsFor(.001),1);
+ for(const [limit,yearlyMonthly] of [[150,115/12],[375,278/12]])assert.ok(limit*30*.001<=yearlyMonthly*.5,`limit ${limit} keeps 50% margin`);
+});

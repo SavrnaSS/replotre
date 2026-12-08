@@ -7,6 +7,7 @@ import os from 'node:os';
 import {probe} from './media.mjs';
 import {uuid,now,err} from './core.mjs';
 import {taskPublic} from './database.mjs';
+import {FLAT,transcriptionCredits} from './credits.mjs';
 import {mergeRanges,subtractRanges,rangesLength,speechSpans,packSpans,unpackTranscript,mergeTranscript,transcriptCoverage,covers} from './speech.mjs';
 
 const round=n=>Math.round(n*1000)/1000;
@@ -142,7 +143,7 @@ async function understand(asset,dataDir,analysis,signal,report){
 }
 
 export class AnalysisQueue {
- constructor(db,dataDir,hub,onAIRequest=null){this.db=db;this.dataDir=dataDir;this.hub=hub;this.onAIRequest=onAIRequest;this.active=null;this.idle=null;this.controller=null;this.closing=false;queueMicrotask(()=>this.pump())}
+ constructor(db,dataDir,hub,credits=null){this.db=db;this.dataDir=dataDir;this.hub=hub;this.credits=credits;this.active=null;this.idle=null;this.controller=null;this.closing=false;queueMicrotask(()=>this.pump())}
  emit(row){if(row)this.hub.publish(row.user_id,'task.updated',{task:taskPublic(row)},row.project_id)}
  request(project,user,asset,kind,options={}){
   if(!['analyze','transcribe','understand'].includes(kind))err(400,'Unknown analysis task');
@@ -156,7 +157,8 @@ export class AnalysisQueue {
    this.db.prepare('INSERT INTO tasks(id,project_id,user_id,asset_id,kind,status,progress,stage,created_at,updated_at,options_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,project.id,user.id,asset.id,kind,'completed',100,'Already transcribed',stamp,stamp,JSON.stringify(opts));
    const row=this.db.prepare('SELECT * FROM tasks WHERE id=?').get(id);this.emit(row);return taskPublic(row)}
   if(this.db.prepare("SELECT COUNT(*) n FROM tasks WHERE user_id=? AND status IN ('queued','running')").get(user.id).n>=12)err(429,'Twelve analysis tasks are already queued');
-  if(kind!=='analyze')this.onAIRequest?.(user);
+  if(kind==='transcribe')this.credits?.require(user.id,transcriptionCredits(transcriptionNeed(asset,readAnalysis(this.db,asset.id),opts).reduce((n,[a,b])=>n+b-a,0)));
+  if(kind==='understand'){this.credits?.require(user.id,FLAT.vision);this.credits?.charge(user.id,'vision',FLAT.vision)}
   const id=uuid(),stamp=now();this.db.prepare('INSERT INTO tasks(id,project_id,user_id,asset_id,kind,status,progress,stage,created_at,updated_at,options_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,project.id,user.id,asset.id,kind,'queued',0,'Queued',stamp,stamp,JSON.stringify(opts));
   const row=this.db.prepare('SELECT * FROM tasks WHERE id=?').get(id);this.emit(row);queueMicrotask(()=>this.pump());return taskPublic(row);
  }
@@ -176,6 +178,8 @@ export class AnalysisQueue {
    const changes=job.kind==='analyze'?await inspectMedia(asset,file,this.dataDir,signal,report):job.kind==='transcribe'?await transcribe(asset,file,signal,report,{db:this.db,previous,options:JSON.parse(job.options_json||'{}')}):await understand(asset,this.dataDir,previous,signal,report);
    if(signal.aborted)throw Error('Cancelled');if(!this.db.prepare('SELECT id FROM tasks WHERE id=?').get(job.id))throw Error('Task removed');
    const merged={...previous,...changes,assetId:asset.id,duration:asset.duration};
+   // charge for the audio actually sent, after it succeeded (reused or already-covered transcripts are free)
+   if(job.kind==='transcribe'&&changes.transcript)this.credits?.charge(job.user_id,'transcribe',transcriptionCredits((changes.transcript.usage?.billedSeconds||0)-(previous.transcript?.usage?.billedSeconds||0)));
    this.db.prepare('INSERT INTO media_analysis(asset_id,data_json,updated_at) VALUES(?,?,?) ON CONFLICT(asset_id) DO UPDATE SET data_json=excluded.data_json,updated_at=excluded.updated_at').run(asset.id,JSON.stringify(merged),now());
    this.db.prepare("UPDATE tasks SET status='completed',progress=100,stage='Ready',result_json=?,updated_at=? WHERE id=?").run(JSON.stringify({assetId:asset.id}),now(),job.id);
    this.emit(this.db.prepare('SELECT * FROM tasks WHERE id=?').get(job.id));
