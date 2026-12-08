@@ -642,7 +642,10 @@ async function claudeRun(mode,brief){if(!claudeReady())return E().notify(claudeH
 function commit(instance,label,res){if(!instance)return;const clean=Catalog.sanitize(instance);if(!clean)return;E().template.set(clean,label);ui.selected=null;templateRevision++;
  if(clean.needsSubject&&Seg.status==='idle')loadSegmenter();
  if(res?.message){const g=res.grounding||{};const bits=[g.words?`${g.words} transcript words`:'',g.beats?`${g.beats} beats`:'',g.frames?`${g.frames} frames`:''].filter(Boolean).join(', ');E().notify(`${res.message}${bits?` (grounded in ${bits})`:''}`)}
- closeDetail();closeGallery();rerender();if(needsSpeech(clean)&&canTranscribe())setTimeout(()=>ensureTranscripts(true),300)}
+ closeDetail();closeGallery();rerender();
+ // Show the new style's editor (colours, font, words) in the right panel's Properties tab.
+ window.dispatchEvent(new CustomEvent('replotre:edit-captions'));
+ if(needsSpeech(clean)&&canTranscribe())setTimeout(()=>ensureTranscripts(true),300)}
 function refreshGallery(){for(const scope of document.querySelectorAll('.tpl-gallery,.tpl-detail'))scope.querySelectorAll('[data-tpl-action="apply"]').forEach(btn=>{const d=Catalog.get(btn.dataset.id);if(!d)return;btn.disabled=!!ui.busy;if(btn.classList.contains('tpl-primary')){if(ui.busy===d.id)btn.innerHTML='<span class="tpl-spin"></span>Fitting…'}else btn.innerHTML=applyLabel(d,E()?.template?.get?.()?.id===d.id)})}
 function editTemplate(fn,{label='Edit captions',final=false}={}){const t=E().template.get();if(!t)return;if(!ui.editSession){E().template.begin(label);ui.editSession=true}const next=structuredClone(t);fn(next);E().template.touch(Catalog.sanitize(next)||t);templateRevision++;if(final){ui.editSession=false;E().template.commit()}}
 function onClick(ev){const a=ev.target.closest('[data-tpl-action]');if(!a)return;const act=a.dataset.tplAction,idx=Number(a.dataset.index);
