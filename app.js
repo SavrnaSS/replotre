@@ -683,7 +683,7 @@ function renderAssetPanel(){const headings={media:'Media library',intelligence:'
  }else if(state.tab==='templates'){
   if(window.ReplotreTemplates){window.ReplotreTemplates.render(body);return}body.innerHTML='<p class="panel-intro">Templates are loading…</p>';
  }else if(state.tab==='text'){
-  body.innerHTML=`<p class="panel-intro">Beautiful animated overlays and script-based caption blocks, editable directly in the timeline.</p><button class="text-item" data-action="add-title"><span class="text-preview">T</span><span><strong>Hero title</strong><small>Bold, animated headline</small></span>${ico('plus')}</button><button class="text-item" data-action="add-lower"><span class="text-preview" style="font-size:15px">Aa</span><span><strong>Lower third</strong><small>Clean supporting text</small></span>${ico('plus')}</button><button class="text-item" data-action="add-caption"><span class="text-preview" style="font-size:16px">CC</span><span><strong>Caption block</strong><small>Subtitled speech overlay</small></span>${ico('plus')}</button><div class="section-heading"><span>FROM SCRIPT</span></div><textarea class="field-area" id="scriptInput" rows="5" placeholder="Paste your transcript or script">${escapeHTML(state.script)}</textarea><button class="mini-action" data-action="generate-captions" style="margin-top:11px">${ico('captions')} Turn script into timed captions</button><p class="text-help">Script captions use even timing. For speech-aligned captions, open Insights, transcribe your footage, then choose Auto captions.</p>`;
+  body.innerHTML=`<p class="panel-intro">Beautiful animated overlays and script-based caption blocks, editable directly in the timeline.</p>${autoCaptionCard()}<button class="text-item" data-action="add-title"><span class="text-preview">T</span><span><strong>Hero title</strong><small>Bold, animated headline</small></span>${ico('plus')}</button><button class="text-item" data-action="add-lower"><span class="text-preview" style="font-size:15px">Aa</span><span><strong>Lower third</strong><small>Clean supporting text</small></span>${ico('plus')}</button><button class="text-item" data-action="add-caption"><span class="text-preview" style="font-size:16px">CC</span><span><strong>Caption block</strong><small>Subtitled speech overlay</small></span>${ico('plus')}</button><div class="section-heading"><span>FROM SCRIPT</span></div><textarea class="field-area" id="scriptInput" rows="5" placeholder="Paste your transcript or script">${escapeHTML(state.script)}</textarea><button class="mini-action" data-action="generate-captions" style="margin-top:11px">${ico('captions')} Turn script into timed captions</button><p class="text-help">Script captions use even timing. For captions timed to the actual words, use Auto captions above.</p>`;
  }else if(state.tab==='audio'){
   const m=activeMusic();body.innerHTML=`<p class="panel-intro">Bring a soundtrack into your video. It plays with your preview and can be included in the WebM export.</p><div class="upload-zone" data-action="upload"><span class="upload-icon">${ico('music')}</span><strong>Import audio</strong><small>MP3, WAV, OGG and more</small></div>${m?`<div class="brand-card"><div class="property-card-title">${ico('music')} Current soundtrack</div><strong style="word-break:break-word">${escapeHTML(m.name)}</strong><p class="text-help">${fmt(m.duration)} · timeline audio</p><label class="field-label">Track volume · ${Math.round((state.music.volume||0)*100)}%</label><input type="range" min="0" max="100" value="${Math.round(state.music.volume*100)}" data-change="music-volume" style="width:100%;accent-color:#e2ab77"/><div class="pp" style="padding:0;margin-top:12px;gap:0">${ppSlider('music-fade-in',+(state.music.fadeIn||0).toFixed(1),0,8,{step:.5,label:'Fade in',unit:'s',reset:0})}${ppSlider('music-fade-out',+(state.music.fadeOut||0).toFixed(1),0,8,{step:.5,label:'Fade out',unit:'s',reset:0})}</div><button class="mini-action" data-action="remove-music" style="margin-top:12px">${ico('trash-2')} Remove soundtrack</button></div>`:'<div class="asset-placeholder">No soundtrack yet. Audio is optional—your source video can retain its sound during playback and export.</div>'}<div class="section-heading"><span>Audio notes</span></div><p class="text-help">Audio remains on your device. Replotre does not upload it to a cloud service by default.</p>`;
  }else if(state.tab==='brand'){
@@ -1347,14 +1347,25 @@ function dfxEnd(newMsgs){if(!dfx.info)return;const root=document.documentElement
  dfxSet('done');const t=dfx.frame?.querySelector('.dfx-hud-t');if(t)t.textContent=`${((performance.now()-dfx.t0)/1000).toFixed(2)}s`;
  dfx.doneT=setTimeout(()=>{dfxClear();dfx.info=null},1400)}
 const FOOTAGE_INTENT=/\b(?:remove|cut|delete|trim|drop|skip|get rid of)\b[^.]{0,30}\b(?:silences?|silent parts?|quiet (?:parts?|bits?|gaps?)|pauses?|dead air|gaps?|ums?)\b|\b(?:tighten (?:the|my) edit|jump ?cuts?|scene (?:cuts?|changes?|detection)|split (?:it )?(?:at|on|by|into) (?:the )?scenes?|cut (?:it )?(?:at|on) (?:the )?scenes?|highlights?(?: reel)?|best (?:moments|parts|bits)|recap|beat (?:cuts?|sync)|cut (?:to|on) the (?:beat|music)|sync (?:to|with) the (?:beat|music)|transcri\w*|auto[- ]?captions?|automatic captions?|captions? (?:from|for) (?:the )?(?:speech|audio|voice|dialogue|what (?:i|they) say)|caption (?:the|my) (?:video|speech|voice)|generate (?:the )?captions?|subtitles? (?:from|for) (?:the )?(?:speech|audio)|analy[sz]e (?:the |my )?(?:footage|video|clips?))\b/i;
-async function sendPrompt(message){
+/* Auto captions from speech: one tap. Transcribes only the speech on the timeline (see src/speech.mjs), then
+   places captions phrased at sentence ends and pauses. Progress and the result appear in the Director. */
+function autoCaptionCard(){const cloud=!!window.ReplotreCloud?.isConnected?.(),speech=state.clips.some(c=>c.kind==='video'),has=state.texts.some(t=>t.source==='transcript');
+ const sub=!cloud?'Sign in to caption your speech':!speech?'Add a video with speech first':has?'Re-caption from your speech':'Timed to every spoken word';
+ return `<div class="auto-cap ${state.aiBusy?'is-busy':''}"><button class="auto-cap-main" data-action="auto-captions" data-style="bold" ${state.aiBusy||state.serverBusy||(cloud&&!speech)?'disabled':''}><span class="auto-cap-icon">${ico('captions')}</span><span class="auto-cap-text"><strong>Auto captions</strong><small>${sub}</small></span><span class="auto-cap-go">${ico('sparkles')}</span></button>${cloud&&speech?`<div class="auto-cap-styles"><span>Style</span><button data-action="auto-captions" data-style="bold" ${state.aiBusy?'disabled':''}>Bold</button><button data-action="auto-captions" data-style="minimal" ${state.aiBusy?'disabled':''}>Minimal</button></div>`:''}</div>`}
+function runAutoCaptions(style){
+ if(!window.ReplotreCloud?.isConnected?.()){toast('Sign in to create captions from your speech');window.ReplotreCloud?.openAccount?.();return}
+ if(!state.clips.some(c=>c.kind==='video')){toast('Add a video with speech to your timeline first');return}
+ state.rightTab='ai';if(innerWidth<=980){$('#rightPanel')?.classList.add('is-open');state.mobileSection='ai'}renderRightPanel();
+ sendPrompt(style==="minimal"?"Add auto captions from my speech, clean look":"Add auto captions from my speech",{ops:[{type:'auto_captions',style}],label:`${style==='minimal'?'Minimal':'Bold'} captions from speech`,status:'Transcribing the speech on your timeline…',
+  done:n=>`Added ${n} caption${n===1?'':'s'} timed to your speech. Tap any caption to fix a word, or say “make the captions yellow”.`}).then(()=>{if(state.tab==='text')renderAssetPanel()})}
+async function sendPrompt(message,direct=null){
  const prompt=(message??$('#chatInput')?.value??'').trim();if(!prompt||state.aiBusy||state.serverBusy)return;
  if(message===undefined&&state.editingMsg!=null){const i=state.editingMsg;state.chatDraft=state.draftBeforeEdit||'';state.draftBeforeEdit='';return resendEditedPrompt(i,prompt)}
  if(message===undefined)state.chatDraft='';
  state.messages.push({role:'user',text:prompt});
- const hi=historyIntent(prompt)||historyIntent(normalizePrompt(prompt).text);if(hi){runHistoryIntent(hi.kind,hi.n,hi.loose);return}
- {const ans=answerQuestion(prompt);if(ans){state.messages.push({role:'agent',text:ans.text,suggest:ans.suggest||null,info:true});renderRightPanel();return}}
- const fu=followUpPrompt(prompt);
+ const hi=!direct&&(historyIntent(prompt)||historyIntent(normalizePrompt(prompt).text));if(hi){runHistoryIntent(hi.kind,hi.n,hi.loose);return}
+ {const ans=!direct&&answerQuestion(prompt);if(ans){state.messages.push({role:'agent',text:ans.text,suggest:ans.suggest||null,info:true});renderRightPanel();return}}
+ const fu=direct?null:followUpPrompt(prompt);
  if(fu?.undo){const labels=stepHistory('undo',1);state.messages.push({role:'agent',text:labels.length?`Undid “${labels[0]}”. Want a gentler version?`:'There’s nothing to tone down yet.',suggest:labels.length&&state.lastDirectorPrompt?[`slightly ${state.lastDirectorPrompt}`]:null});renderRightPanel();return}
  state.aiBusy=true;state.aiStatus='Reading your prompt…';renderRightPanel();dfxStart(prompt);const msgsBefore=state.messages.length;
  const setStatus=t=>{state.aiStatus=t;const el=$('.dr-think-text');if(el)el.textContent=t;dfxSet(dfxPhase(t),t)};
@@ -1380,6 +1391,10 @@ async function sendPrompt(message){
     :asked?{role:'agent',text:'I couldn’t apply that to this timeline. Try selecting the clip or text you mean.',error:true}
     :{role:'agent',text,suggest:plan.suggestions?.length?plan.suggestions:undefined,info:true});
    state.lastDirectorPrompt=prompt;return true};
+  // Buttons that name an exact footage edit skip planning entirely: no AI planner call, only the work itself.
+  if(direct?.ops){setStatus(direct.status||'Analyzing your footage…');await window.ReplotreIntelligence?.preparePrompt?.(prompt);setStatus('Applying to your timeline…');
+   const r=await window.ReplotreCloud.direct({operations:direct.ops});const n=state.texts.filter(t=>t.kind==='caption').length;
+   state.messages.push(r.changed?{role:'agent',text:direct.done?direct.done(n):r.message,ops:direct.ops.map(o=>({...o,summary:direct.label}))}:{role:'agent',text:r.message||'Nothing changed.',info:true});return}
   if(cloud&&!fu&&(FOOTAGE_INTENT.test(prompt)||AI_FIRST.test(prompt)||AI_QUESTION.test(prompt)||!localUnderstands(prompt))&&await runAI()){}else{
    const steps=fu?.prompt?[fu.prompt]:splitSteps(prompt);
    if(steps.length>1){checkpoint(prompt.length>48?prompt.slice(0,46)+'…':prompt);takeOverride();createdIds=[];const allOps=[],lines=[];let touched=null;
@@ -1534,6 +1549,7 @@ function handleAction(action,el,event){const id=el.dataset.id;switch(action){cas
  case 'add-title':addText();break;
  case 'add-lower':addText('Put your supporting message here','title',state.playhead,3);const lower=selectedText();if(lower){lower.position='bottom';lower.fontSize=26;renderRightPanel();drawPreview()}break;
  case 'add-caption':addText('Your caption goes here','caption');break;
+ case 'auto-captions':runAutoCaptions(el.dataset.style==='minimal'?'minimal':'bold');break;
  case 'generate-captions':state.script=$('#scriptInput')?.value||state.script;generateCaptionsFromScript();break;
  case 'brand-color':state.brandColor=el.dataset.color;renderAssetPanel();queueSave();break;
  case 'apply-brand':applyMutation(()=>state.texts.forEach(t=>t.color=state.brandColor),'Brand style applied');break;

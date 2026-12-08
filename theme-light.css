@@ -1016,6 +1016,17 @@ html[data-theme="light"],:root[data-theme="light"] body{background:var(--bg);col
 :root[data-theme="light"] .do-card strong{color:#1e1c1a}
 :root[data-theme="light"] .do-card small{color:#5f5d5b}
 :root[data-theme="light"] body.is-file-drag:has(.preview-empty.is-drag,.upload-zone.drag-over) .drop-overlay{background:#fbf7f240}
+:root[data-theme="light"] .auto-cap{border:1px solid #905b2344;background:linear-gradient(135deg,#905b2314,#905b2306)}
+:root[data-theme="light"] .auto-cap-main{border:0;background:none;color:inherit}
+:root[data-theme="light"] .auto-cap-main:hover:not(:disabled){background:#905b230f}
+:root[data-theme="light"] .auto-cap-main:focus-visible{outline:2px solid var(--primary)}
+:root[data-theme="light"] .auto-cap-icon{background:#905b2324;color:#8c5d28}
+:root[data-theme="light"] .auto-cap-text strong{color:#1e1c1a}
+:root[data-theme="light"] .auto-cap-text small{color:#4f4d4b}
+:root[data-theme="light"] .auto-cap-go{color:#8c5d28}
+:root[data-theme="light"] .auto-cap-styles span{color:#787673}
+:root[data-theme="light"] .auto-cap-styles button{border:1px solid #ded9d5;background:#f3eee9;color:#2b2927}
+:root[data-theme="light"] .auto-cap-styles button:hover:not(:disabled){border-color:#905b2399;color:#7c6449}
 /* ---- cloud.css ---- */
 :root[data-theme="light"] .cloud-account-btn{border:1px solid #e5e1dc;background:#f3eeea;color:#1e1d1b}
 :root[data-theme="light"] .cloud-account-btn:hover{background:#eae5e0;border-color:#b7b3ae}

@@ -2111,3 +2111,25 @@ body.is-file-drag:has(.preview-empty.is-drag,.upload-zone.drag-over) .do-card {o
 @keyframes posterIn {from{opacity:0}to{opacity:1}}
 .media-grid .asset-card {contain:layout style;}
 @media (prefers-reduced-motion:reduce) {.media-grid .asset-card.is-new,.asset-thumb img.poster{animation:none}}
+
+/* Auto captions (Text tab): the one-tap path to speech-timed captions */
+.auto-cap {margin:0 0 14px;border:1px solid #e2ab7744;border-radius:12px;background:linear-gradient(135deg,#e2ab7714,#e2ab7706);overflow:hidden;}
+.auto-cap-main {display:flex;align-items:center;gap:12px;width:100%;padding:12px;border:0;background:none;color:inherit;text-align:left;cursor:pointer;transition:background-color .15s;}
+.auto-cap-main:hover:not(:disabled) {background:#e2ab770f;}
+.auto-cap-main:disabled {cursor:default;opacity:.6;}
+.auto-cap-main:focus-visible {outline:2px solid var(--primary);outline-offset:-2px;}
+.auto-cap-icon {display:grid;place-items:center;flex-shrink:0;width:38px;height:38px;border-radius:10px;background:#e2ab7724;color:#efbd8a;}
+.auto-cap-icon svg {width:19px;height:19px;}
+.auto-cap-text {display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;}
+.auto-cap-text strong {font-size:13px;font-weight:600;color:#f2eee8;}
+.auto-cap-text small {font-size:11px;color:#a8a39b;}
+.auto-cap-go {color:#efbd8a;flex-shrink:0;}
+.auto-cap-go svg {width:15px;height:15px;}
+.auto-cap.is-busy .auto-cap-go {animation:autoCapPulse 1.2s ease-in-out infinite;}
+@keyframes autoCapPulse {50%{opacity:.35}}
+.auto-cap-styles {display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 12px 11px 62px;}
+@container assets (max-width:300px) {.auto-cap-styles{padding-left:12px}}
+.auto-cap-styles span {font-size:10.5px;color:#7d7973;margin-right:2px;}
+.auto-cap-styles button {height:24px;padding:0 10px;border-radius:7px;border:1px solid #3a3c3a;background:#232524;color:#d9d5ce;font-size:11px;cursor:pointer;transition:background-color .15s,border-color .15s;}
+.auto-cap-styles button:hover:not(:disabled) {border-color:#e2ab7799;color:#f7dcbf;}
+@media (prefers-reduced-motion:reduce) {.auto-cap.is-busy .auto-cap-go{animation:none}}
