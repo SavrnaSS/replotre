@@ -613,26 +613,30 @@ function filterGallery(value){const gallery=document.querySelector('.tpl-gallery
  let count=0;gallery.querySelectorAll('.tpl-card').forEach(card=>{card.hidden=!inFilter(Catalog.get(card.dataset.tpl),value);if(!card.hidden)count++});gallery.querySelector('.tpl-gallery-count').textContent=`${count} caption style${count===1?'':'s'}`;reconcilePreviews()}
 
 
+/* ---------- Working animation: the preview shows caption work the way it shows the AI Director's ---------- */
+const FX=()=>E()?.fx;
+function fxCaptions(name,{ai=false,accent}={}){return FX()?.start({kinds:['caption'],rows:['text'],text:'word by word',accent,chips:[['CC',name],...(ai?[['✦','AI fit']]:[])]})}
 /* ---------- Automatic transcription for captions and speech-synced headlines ---------- */
 const tx={running:false,total:0,done:0,progress:0,error:'',for:null};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const needsSpeech=t=>!!t&&t.elements.some(e=>e.type==='captions'&&!e.words?.length);
 function speechAssets(){const media=new Map((E().media()||[]).map(m=>[m.id,m]));return [...new Set(E().snapshot().clips.filter(c=>c.kind==='video'&&c.mediaId).map(c=>c.mediaId))].filter(id=>{const a=media.get(id)?.analysis;return !a?.transcribed&&a?.hasAudio!==false})}
 const canTranscribe=()=>!!Cloud()?.isConnected?.()&&!!ui.status?.transcription;
-async function ensureTranscripts(auto=true){const t=E().template.get();if(tx.running||!t||!canTranscribe())return;const need=speechAssets();
- if(!need.length){if(needsSpeech(t))await refreshFromTranscript();return}
+async function ensureTranscripts(auto=true){const t=E().template.get();if(tx.running)return;if(!t||!canTranscribe())return FX()?.cancel();const need=speechAssets();
+ if(!need.length){if(needsSpeech(t)){if(!FX()?.active?.())fxCaptions(t.name,{accent:t.style?.accent});FX()?.set('apply','Timing every word',.85);await refreshFromTranscript();FX()?.done('Captions synced');FX()?.end(['text'])}return}
  const C=Cloud(),pid=C.project().id;Object.assign(tx,{running:true,total:need.length,done:0,progress:0,error:'',for:t.id});rerender();
+ if(!FX()?.active?.())fxCaptions(t.name,{accent:t.style?.accent});FX()?.set('analyze','Transcribing speech',.4);
  for(const id of need){try{await C.api(`/api/projects/${pid}/assets/${id}/analysis`,{method:'POST',body:{kind:'transcribe'}})}catch(e){if(e.status!==409)tx.error=e.message}}
  const t0=Date.now();
  while(Date.now()-t0<300000&&!tx.error){await wait(2500);let r;try{r=await C.api(`/api/projects/${pid}/intelligence`)}catch{continue}
   const by=new Map(r.analyses.map(a=>[a.assetId,a])),tasks=r.tasks.filter(k=>need.includes(k.assetId)&&k.kind==='transcribe');
   tx.done=need.filter(id=>by.get(id)?.transcribed).length;const active=tasks.filter(k=>k.status==='running'||k.status==='queued');
-  tx.progress=Math.round((tx.done+active.reduce((n,k)=>n+(k.progress||0)/100,0))/need.length*100);updateTxStrip();
+  tx.progress=Math.round((tx.done+active.reduce((n,k)=>n+(k.progress||0)/100,0))/need.length*100);updateTxStrip();FX()?.set('analyze',`Transcribing speech · ${tx.progress}%`,.4+.42*tx.progress/100);
   if(tx.done===need.length)break;
   const failed=tasks.filter(k=>k.status==='failed');if(failed.length&&!active.length&&tx.done+failed.length>=need.length){tx.error=failed[0].error||'Transcription failed';break}}
  tx.running=false;
- if(tx.done>0&&E().template.get()?.id===tx.for)await refreshFromTranscript();
- else if(tx.error&&!auto)E().notify(tx.error);
+ if(tx.done>0&&E().template.get()?.id===tx.for){FX()?.set('apply','Timing every word',.9);await refreshFromTranscript();FX()?.done('Captions synced');FX()?.end(['text'])}
+ else{FX()?.cancel();if(tx.error&&!auto)E().notify(tx.error)}
  rerender()}
 /** Re-lay the template with the transcript: captions get word timings; local layouts also get speech-synced headlines. Style edits are kept. */
 async function refreshFromTranscript(){const cur=E().template.get();if(!cur||cur.id==='custom'||!Catalog.get(cur.id))return;const C=Cloud();
@@ -653,21 +657,24 @@ function updateTxStrip(){const el=panelRoot?.querySelector('.tpl-tx');if(!el)ret
 function timelineCtx(){const st=E().template.context();return st}
 async function applyTemplate(id){const d=Catalog.get(id);if(!d||ui.busy)return;const ctx=timelineCtx();if(!ctx.duration)return E().notify('Add footage to the timeline before adding captions');
  const cloud=Cloud()?.isConnected?.();
+ const ai=!!(cloud&&ui.claudeOn&&claudeReady());fxCaptions(d.name,{ai,accent:d.style?.accent});FX()?.set('plan',ai?'AI fitting captions':'Styling captions',.22);
  if(cloud){ui.busy=id;rerender();refreshGallery();try{await Cloud().saveNow?.();const pid=Cloud().project().id;const r=await Cloud().api(`/api/projects/${pid}/template`,{method:'POST',body:{mode:'apply',templateId:id,engine:ui.claudeOn&&claudeReady()?'claude':'local',brief:''}});
    commit(r.template,`Applied ${d.name}${r.engine==='claude'?' with AI':''}`,r);}
-  catch(e){E().notify(e.message||'Captions could not be added');if(e.status!==401&&e.status!==429){commit(Catalog.build(id,ctx),`Applied ${d.name} (local layout)`)}}
+  catch(e){E().notify(e.message||'Captions could not be added');if(e.status!==401&&e.status!==429){commit(Catalog.build(id,ctx),`Applied ${d.name} (local layout)`)}else FX()?.cancel()}
   finally{ui.busy=null;rerender();refreshGallery()}return}
  commit(Catalog.build(id,ctx),`Applied ${d.name}`)}
 async function claudeRun(mode,brief){if(!claudeReady())return E().notify(claudeHint());const cur=E().template.get();ui.busy=mode==='create'?'custom':cur?.id;rerender();
+ fxCaptions(mode==='create'?'New style':cur?.name||'Captions',{ai:true,accent:mode==='create'?undefined:cur?.style?.accent});FX()?.set('plan',mode==='create'?'AI designing captions':'AI refining captions',.3);
  try{await Cloud().saveNow?.();const pid=Cloud().project().id;const r=await Cloud().api(`/api/projects/${pid}/template`,{method:'POST',body:{mode,templateId:mode==='apply'?cur?.id:null,brief,engine:'claude'}});commit(r.template,mode==='create'?`AI designed “${r.template.name}”`:`AI refined ${r.template.name}`,r)}
- catch(e){E().notify(e.message||'AI could not finish this request')}finally{ui.busy=null;rerender()}}
+ catch(e){FX()?.cancel();E().notify(e.message||'AI could not finish this request')}finally{ui.busy=null;rerender()}}
 function commit(instance,label,res){if(!instance)return;const clean=Catalog.sanitize(instance);if(!clean)return;E().template.set(clean,label);ui.selected=null;templateRevision++;
  if(clean.needsSubject&&Seg.status==='idle')loadSegmenter();
  if(res?.message){const g=res.grounding||{};const bits=[g.words?`${g.words} transcript words`:'',g.beats?`${g.beats} beats`:'',g.frames?`${g.frames} frames`:''].filter(Boolean).join(', ');E().notify(`${res.message}${bits?` (grounded in ${bits})`:''}`)}
  closeDetail();closeGallery();rerender();
  // Show the new style's editor (colours, font, words) in the right panel's Properties tab.
  window.dispatchEvent(new CustomEvent('replotre:edit-captions'));
- if(needsSpeech(clean)&&canTranscribe())setTimeout(()=>ensureTranscripts(true),300)}
+ if(needsSpeech(clean)&&canTranscribe()){FX()?.set('analyze','Preparing speech',.36);setTimeout(()=>ensureTranscripts(true),300)}
+ else{FX()?.done(needsSpeech(clean)?'Style applied':'Captions ready');FX()?.end(['text'])}}
 function refreshGallery(){for(const scope of document.querySelectorAll('.tpl-gallery,.tpl-detail'))scope.querySelectorAll('[data-tpl-action="apply"]').forEach(btn=>{const d=Catalog.get(btn.dataset.id);if(!d)return;btn.disabled=!!ui.busy;if(btn.classList.contains('tpl-primary')){if(ui.busy===d.id)btn.innerHTML='<span class="tpl-spin"></span>Fitting…'}else btn.innerHTML=applyLabel(d,E()?.template?.get?.()?.id===d.id)})}
 function editTemplate(fn,{label='Edit captions',final=false}={}){const t=E().template.get();if(!t)return;if(!ui.editSession){E().template.begin(label);ui.editSession=true}const next=structuredClone(t);fn(next);E().template.touch(Catalog.sanitize(next)||t);templateRevision++;editPulse(final);refreshLive();if(final){ui.editSession=false;E().template.commit()}}
 /* The in-use swatches draw the live, edited style (colours, font), not the catalog original. */

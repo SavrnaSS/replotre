@@ -1397,10 +1397,10 @@ function dfxStart(prompt){dfxBuild();clearTimeout(dfx.doneT);dfxClear();const ro
  if(dfx.frame){dfx.frame.style.setProperty('--dfx-wash',DFX_WASH[info.tone]);dfx.frame.style.setProperty('--dfx-ar',info.ratio||1);dfx.frame.querySelector('.dfx-k-canvas b').textContent=info.ar||'';
   dfx.frame.querySelector('.dfx-tray').innerHTML=info.chips.map(([g,l],i)=>`<span class="dfx-chip" style="--i:${i}"><b>${escapeHTML(g)}</b>${escapeHTML(l)}</span>`).join('')}
  dfx.t0=performance.now();dfxPlace();dfxSet('read')}
-function dfxSet(phase,status=''){const root=document.documentElement;if(!dfx.info)return;root.dataset.director=phase;
- const n=/(\d+)\s+steps/.exec(status)?.[1],label=phase==='plan'&&n?`Planning ${n} steps`:DFX_LABEL[phase];
- const badge=$('#previewBadge');if(badge)badge.dataset.ai=phase==='done'?'Edit applied':`AI · ${label}`;
- if(dfx.frame){dfx.frame.style.setProperty('--dfx-p',DFX_PROG[phase]);const l=dfx.frame.querySelector('.dfx-hud-l');if(l)l.textContent=label}
+function dfxSet(phase,status='',{label:own,p}={}){const root=document.documentElement;if(!dfx.info)return;root.dataset.director=phase;
+ const n=/(\d+)\s+steps/.exec(status)?.[1],label=own||(phase==='plan'&&n?`Planning ${n} steps`:DFX_LABEL[phase]);
+ const badge=$('#previewBadge');if(badge)badge.dataset.ai=phase==='done'?(own||'Edit applied'):dfx.info.owner==='ext'?label:`AI · ${label}`;
+ if(dfx.frame){dfx.frame.style.setProperty('--dfx-p',p??DFX_PROG[phase]);const l=dfx.frame.querySelector('.dfx-hud-l');if(l)l.textContent=label}
  if(phase==='plan'||phase==='apply')dfxTypeText();
  const t=dfx.frame?.querySelector('.dfx-hud-t');if(phase!=='done'&&!dfx.timer&&t)dfx.timer=setInterval(()=>{t.textContent=`T+${((performance.now()-dfx.t0)/1000).toFixed(2)}s`},70)}
 /* Land on what changed: the touched track rows pulse, newly created clips grow in, intent chips tick off. */
@@ -1412,6 +1412,21 @@ function dfxEnd(newMsgs){if(!dfx.info)return;const root=document.documentElement
  clearInterval(dfx.timer);dfx.timer=0;clearInterval(dfx.typeT);dfx.typeT=-1;if(dfx.info.text){dfx.frame?.querySelectorAll('.dfx-type').forEach(e=>e.textContent=dfx.info.text)}
  dfxSet('done');const t=dfx.frame?.querySelector('.dfx-hud-t');if(t)t.textContent=`${((performance.now()-dfx.t0)/1000).toFixed(2)}s`;
  dfx.doneT=setTimeout(()=>{dfxClear();dfx.info=null},1400)}
+/* The same preview/timeline animation for work started outside the Director (caption styles: styling, transcribing,
+   syncing). The Director keeps priority: while it runs, these calls do nothing. */
+const fxApi={
+ start({chips=[],kinds=['general'],text='',rows=['video'],accent}={}){if(state.aiBusy)return false;dfxBuild();clearTimeout(dfx.doneT);dfxClear();const root=document.documentElement;
+  dfx.info={kinds,chips,text,rows,owner:'ext'};root.dataset.dfx=kinds.join(' ');root.dataset.dfxRows=rows.join(' ');
+  if(dfx.frame){dfx.frame.querySelector('.dfx-tray').innerHTML=chips.map(([g,l],i)=>`<span class="dfx-chip" style="--i:${i}"><b>${escapeHTML(g)}</b>${escapeHTML(l)}</span>`).join('');
+   const band=dfx.frame.querySelector('.dfx-k-caption');if(band){if(accent)band.style.setProperty('--dfx-hi',accent);else band.style.removeProperty('--dfx-hi')}}
+  dfx.t0=performance.now();dfxPlace();clearTimeout(dfx.guardT);dfx.guardT=setTimeout(()=>fxApi.cancel(),360000);return true},
+ set(phase,label,p){if(dfx.info?.owner==='ext')dfxSet(phase,'',{label,p})},
+ end(landed=[]){if(dfx.info?.owner!=='ext')return;const root=document.documentElement;if(landed.length)root.dataset.dfxLanded=landed.join(' ');
+  clearInterval(dfx.timer);dfx.timer=0;dfxSet('done','',{label:dfx.info.doneLabel});const t=dfx.frame?.querySelector('.dfx-hud-t');if(t)t.textContent=`${((performance.now()-dfx.t0)/1000).toFixed(2)}s`;
+  dfx.doneT=setTimeout(()=>{dfxClear();dfx.info=null},1400)},
+ done(label){if(dfx.info?.owner==='ext')dfx.info.doneLabel=label},
+ cancel(){if(dfx.info?.owner!=='ext')return;dfxClear();dfx.info=null},
+ active:()=>dfx.info?.owner==='ext'};
 const FOOTAGE_INTENT=/\b(?:remove|cut|delete|trim|drop|skip|get rid of)\b[^.]{0,30}\b(?:silences?|silent parts?|quiet (?:parts?|bits?|gaps?)|pauses?|dead air|gaps?|ums?)\b|\b(?:tighten (?:the|my) edit|jump ?cuts?|scene (?:cuts?|changes?|detection)|split (?:it )?(?:at|on|by|into) (?:the )?scenes?|cut (?:it )?(?:at|on) (?:the )?scenes?|highlights?(?: reel)?|best (?:moments|parts|bits)|recap|beat (?:cuts?|sync)|cut (?:to|on) the (?:beat|music)|sync (?:to|with) the (?:beat|music)|transcri\w*|auto[- ]?captions?|automatic captions?|captions? (?:from|for) (?:the )?(?:speech|audio|voice|dialogue|what (?:i|they) say)|caption (?:the|my) (?:video|speech|voice)|generate (?:the )?captions?|subtitles? (?:from|for) (?:the )?(?:speech|audio)|analy[sz]e (?:the |my )?(?:footage|video|clips?))\b/i;
 /* Auto captions from speech: one tap. Transcribes only the speech on the timeline (see src/speech.mjs), then
    places captions phrased at sentence ends and pauses. Progress and the result appear in the Director. */
@@ -2063,7 +2078,7 @@ window.ReplotreEditor={ready:false,
  seekSource:(id,time)=>{let cursor=0;for(const c of state.clips){if(c.mediaId===id&&time>=c.in&&time<c.out){state.selectedClipId=c.id;seek(cursor+(time-c.in)/c.speed);renderTimeline();return}cursor+=clipDuration(c)}toast('This moment is outside the timeline. Add this scene to view it.')},
  addSourceRange:(id,start,end)=>{const media=getMedia(id);if(!media||media.kind!=='video')return;applyMutation(()=>{const c={id:uid('clip'),name:media.name,kind:'video',mediaId:id,in:Math.max(0,start),out:Math.min(media.duration,end),speed:1,volume:1,brightness:100,saturation:100};state.clips.push(c);state.selectedClipId=c.id},'Scene added to timeline')},
  notify:toast,closeModal,checkAI,saveLocal:saveState,downloadProject,defaultData:()=>JSON.parse(snapshot()),
- redraw:()=>{lastPreviewKey='';drawPreview()},
+ redraw:()=>{lastPreviewKey='';drawPreview()},fx:fxApi,
  template:{
   get:()=>state.template,playhead:()=>state.playhead,
   context:()=>({duration:totalDuration(),aspect:state.aspect,title:(state.texts.find(t=>t.kind!=='caption')?.text||'').replace(/\s+/g,' ').trim(),script:state.script||'',words:[],beats:(state.markers||[]).map(m=>m.t).sort((a,b)=>a-b)}),
