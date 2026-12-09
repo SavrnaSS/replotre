@@ -1473,10 +1473,10 @@ function syncAttachments(){let changed=false;for(const a of state.attach){if(a.s
   if(j.status==='done'&&j.media){a.status='ready';a.mediaId=j.media.id;a.duration=j.media.duration||a.duration;changed=true}else if(j.status==='error'||j.status==='cancelled'){a.status='error';a.error=j.error||'Upload failed';changed=true}}
  if(changed&&state.rightTab==='ai')renderRightPanel()}
 // A small JPEG of the picture (or a frame ~10% into a video): the chip thumbnail, the thread thumbnail and what Claude sees.
-function attachFrame(file,kind){return new Promise(res=>{const url=URL.createObjectURL(file),done=(src,w,h,dur)=>{let out=null;try{if(src&&w&&h){const shot=(max,q)=>{const s=Math.min(1,max/Math.max(w,h)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(w*s));cv.height=Math.max(1,Math.round(h*s));cv.getContext('2d').drawImage(src,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',q)};out={vision:shot(448,.72),thumb:shot(112,.7),duration:dur||null}}}catch{}URL.revokeObjectURL(url);res(out)};
+function attachFrame(file,kind){return new Promise(res=>{const remote=typeof file==='string',url=remote?file:URL.createObjectURL(file),done=(src,w,h,dur)=>{let out=null;try{if(src&&w&&h){const shot=(max,q)=>{const s=Math.min(1,max/Math.max(w,h)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(w*s));cv.height=Math.max(1,Math.round(h*s));cv.getContext('2d').drawImage(src,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',q)};out={vision:shot(448,.72),thumb:shot(112,.7),duration:dur||null}}}catch{}if(!remote)URL.revokeObjectURL(url);res(out)};
  const to=setTimeout(()=>done(null),6000);
- if(kind==='image'){const im=new Image();im.onload=()=>{clearTimeout(to);done(im,im.naturalWidth,im.naturalHeight)};im.onerror=()=>{clearTimeout(to);done(null)};im.src=url;return}
- const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.onloadedmetadata=()=>{v.currentTime=Math.min(Math.max(.1,(v.duration||1)*.1),3)};v.onseeked=()=>{clearTimeout(to);done(v,v.videoWidth,v.videoHeight,v.duration)};v.onerror=()=>{clearTimeout(to);done(null)};v.src=url})}
+ if(kind==='image'){const im=new Image();if(remote&&!/^(data|blob):/.test(url))im.crossOrigin='anonymous';im.onload=()=>{clearTimeout(to);done(im,im.naturalWidth,im.naturalHeight)};im.onerror=()=>{clearTimeout(to);done(null)};im.src=url;return}
+ const v=document.createElement('video');if(remote&&!/^(data|blob):/.test(url))v.crossOrigin='anonymous';v.muted=true;v.playsInline=true;v.preload='auto';v.onloadedmetadata=()=>{v.currentTime=Math.min(Math.max(.1,(v.duration||1)*.1),3)};v.onseeked=()=>{clearTimeout(to);done(v,v.videoWidth,v.videoHeight,v.duration)};v.onerror=()=>{clearTimeout(to);done(null)};v.src=url})}
 function attachFiles(files){const list=[...(files||[])].filter(f=>{const k=mediaKindOf(f);return k==='image'||k==='video'});
  if(!list.length){toast('Attach images or videos');return}
  const room=ATTACH_MAX-state.attach.length;if(room<=0){toast(`Up to ${ATTACH_MAX} attachments per message`);return}
@@ -1489,6 +1489,21 @@ function attachFiles(files){const list=[...(files||[])].filter(f=>{const k=media
  // the import queue made one job per file; tie each chip to its job
  for(const a of items){const f=take[items.indexOf(a)];a.job=importJobs.find(j=>j.file===f)||null;if(!a.job){a.status='error';a.error='Could not import'}}
  syncAttachments();setTimeout(()=>$('#chatInput')?.focus(),0)}
+// A clip already in the library, dragged onto the Director: no upload, just a chip (and a frame for Claude when the poster allows).
+function attachExisting(id){if(String(id).startsWith('demo:')){toast('Samples can’t be attached. Drag it onto the timeline instead.');return}
+ const m=getMedia(id);if(!m||(m.kind!=='image'&&m.kind!=='video')){toast('Attach a video or image');return}
+ const dup=state.attach.find(a=>a.mediaId===id);if(dup){document.querySelector(`.dr-att[data-att="${dup.id}"]`)?.animate?.([{transform:'scale(1)'},{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:320});toast(`${m.name} is already attached`);return}
+ if(state.attach.length>=ATTACH_MAX){toast(`Up to ${ATTACH_MAX} attachments per message`);return}
+ const poster=m.kind==='image'?m.url:(m.analysis?.thumbnail||posterCache.get(m.id)||null);
+ const a={id:uid('att'),name:m.name,kind:m.kind,status:'ready',mediaId:m.id,duration:m.duration||null,thumb:poster||null,fromLibrary:true};
+ state.attach.push(a);state.rightTab='ai';if(innerWidth<=980&&!$('#rightPanel')?.classList.contains('is-open'))document.querySelector('#mobileAI')?.click();renderRightPanel();
+ const src=poster||m.url;if(src)attachFrame(src,poster?'image':m.kind).then(fr=>{if(fr){a.thumb=fr.thumb;a.vision=fr.vision}if(state.attach.includes(a)&&state.rightTab==='ai')renderRightPanel()});
+ setTimeout(()=>$('#chatInput')?.focus(),0)}
+const directorDropTarget=t=>!!t?.closest?.('.dr-compose,.dr-thread,.dr-header')&&!state.aiBusy&&!state.serverBusy;
+function setDirectorDrop(on,kind){const c=document.querySelector('.dr-compose');if(c){c.classList.toggle('is-drop',!!on);if(on)c.dataset.drop=kind;else delete c.dataset.drop}}
+// Library tiles dragged over the Director: highlight it, and attach on drop (never paste the media id as text).
+document.addEventListener('dragover',e=>{if(!dragMediaId)return;const on=directorDropTarget(e.target);setDirectorDrop(on,'lib');if(on){e.preventDefault();e.dataTransfer.dropEffect='copy'}},true);
+document.addEventListener('drop',e=>{if(!dragMediaId||!directorDropTarget(e.target))return;e.preventDefault();e.stopPropagation();const id=dragMediaId;dragMediaId=null;setDirectorDrop(false);document.body.classList.remove('is-media-drag');$('#timelineSection')?.classList.remove('media-drop-ready');attachExisting(id)},true);
 function attachPlacement(prompt){const p=prompt.toLowerCase(),sel=selectedClip(),secs=/(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds)\b/.exec(p);const dur=secs?+secs[1]:null;
  if(/\b(start|beginning|begin|intro|opening|first)\b/.test(p))return {place:'start',dur,where:'at the start'};
  if(/\b(here|playhead|right now|this point|this moment|current (?:time|frame))\b/.test(p))return {place:'playhead',dur,where:'at the playhead'};
@@ -1899,8 +1914,8 @@ $('#tracks').addEventListener('drop',e=>{e.preventDefault();if(dragMediaId){cons
   const r=thumb.getBoundingClientRect();hoverFrac=clamp((e.clientX-r.left)/r.width,0,1);thumb.style.setProperty('--scrub',`${hoverFrac*100}%`);
   if(hoverFrame===null)hoverFrame=requestAnimationFrame(()=>{hoverFrame=null;if(hoverCard!==card)return;const d=v.duration||m.duration||0;if(d&&v.readyState>=1){try{v.currentTime=Math.min(d-.05,hoverFrac*d)}catch(err){}}})});
  panel.addEventListener('pointerleave',stop);
- panel.addEventListener('dragstart',e=>{const card=e.target.closest('.asset-card[data-action="add-media"],.asset-card[data-action="add-demo"]');if(!card)return;stop();dragMediaId=card.dataset.action==='add-demo'?`demo:${card.dataset.index}`:card.dataset.id;e.dataTransfer.setData('text/plain',dragMediaId);e.dataTransfer.effectAllowed='copy';card.classList.add('dragging');$('#timelineSection').classList.add('media-drop-ready')});
- panel.addEventListener('dragend',e=>{const card=e.target.closest&&e.target.closest('.asset-card');if(card)card.classList.remove('dragging');$('#timelineSection').classList.remove('media-drop-ready');setTimeout(()=>{dragMediaId=null},0)});
+ panel.addEventListener('dragstart',e=>{const card=e.target.closest('.asset-card[data-action="add-media"],.asset-card[data-action="add-demo"]');if(!card)return;stop();dragMediaId=card.dataset.action==='add-demo'?`demo:${card.dataset.index}`:card.dataset.id;e.dataTransfer.setData('text/plain',dragMediaId);e.dataTransfer.effectAllowed='copy';card.classList.add('dragging');if(!dragMediaId.startsWith('demo:'))document.body.classList.add('is-media-drag');$('#timelineSection').classList.add('media-drop-ready')});
+ panel.addEventListener('dragend',e=>{const card=e.target.closest&&e.target.closest('.asset-card');if(card)card.classList.remove('dragging');document.body.classList.remove('is-media-drag');setDirectorDrop(false);$('#timelineSection').classList.remove('media-drop-ready');setTimeout(()=>{dragMediaId=null},0)});
 }
 let dragMediaId=null;
 let trimDrag=null;
@@ -1992,8 +2007,8 @@ let trimDrag=null;
 {let depth=0,hideTimer=null;const overlay=document.createElement('div');overlay.className='drop-overlay';overlay.setAttribute('aria-hidden','true');
  overlay.innerHTML=`<div class="do-card"><span class="do-icon">${ico('cloud-upload')}</span><strong class="do-title">Drop to import</strong><small>Videos, images, audio · whole folders too</small></div>`;document.body.append(overlay);
  const isFileDrag=e=>!dragMediaId&&[...(e.dataTransfer?.types||[])].includes('Files');
- const onDirector=t=>!!t?.closest?.('.dr-compose,.dr-thread,.dr-header')&&!state.aiBusy&&!state.serverBusy;
- const mark=target=>{$('#previewEmpty')?.classList.toggle('is-drag',!!target?.closest?.('#previewEmpty'));document.querySelector('.dr-compose')?.classList.toggle('is-drop',onDirector(target));document.body.classList.toggle('is-director-drop',onDirector(target));$$('.upload-zone').forEach(z=>z.classList.toggle('drag-over',!!target&&z.contains(target)))};
+ const onDirector=directorDropTarget;
+ const mark=target=>{$('#previewEmpty')?.classList.toggle('is-drag',!!target?.closest?.('#previewEmpty'));setDirectorDrop(onDirector(target),'file');document.body.classList.toggle('is-director-drop',onDirector(target));$$('.upload-zone').forEach(z=>z.classList.toggle('drag-over',!!target&&z.contains(target)))};
  const hide=()=>{depth=0;clearTimeout(hideTimer);document.body.classList.remove('is-file-drag','is-director-drop');mark(null)};
  document.addEventListener('dragenter',e=>{if(!isFileDrag(e))return;e.preventDefault();if(!depth++){const n=[...(e.dataTransfer.items||[])].filter(i=>i.kind==='file').length;overlay.querySelector('.do-title').textContent=n>1?`Drop to import ${n} items`:'Drop to import';document.body.classList.add('is-file-drag')}});
  document.addEventListener('dragover',e=>{if(!isFileDrag(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';document.body.classList.add('is-file-drag');mark(e.target);clearTimeout(hideTimer);hideTimer=setTimeout(hide,350)});

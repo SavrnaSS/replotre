@@ -283,3 +283,10 @@ body.is-director-drop .drop-overlay::before,body.is-director-drop .do-card{opaci
 
 .timeline-footer{gap:14px}
 .timeline-footer>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* a library clip is being dragged: the Director is a valid target too */
+body.is-media-drag .dr-compose:not(.is-drop) .dr-box{border-style:dashed!important;border-color:#f0b98199!important;animation:dr-lib-pulse 1.4s ease-in-out infinite}
+@keyframes dr-lib-pulse{0%,100%{box-shadow:0 0 0 0 #f0b98100}50%{box-shadow:0 0 0 4px #f0b98126}}
+.dr-compose.is-drop[data-drop="lib"] .dr-box::after{content:'Drop to attach to your message'}
+.dr-compose.is-drop .dr-box{transform:scale(1.01);transition:transform .15s var(--dfx-ease),box-shadow .15s}
+@media (prefers-reduced-motion:reduce){body.is-media-drag .dr-compose .dr-box{animation:none}.dr-compose.is-drop .dr-box{transform:none}}
