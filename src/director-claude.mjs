@@ -130,8 +130,10 @@ export function keepTitlesOffCaptions(ops,project){let moved=null;
   if(o?.type==='style_texts'&&o.position){const ids=new Set(o.ids||[]);for(const t of project.texts||[])if(ids.has(t.id)&&t.kind!=='caption'){fix(o,o.position,typeof o.start==='number'?o.start:t.start,typeof o.duration==='number'?o.duration:t.duration);break}}}
  return moved}
 function noteMove(msg,to){const where=to==='center'?'in the center':'at the top';
- const fixed=msg.replace(/\b(?:at|to|on|near|along) the (?:bottom|top|center|centre|middle)(?: (?:of the )?(?:frame|screen|video))?\b/gi,where);
- return fixed!==msg?fixed:`${msg} I placed it ${where} so it doesn't cover your captions.`.trim()}
+ // Keep Claude's first sentence (what was added), correct where it went once, then say why: later sentences reasoned about the old spot.
+ const first=(msg.match(/^.*?[.!?](?=\s|$)/)?.[0]||msg).trim(),fixed=first.replace(/\b(?:at|to|on|near|along|in) the (?:bottom|top|center|centre|middle)(?: (?:of the )?(?:frame|screen|video))?\b/i,where);
+ const end=/[.!?]$/.test(fixed)?fixed:`${fixed}.`;
+ return fixed!==first?`${end} That keeps it clear of your captions.`:`${end} I put it ${where} so it doesn't cover your captions.`}
 
 /* Frames of the edit itself, for requests about what's on screen: placing titles, text, overlays, looks.
    Up to 3 analysis frames (480px JPEGs the footage analysis already saved), nearest to the start, the playhead
