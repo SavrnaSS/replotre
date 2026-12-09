@@ -1,6 +1,7 @@
 /** AI credits: one daily allowance for everything AI, charged by what each action really costs.
  *  1 credit = $0.001 of provider cost, always rounded up, so a plan's worst case is limit × 30 × $0.001 a month
- *  (Creator 150/day → $4.50, Pro 375/day → $11.25): at least 50% margin even on yearly prices.
+ *  (Creator 200/day → $6.00, Pro 500/day → $15.00). With a full storage bucket ($0.015/GB-month: $1.50 / $4.50)
+ *  that is $7.50 / $19.50 at most, about 65% margin even on yearly prices.
  *  Built-in Director edits cost nothing to run but still use 1 credit each, as one simple allowance. */
 export const CREDIT_USD=.001;
 // USD per million tokens: [input, output, cache read, cache write (5 min)]

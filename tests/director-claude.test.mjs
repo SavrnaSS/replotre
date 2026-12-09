@@ -41,7 +41,7 @@ test('credits charge real cost, rounded up, so a maxed-out plan keeps at least h
  assert.equal(transcriptionCredits(60),6);assert.equal(transcriptionCredits(0),0);assert.equal(transcriptionCredits(5),1);
  assert.ok(Math.abs(claudeCost('claude-sonnet-5-5',{input_tokens:1e6})-2)<1e-9);
  assert.equal(creditsFor(.0010000001),2);assert.equal(creditsFor(.001),1);
- for(const [limit,yearlyMonthly] of [[150,115/12],[375,278/12]])assert.ok(limit*30*.001<=yearlyMonthly*.5,`limit ${limit} keeps 50% margin`);
+ for(const [limit,yearlyMonthly] of [[200,276/12],[500,660/12]])assert.ok(limit*30*.001<=yearlyMonthly*.5,`limit ${limit} keeps 50% margin`);
 });
 
 test('director context sends the shared caption style once',()=>{
