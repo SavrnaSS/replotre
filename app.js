@@ -1620,14 +1620,16 @@ async function sendPrompt(message,direct=null){
    const history=state.messages.slice(Math.max(0,msgsBefore-9),msgsBefore-1).filter(m=>m.text).map(m=>({role:m.role,text:m.text.slice(0,400)})).filter((m,i,a)=>!i||m.text!==a[i-1].text).slice(-6);
       let plan;try{plan=await window.ReplotreCloud.plan({prompt,history,attachments:att.map(a=>({mediaId:a.mediaId||a.ref,kind:a.kind,name:a.name,duration:a.duration||null,image:a.vision||null,stats:a.stats||null}))})}catch(e){if(e.status===402){state.credits={...(state.credits||{}),used:state.credits?.limit??0,at:Date.now()};throw e}if(!e.status||e.status>=499||/connection lost/i.test(e.message)){aiDown=true;if(FOOTAGE_INTENT.test(prompt)&&!CAPTION_REMOVAL.test(prompt)){await runCloud();return true}setStatus('Planning your edit…');return false}throw e}
    if(att.length){try{await materializeAttachments(plan.operations,att)}catch(e){state.messages.push({role:'agent',text:e.message||'Couldn’t add the attachment to your video.',error:true});return true}}
-   const {local,server}=aiPlanToOps(plan),done=[];let undo=null;
+   const {local,server}=aiPlanToOps(plan),done=[];let undo=null,skipped=null;
    if(local.length){setStatus('Applying to your timeline…');checkpoint(prompt.length>48?prompt.slice(0,46)+'…':prompt);const pre=takeOverride();createdIds=[];const n=executeOps(local)||pre;const made=createdIds;createdIds=null;
     if(n){state.playhead=clamp(state.playhead,0,totalDuration());queueSave();refreshAll();syncMedia(true);done.push(...local);undo={undoLen:state.history.length,undoSeq:state.histSeq,created:made};state.lastTouched=local.some(o=>/text/.test(o.type))?'text':'clip'}
     else{state.history.pop();state.historyLabels?.pop();state.histSeq--;updateHistoryButtons()}}
    if(server.length){setStatus('Analyzing your footage…');await window.ReplotreIntelligence?.preparePrompt?.(prompt);setStatus('Applying to your timeline…');
-    const r=await window.ReplotreCloud.direct({operations:server.map(({summary,...o})=>o)});if(r.changed){done.push(...server);undo=null}}
+    // A footage step that can't run (e.g. a clip isn't transcribed) must not hide what was already applied.
+    try{const r=await window.ReplotreCloud.direct({operations:server.map(({summary,...o})=>o)});if(r.changed){done.push(...server);undo=null}}
+    catch(e){if(!done.length)throw e;skipped={what:server.map(o=>o.summary||opLabel(o)?.[1]).filter(Boolean).join(', ')||'one step',why:e.message||'it couldn’t run'}}}
    if(plan.credits?.limit!=null)state.credits={used:plan.credits.used,limit:plan.credits.limit,at:Date.now()};
-   const asked=(plan.operations||[]).length,text=(plan.message||'Done.').trim()+creditNote();
+   const asked=(plan.operations||[]).length,text=(plan.message||'Done.').trim()+(skipped?` Skipped: ${skipped.what.replace(/\.$/,'')}. ${skipped.why}`:'')+creditNote();
    state.messages.push(done.length?{role:'agent',text:`${text}${/undo/i.test(text)?'':' Say “undo” to go back.'}`,ops:done,...(undo||{}),suggest:plan.suggestions?.length?plan.suggestions:undefined}
     :asked?{role:'agent',text:'I couldn’t apply that to this timeline. Try selecting the clip or text you mean.',error:true}
     :{role:'agent',text,suggest:plan.suggestions?.length?plan.suggestions:undefined,info:true});
