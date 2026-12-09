@@ -1498,7 +1498,7 @@ const creditsLeft=()=>state.credits?.limit!=null?Math.max(0,state.credits.limit-
 const creditNote=()=>{const n=creditsLeft();return n<=15&&n!==Infinity?` (${n} AI credit${n===1?'':'s'} left today)`:''};
 /* ---------- Director attachments: drop, paste or pick images/videos; Claude sees a small frame of each and places them ---------- */
 const ATTACH_MAX=4;
-const canSend=()=>!state.aiBusy&&!state.serverBusy&&!state.attach.some(a=>a.status==='importing'||a.status==='reading')&&(!!(state.chatDraft||'').trim()||state.attach.some(a=>a.status==='ready'));
+const canSend=()=>!state.aiBusy&&!state.serverBusy&&!state.attach.some(a=>a.status==='importing')&&(!!(state.chatDraft||'').trim()||state.attach.some(a=>a.status==='ready'));
 function attachMarkup(){if(!state.attach.length)return '';const fmt=s=>s?`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`:'';
  return `<div class="dr-atts" role="list" aria-label="Attachments">${state.attach.map(a=>`<span class="dr-att is-${a.status}" role="listitem" data-att="${a.id}" style="--p:${Math.round((a.progress||0)*100)}%" title="${escapeHTML(a.name)}${a.local&&!a.mediaId?' · on this device only; uploaded only if it goes into your video':''}${a.error?` · ${escapeHTML(a.error)}`:''}">${a.local&&!a.mediaId?`<i class="dr-att-local" aria-hidden="true">${ico('lock')}</i>`:''}${a.thumb?`<img src="${escapeHTML(a.thumb)}" alt="">`:`<span class="dr-att-ph">${ico(a.kind==='video'?'film':'image')}</span>`}${a.kind==='video'?`<i class="dr-att-dur">${ico('play')}${fmt(a.duration)}</i>`:''}${a.status==='importing'?'<b class="dr-att-prog"></b>':''}${a.status==='reading'?`<i class="dr-att-study">${a.kind==='video'?'Studying…':'Reading…'}</i>`:''}${a.status==='error'?`<b class="dr-att-err">${ico('alert-triangle')}</b>`:''}<button class="dr-att-x" data-action="attach-remove" data-id="${a.id}" aria-label="Remove ${escapeHTML(a.name)}">${ico('x')}</button></span>`).join('')}</div>`}
 function paintAttachProgress(){for(const a of state.attach){if(a.status!=='importing'||!a.job)continue;a.progress=a.job.status==='reading'?.08:a.job.progress||0;const el=document.querySelector(`.dr-att[data-att="${a.id}"]`);if(el)el.style.setProperty('--p',`${Math.round(a.progress*100)}%`)}}
@@ -1545,7 +1545,7 @@ function attachFiles(files){const list=[...(files||[])].filter(f=>{const k=media
  // Files stay on this device: Claude gets one small frame with the request, nothing is uploaded or added to the
  // library. Only if the Director puts the file into the video is it uploaded (exports render from the server).
  for(const a of items){a.local=true;a.ref=`local:${a.id}`}
- items.forEach(a=>readAttachment(a.file,a.kind).then(fr=>{if(fr){a.thumb=fr.thumb;a.vision=fr.vision;a.stats=fr.stats||null;a.duration=a.duration||fr.duration}a.status='ready';if(state.attach.includes(a)&&state.rightTab==='ai')renderRightPanel()}));
+ items.forEach(a=>readAttachment(a.file,a.kind).then(fr=>{if(fr){a.thumb=fr.thumb;a.vision=fr.vision;a.stats=fr.stats||null;a.duration=a.duration||fr.duration}attachReady(a)}));
  setTimeout(()=>$('#chatInput')?.focus(),0)}
 // Upload a device-only attachment the moment it is used in the video; resolves to its library id.
 const localUploads=new Map();
@@ -1560,14 +1560,17 @@ async function materializeAttachments(ops,att){const byRef=new Map(att.filter(a=
  if(!need.length)return;const setStatus=t=>{state.aiStatus=t;const el=$('.dr-think-text');if(el)el.textContent=t};setStatus(`Adding ${need.length===1?byRef.get(need[0].mediaId).name:`${need.length} files`} to your video…`);
  for(const o of need)o.mediaId=await uploadLocalAttachment(byRef.get(o.mediaId))}
 // A clip already in the library, dragged onto the Director: no upload, just a chip (and a frame for Claude when the poster allows).
+// An attachment finished reading: show it, and send the message that was waiting for it.
+function attachReady(a){a.status='ready';if(!state.attach.includes(a))return;if(state.rightTab==='ai')renderRightPanel();
+ if(state.sendWhenRead&&!state.attach.some(x=>x.status==='reading'||x.status==='importing')){state.sendWhenRead=false;if(canSend())sendPrompt()}}
 function attachExisting(id){if(String(id).startsWith('demo:')){toast('Samples can’t be attached. Drag it onto the timeline instead.');return}
  const m=getMedia(id);if(!m||(m.kind!=='image'&&m.kind!=='video')){toast('Attach a video or image');return}
  const dup=state.attach.find(a=>a.mediaId===id);if(dup){document.querySelector(`.dr-att[data-att="${dup.id}"]`)?.animate?.([{transform:'scale(1)'},{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:320});toast(`${m.name} is already attached`);return}
  if(state.attach.length>=ATTACH_MAX){toast(`Up to ${ATTACH_MAX} attachments per message`);return}
  const poster=m.kind==='image'?m.url:(m.analysis?.thumbnail||posterCache.get(m.id)||null);
- const a={id:uid('att'),name:m.name,kind:m.kind,status:'ready',mediaId:m.id,duration:m.duration||null,thumb:poster||null,fromLibrary:true};
+ const a={id:uid('att'),name:m.name,kind:m.kind,status:m.kind==='video'&&m.url?'reading':'ready',mediaId:m.id,duration:m.duration||null,thumb:poster||null,fromLibrary:true};
  state.attach.push(a);state.rightTab='ai';if(innerWidth<=980&&!$('#rightPanel')?.classList.contains('is-open'))document.querySelector('#mobileAI')?.click();renderRightPanel();
- const study=m.kind==='video'&&m.url?studyVideo(m.url):Promise.resolve(null),src=poster||m.url;study.then(r=>r||(src?attachFrame(src,poster?'image':m.kind):null)).then(fr=>{if(fr){a.thumb=fr.thumb||a.thumb;a.vision=fr.vision;a.stats=fr.stats||null}if(state.attach.includes(a)&&state.rightTab==='ai')renderRightPanel()});
+ const study=m.kind==='video'&&m.url?studyVideo(m.url):Promise.resolve(null),src=poster||m.url;study.then(r=>r||(src?attachFrame(src,poster?'image':m.kind):null)).catch(()=>null).then(fr=>{if(fr){a.thumb=fr.thumb||a.thumb;a.vision=fr.vision;a.stats=fr.stats||null}attachReady(a)});
  setTimeout(()=>$('#chatInput')?.focus(),0)}
 const directorDropTarget=t=>!!t?.closest?.('.dr-compose,.dr-thread,.dr-header')&&!state.aiBusy&&!state.serverBusy;
 function setDirectorDrop(on,kind){const c=document.querySelector('.dr-compose');if(c){c.classList.toggle('is-drop',!!on);if(on)c.dataset.drop=kind;else delete c.dataset.drop}}
@@ -1599,7 +1602,7 @@ async function sendPrompt(message,direct=null){
  const typed=(message??$('#chatInput')?.value??'').trim(),att=message===undefined&&!direct?state.attach.filter(a=>a.status==='ready'):[];
  // Undo/redo is always the built-in history, never a request to Claude, even with files attached (they stay in the box).
  if(!direct&&typed&&!state.aiBusy&&!state.serverBusy&&state.editingMsg==null){const hi=historyIntent(typed)||historyIntent(normalizePrompt(typed).text);if(hi){if(message===undefined){state.chatDraft='';const i=$('#chatInput');if(i)i.value=''}state.messages.push({role:'user',text:typed});runHistoryIntent(hi.kind,hi.n,hi.loose);return}}
- if(message===undefined&&state.attach.some(a=>a.status==='importing'||a.status==='reading')){toast('Still reading your attachment. Send again in a moment.');return}
+ if(message===undefined&&state.attach.some(a=>a.status==='importing'||a.status==='reading')){if(state.attach.some(a=>a.status==='reading')&&(state.chatDraft||'').trim()){state.sendWhenRead=true;toast('Studying your attachment. I’ll send this as soon as it’s ready.')}else toast('Still reading your attachment. Send again in a moment.');return}
  const prompt=typed||(att.length?(att.length>1?'Add these to my timeline':'Add this to my timeline'):'');if(!prompt||state.aiBusy||state.serverBusy)return;
  if(att.length){if(message===undefined)state.chatDraft='';state.attach=[];return sendWithAttachments(prompt,att)}
  if(message===undefined&&state.editingMsg!=null){const i=state.editingMsg;state.chatDraft=state.draftBeforeEdit||'';state.draftBeforeEdit='';return resendEditedPrompt(i,prompt)}
