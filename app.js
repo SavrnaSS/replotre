@@ -1038,7 +1038,11 @@ function executeOps(ops){let count=0,lastIns=null;for(const op of ops){try{if(!o
   else if(op.place==='before'||op.place==='after'){const j=state.clips.findIndex(x=>x.id===op.clipId);if(j>=0)idx=op.place==='before'?j:j+1}
   else if((op.place==='playhead'||op.place==='at')&&state.clips.length){const t=op.place==='at'?clamp(op.at??0,0,totalDuration()):state.playhead,hit=timelineAt(t);
    if(hit){const off=t-hit.start;if(off<=.15)idx=hit.index;else if(off>=clipDuration(hit.clip)-.15)idx=hit.index+1;else{executeOps([{type:'split_clip',at:t}]);idx=hit.index+1}}}
-  state.clips.splice(idx,0,cl);state.selectedClipId=cl.id;state.selectedTextId=null;createdIds?.push(cl.id);lastIns={key,id:cl.id};count++;break}
+  state.clips.splice(idx,0,cl);state.selectedClipId=cl.id;state.selectedTextId=null;createdIds?.push(cl.id);lastIns={key,id:cl.id};count++;
+  // Ripple: text after the insert point moves with the footage, so captions stay on the words they belong to.
+  {const P=clipStartTime(cl.id),dur=clipDuration(cl);for(const t of state.texts){const end=t.start+t.duration;if(t.start>=P-.01)t.start+=dur;
+   else if(end>P+.01){if(t.kind==='caption'){if(end-P>P-t.start)t.start+=dur;else t.duration=Math.max(.2,P-t.start)}else t.duration+=dur}}}
+  break}
  case 'texts_set':{const ids=new Set(op.ids||[]);let n=0;for(const t of state.texts){if(!ids.has(t.id))continue;n++;const s0={...(op.set||{})};if(s0._clearXY){delete t.x;delete t.y}delete s0._clearXY;Object.assign(t,s0);if(op.mul?.fontSize)t.fontSize=Math.round(clamp((t.fontSize||(t.kind==='caption'?28:44))*op.mul.fontSize,12,100))}if(n)count++;break}
  case 'edit_texts':{let n=0;for(const e of op.edits||[]){const t=state.texts.find(x=>x.id===e.id);if(t&&typeof e.text==='string'&&e.text.trim()){t.text=e.text.slice(0,400);n++}}if(n){count++;const last=op.edits[op.edits.length-1];state.selectedTextId=last.id;state.selectedClipId=null}break}
  case 'remove_texts':{const ids=new Set(op.ids||[]);const before=state.texts.length;state.texts=state.texts.filter(t=>!ids.has(t.id));if(ids.has(state.selectedTextId))state.selectedTextId=null;if(state.texts.length!==before)count++;break}
