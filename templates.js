@@ -537,11 +537,21 @@ function traits(d){const D=CAP_DESIGNS[d.design]||CAP_DESIGNS.pop;
 function tryAccents(d){return [...new Set([d.style.accent,'#c6f432','#ffd60a','#ff3d8b','#2f7bff','#ff6b2c','#ffffff'].map(c=>c.toLowerCase()))].slice(0,7)}
 function refreshTry(){const el=document.querySelector('.tpl-detail');if(!el)return;const d=Catalog.get(el.dataset.id);if(!d)return;
  for(const it of SW.items.values())if(it.cv.dataset.detail&&it.cv.isConnected){const sp=swatchSpec(it.cv.dataset.tpl,'detail');if(sp){it.sp=sp;it.state=0;it.t0=performance.now()/1000;paintSwatch(it)}}
- el.querySelectorAll('[data-tpl-action="try-accent"]').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.value===(ui.tryAccent||d.style.accent).toLowerCase())));
- el.querySelectorAll('[data-tpl-action="try-font"]').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.value===(ui.tryFont||''))));
+ el.querySelectorAll('[data-tpl-action="try-accent"]').forEach(b=>{const on=b.dataset.value===(ui.tryAccent||d.style.accent).toLowerCase();b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1});
+ el.querySelectorAll('[data-tpl-action="try-font"]').forEach(b=>{const on=b.dataset.value===(ui.tryFont||'');b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1});
+ placeSegInd(el);const rs=el.querySelector('.tpl-try-reset');if(rs)rs.hidden=!(ui.tryAccent||ui.tryFont||ui.tryText);
  const custom=el.querySelector('[data-tpl-try="accent"]');if(custom&&document.activeElement!==custom)custom.value=ui.tryAccent||d.style.accent;
  el.querySelector('.tpl-try-custom')?.style.setProperty('--c',ui.tryAccent&&!tryAccents(d).includes(ui.tryAccent)?ui.tryAccent:'');
  const clr=el.querySelector('[data-tpl-action="try-clear"]');if(clr)clr.hidden=!ui.tryText;const note=el.querySelector('.tpl-try-note');if(note)note.hidden=!(ui.tryAccent||ui.tryFont)}
+// Typeface row: a highlight that slides to the chosen option (and follows the grid when it wraps on phones).
+function placeSegInd(root){const g=root?.querySelector('.tpl-try-fonts');if(!g)return;const ind=g.querySelector('.tpl-seg-ind'),b=g.querySelector('[aria-checked="true"]');if(!ind||!b)return;
+ ind.style.transform=`translate3d(${b.offsetLeft}px,${b.offsetTop}px,0)`;ind.style.width=`${b.offsetWidth}px`;ind.style.height=`${b.offsetHeight}px`;
+ if(!g._ro){g._ro=new ResizeObserver(()=>{g.classList.add('no-anim');placeSegInd(root);requestAnimationFrame(()=>g.classList.remove('no-anim'))});g._ro.observe(g)}}
+function pulseSwatch(){const t=document.querySelector('.tpl-detail .tpl-detail-media .tpl-thumb');t?.animate?.([{transform:'scale(.985)'},{transform:'scale(1)'}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'})}
+// Arrow keys move through a radio group (colours, typefaces) instead of switching styles.
+function radioKeys(e){const g=e.target.closest?.('.tpl-detail [role="radiogroup"]');if(!g||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return false;
+ const items=[...g.querySelectorAll('[role="radio"]')],i=items.indexOf(e.target.closest('[role="radio"]'));if(i<0)return false;e.preventDefault();
+ const n=e.key==='Home'?0:e.key==='End'?items.length-1:(i+(e.key==='ArrowRight'||e.key==='ArrowDown'?1:-1)+items.length)%items.length;items[n].focus();items[n].click();return true}
 function onTryInput(ev){const t=ev.target;if(t.dataset.tplTry==='text'){ui.tryText=t.value.replace(/\s+/g,' ').slice(0,60);refreshTry()}else if(t.dataset.tplTry==='accent'){ui.tryAccent=t.value.toLowerCase();refreshTry()}}
 function detailMarkup(d){const current=E()?.template?.get?.()?.id===d.id;const inside=[...new Set((Catalog.build(d.id,{duration:12,title:'Preview'})?.elements||[]).map(e=>e.type))];
  const list=visibleIds(),i=list.indexOf(d.id);const ready=claudeReady()&&ui.claudeOn;
@@ -558,10 +568,10 @@ function detailMarkup(d){const current=E()?.template?.get?.()?.id===d.id;const i
    ${d.needsSubject?`<p class="tpl-detail-note">${ico('layers')}<span>Text sits behind the person. Separation runs on this device, so no frames are uploaded.</span></p>`:''}
    <dl class="tpl-traits">${traits(d).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
    <section class="tpl-try" aria-label="Try this style">
-    <h3>Try it</h3>
+    <div class="tpl-try-head"><h3>Try it</h3><button type="button" class="tpl-try-reset" data-tpl-action="try-reset" ${ui.tryAccent||ui.tryFont||ui.tryText?'':'hidden'}>${ico('rotate-ccw')}Reset</button></div>
     <label class="tpl-try-text">${ico('type')}<input type="text" maxlength="60" placeholder="Type a line to preview it in ${esc(d.name)}" value="${esc(ui.tryText)}" data-tpl-try="text" aria-label="Preview text" autocomplete="off" spellcheck="false"><button type="button" data-tpl-action="try-clear" aria-label="Clear preview text" ${ui.tryText?'':'hidden'}>${ico('x')}</button></label>
-    <div class="tpl-try-row" role="radiogroup" aria-label="Highlight colour">${tryAccents(d).map(c=>`<button type="button" role="radio" class="tpl-try-dot" style="--c:${c}" data-tpl-action="try-accent" data-value="${c}" aria-checked="${c===(ui.tryAccent||d.style.accent)}" aria-label="Highlight ${c}${c===d.style.accent?' (original)':''}"></button>`).join('')}<label class="tpl-try-dot tpl-try-custom" title="Any colour"><input type="color" value="${esc(ui.tryAccent||d.style.accent)}" data-tpl-try="accent" aria-label="Custom highlight colour"></label></div>
-    <div class="tpl-try-fonts" role="radiogroup" aria-label="Typeface">${[['','Style'],...Catalog.FONTS.map(f=>[f,f==='condensed'?'Bold':f[0].toUpperCase()+f.slice(1)])].map(([f,l])=>`<button type="button" role="radio" data-tpl-action="try-font" data-value="${f}" aria-checked="${(ui.tryFont||'')===f}"${f?` style="font-family:${esc(FONT_STACK[f])};font-weight:${f==='sans'?800:FONT_WEIGHT[f]}"`:''}>${l}</button>`).join('')}</div>
+    <div class="tpl-try-row" role="radiogroup" aria-label="Highlight colour">${tryAccents(d).map(c=>`<button type="button" role="radio" class="tpl-try-dot" style="--c:${c};--ck:${lum(c)>.45?'#111':'#fff'}" data-tpl-action="try-accent" data-value="${c}" aria-checked="${c===(ui.tryAccent||d.style.accent).toLowerCase()}" tabindex="${c===(ui.tryAccent||d.style.accent).toLowerCase()?0:-1}" title="${c===d.style.accent.toLowerCase()?'Original colour':c}" aria-label="Highlight ${c}${c===d.style.accent.toLowerCase()?' (original)':''}"></button>`).join('')}<label class="tpl-try-dot tpl-try-custom" title="Any colour"><input type="color" value="${esc(ui.tryAccent||d.style.accent)}" data-tpl-try="accent" aria-label="Custom highlight colour"></label></div>
+    <div class="tpl-try-fonts" role="radiogroup" aria-label="Typeface"><i class="tpl-seg-ind" aria-hidden="true"></i>${[['','Original'],...Catalog.FONTS.map(f=>[f,f==='condensed'?'Bold':f[0].toUpperCase()+f.slice(1)])].map(([f,l])=>`<button type="button" role="radio" data-tpl-action="try-font" data-value="${f}" aria-checked="${(ui.tryFont||'')===f}" tabindex="${(ui.tryFont||'')===f?0:-1}" title="${f?l:`The style's own typeface (${esc(traits(d)[2][1].split(' · ')[0])})`}"${f?` style="font-family:${esc(FONT_STACK[f])};font-weight:${f==='sans'?800:FONT_WEIGHT[f]}"`:''}>${l}</button>`).join('')}</div>
     <p class="tpl-try-note" ${ui.tryAccent||ui.tryFont?'':'hidden'}>${ico('check')}Your colour and typeface are used when you add this style.</p>
    </section>
    <div class="tpl-detail-actions"><button class="tpl-primary" type="button" data-tpl-action="apply" data-from="detail" data-id="${esc(d.id)}" ${ui.busy?'disabled':''}>${ui.busy===d.id?'<span class="tpl-spin"></span>Fitting…':`${ready?ico('sparkles')+' ':''}${current?'Re-apply':'Add captions'}${ready?' with AI':''}`}</button>
@@ -571,11 +581,11 @@ function visibleIds(){const scope=document.querySelector('.tpl-gallery')||panelR
 function openDetail(id){const d=Catalog.get(id);if(!d)return;let el=document.querySelector('.tpl-detail');const fresh=!el;
  if(fresh){el=document.createElement('div');el.className='tpl-detail';el._opener=document.activeElement;document.body.appendChild(el);el.addEventListener('click',onClick);
   el._inert=[...document.body.children].filter(n=>n!==el&&!n.inert);for(const n of el._inert)n.inert=true;el._overflow=document.body.style.overflow;document.body.style.overflow='hidden';
-  const onKey=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();closeDetail()}else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))return;e.preventDefault();stepDetail(e.key==='ArrowRight'?1:-1)}
+  const onKey=e=>{e.stopPropagation();if(radioKeys(e))return;if(e.key==='Escape'){e.preventDefault();closeDetail()}else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))return;e.preventDefault();stepDetail(e.key==='ArrowRight'?1:-1)}
    else if(e.key==='Tab'){const b=[...el.querySelectorAll('button:not(:disabled)')].filter(x=>x.getClientRects().length),f=b[0],l=b.at(-1);if(e.shiftKey&&document.activeElement===f){e.preventDefault();l?.focus()}else if(!e.shiftKey&&document.activeElement===l){e.preventDefault();f?.focus()}}};
   document.addEventListener('keydown',onKey,true);el._onKey=onKey}
  if(el.dataset.id!==id){ui.tryAccent=null;ui.tryFont=null}if(fresh)el.addEventListener('input',onTryInput);
- disposePreviews(el);el.dataset.id=id;el.innerHTML=detailMarkup(d);paintThumbs(el);mountSwatches(el);
+ disposePreviews(el);el.dataset.id=id;el.innerHTML=detailMarkup(d);el.querySelector('.tpl-try-fonts')?.classList.add('no-anim');requestAnimationFrame(()=>{placeSegInd(el);requestAnimationFrame(()=>el.querySelector('.tpl-try-fonts')?.classList.remove('no-anim'))});paintThumbs(el);mountSwatches(el);
  const entry=previewEntries.get(el.querySelector('video[data-tpl-video]'));if(entry){entry.manual=true;entry.ratio=1;reconcilePreviews()}
  (el.querySelector('.tpl-primary')||el.querySelector('.tpl-detail-sheet')).focus({preventScroll:true})}
 function stepDetail(step){const el=document.querySelector('.tpl-detail');if(!el)return;const ids=visibleIds(),i=ids.indexOf(el.dataset.id),next=ids[i+step];if(next)openDetail(next)}
@@ -709,8 +719,9 @@ function onClick(ev){const a=ev.target.closest('[data-tpl-action]');if(!a)return
  if(a.tagName==='SELECT'||a.type==='checkbox')return;
  switch(act){
   case 'apply':ev.stopPropagation();ui.pendingTune=a.dataset.from==='detail'&&(ui.tryAccent||ui.tryFont)?{id:a.dataset.id,accent:ui.tryAccent,font:ui.tryFont}:null;applyTemplate(a.dataset.id);break;
-  case 'try-accent':ui.tryAccent=a.dataset.value===Catalog.get(document.querySelector('.tpl-detail')?.dataset.id)?.style.accent.toLowerCase()?null:a.dataset.value;refreshTry();break;
-  case 'try-font':ui.tryFont=a.dataset.value||null;refreshTry();break;
+  case 'try-accent':ui.tryAccent=a.dataset.value===Catalog.get(document.querySelector('.tpl-detail')?.dataset.id)?.style.accent.toLowerCase()?null:a.dataset.value;refreshTry();pulseSwatch();break;
+  case 'try-font':ui.tryFont=a.dataset.value||null;refreshTry();pulseSwatch();break;
+  case 'try-reset':{ui.tryAccent=null;ui.tryFont=null;ui.tryText='';const i=document.querySelector('[data-tpl-try="text"]');if(i)i.value='';refreshTry();pulseSwatch();break}
   case 'try-clear':{ui.tryText='';const i=document.querySelector('[data-tpl-try="text"]');if(i){i.value='';i.focus()}refreshTry();break}
   case 'preview':ev.stopPropagation();togglePreview(a.closest('.tpl-card'));break;
   case 'filter':ui.filter=a.dataset.value;applyPanelFilter();break;

@@ -91,7 +91,7 @@ export function applyOperations(input,operations,analyses=new Map(),context={}){
 
 export function localDirector(prompt,project,context={}){
  const ops=[],s=prompt.toLowerCase(),first=project.clips[0]?.id;
- const removingCaptions=/\b(?:remove|delete|hide)\s+(?:(?:the|all|existing|my|these)\s+)*(?:captions?|subtitles?)\b/.test(s);
+ const removingCaptions=/\b(?:remove|delete|hide|clear|drop|erase|get rid of|turn off|switch off|take (?:off|away|out)|no more|disable|without)\b(?:(?!\b(?:and|add|then|plus|also|but|generate|create|make|put)\b)[^.?!,;]){0,28}?\b(?:captions?|subtitles?|subs)\b|\b(?:captions?|subtitles?)\s+(?:off|gone|away)\b|\bno\s+(?:captions?|subtitles?)\b/.test(s);
  if(/\b(vertical|portrait|reels?|tiktok|shorts?|9[:x]16)\b/.test(s))ops.push({type:'set_aspect',value:'9:16'});
  else if(/\b(landscape|wide|youtube|16[:x]9)\b/.test(s))ops.push({type:'set_aspect',value:'16:9'});
  else if(/\b(square|1[:x]1)\b/.test(s))ops.push({type:'set_aspect',value:'1:1'});

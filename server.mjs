@@ -328,7 +328,10 @@ const server=http.createServer(async(req,res)=>{
    const result=applyOperations(data,plan.operations,analyses,context);
    let saved=projectPublic(p);
    if(result.changed)saved=commitProject(db,hub,p,user,result.data,b.version,b.prompt?`Director: ${b.prompt.slice(0,100)}`:`Director: ${result.applied.join(', ')}`,String(b.clientId||'').slice(0,100));
-   const message=result.changed?`Applied ${result.applied.length} editing action${result.applied.length===1?'':'s'}. Your timeline is saved; undo is available.`:(plan.message||'The timeline already matches this edit.');
+   // Say what actually changed, e.g. "Added 14 captions timed to your speech. Say “undo” to go back."
+   const capsBefore=data.texts.filter(t=>t.kind==='caption').length,capsAfter=result.data.texts.filter(t=>t.kind==='caption').length,durOf=d=>d.clips.reduce((n,c)=>n+(c.out-c.in)/(c.speed||1),0),cut=Math.max(0,durOf(data)-durOf(result.data));
+   const said=[...new Set(result.applied)].map(t=>({auto_captions:`added ${capsAfter} caption${capsAfter===1?'':'s'} timed to your speech`,generate_script_captions:`added ${capsAfter} caption${capsAfter===1?'':'s'} from your script`,remove_silence:cut>.05?`cut ${cut.toFixed(1)}s of quiet gaps`:'removed the quiet gaps',split_scenes:`split the footage into ${result.data.clips.length} shots`,beat_sync:'cut to the beat',highlights:`built a ${durOf(result.data).toFixed(0)}s highlight reel`,set_caption_style:'restyled the captions',remove_text:capsBefore>capsAfter?`removed ${capsBefore-capsAfter} caption${capsBefore-capsAfter===1?'':'s'}`:'removed the text',set_aspect:`set the canvas to ${result.data.aspect}`,set_grade:'applied the look',add_text:'added the title',remove_music:'removed the music'}[t]||null)).filter(Boolean);
+   const message=result.changed?(said.length?`${said.join(', ').replace(/^./,c=>c.toUpperCase())}. Say “undo” to go back.`:`Applied ${result.applied.length} edit${result.applied.length===1?'':'s'}. Say “undo” to go back.`):(plan.message||'The timeline already matches this edit.');
    return json(res,200,{project:{...saved,data:result.data},operations:plan.operations,changed:result.changed,message,engine:plan.engine});
   }
   const revisionRoute=pathname.match(new RegExp(`^/api/projects/(${idRegex})/revisions(?:/(\\d+)/restore)?$`));

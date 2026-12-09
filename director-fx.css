@@ -290,3 +290,58 @@ body.is-media-drag .dr-compose:not(.is-drop) .dr-box{border-style:dashed!importa
 .dr-compose.is-drop[data-drop="lib"] .dr-box::after{content:'Drop to attach to your message'}
 .dr-compose.is-drop .dr-box{transform:scale(1.01);transition:transform .15s var(--dfx-ease),box-shadow .15s}
 @media (prefers-reduced-motion:reduce){body.is-media-drag .dr-compose .dr-box{animation:none}.dr-compose.is-drop .dr-box{transform:none}}
+
+/* ===== Director thread: tighter, livelier (both themes) ===== */
+/* edit/retry sit beside your message, not in a reserved row under it */
+.dr-msg.dr-user{flex-direction:row;align-items:flex-end;justify-content:flex-end;flex-wrap:wrap;gap:4px}
+.dr-msg.dr-user>.dr-msg-att{flex-basis:100%;display:flex;justify-content:flex-end}
+.dr-msg.dr-user>.dr-user-actions{order:-1;align-self:flex-end;margin-bottom:1px}
+.dr-msg.dr-user.is-editing{flex-direction:column;align-items:stretch}
+/* only new messages animate in; replies rise, their result rows follow */
+.dr-msg.is-seen,.dr-msg.is-seen *{animation:none!important}
+.dr-msg.dr-user:not(.is-seen) .dr-bubble{animation:dr-pop-user .26s cubic-bezier(.2,.9,.3,1.2) both;transform-origin:100% 100%}
+.dr-msg.dr-agent:not(.is-seen) .dr-avatar{animation:dr-pop-av .32s cubic-bezier(.3,1.5,.5,1) both}
+.dr-msg.dr-agent:not(.is-seen) .dr-body>*{animation:dr-rise .32s cubic-bezier(.2,.8,.2,1) both}
+.dr-msg.dr-agent:not(.is-seen) .dr-body>*:nth-child(2){animation-delay:.06s}
+.dr-msg.dr-agent:not(.is-seen) .dr-body>*:nth-child(3){animation-delay:.12s}
+.dr-msg.dr-agent:not(.is-seen) .dr-body>*:nth-child(n+4){animation-delay:.18s}
+.dr-msg.dr-agent:not(.is-seen) .dr-result li{animation:dr-rise .3s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(.16s + var(--i,0)*.05s)}
+.dr-msg.dr-agent:not(.is-seen) .dr-result li:nth-child(2){--i:1}.dr-msg.dr-agent:not(.is-seen) .dr-result li:nth-child(3){--i:2}.dr-msg.dr-agent:not(.is-seen) .dr-result li:nth-child(n+4){--i:3}
+.dr-msg.dr-agent:not(.is-seen) .dr-result-head svg{animation:dr-check .5s .12s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes dr-pop-user{from{opacity:0;transform:translateY(6px) scale(.96)}}
+@keyframes dr-pop-av{from{opacity:0;transform:scale(.6) rotate(-8deg)}}
+@keyframes dr-rise{from{opacity:0;transform:translateY(6px)}}
+@keyframes dr-check{from{transform:scale(.3);opacity:0}}
+/* cards and chips answer the pointer */
+.dr-result{transition:border-color .18s,box-shadow .18s,transform .18s}
+.dr-result:hover{transform:translateY(-1px)}
+.dr-followups .dr-chip,.dr-didyoumean button{transition:transform .15s,background-color .15s,border-color .15s,box-shadow .15s}
+.dr-followups .dr-chip:hover,.dr-didyoumean button:hover{transform:translateY(-1px)}
+.dr-followups .dr-chip:active,.dr-didyoumean button:active{transform:translateY(0) scale(.97)}
+/* a softer, taller fade where old messages slide under the header */
+.right-panel.is-ai .dr-thread:not(:has(> .dr-welcome)){-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 30px,#000 calc(100% - 10px),transparent);mask-image:linear-gradient(180deg,transparent 0,#000 30px,#000 calc(100% - 10px),transparent)}
+
+/* ===== light theme ===== */
+:root[data-theme="light"] .right-panel .dr-user .dr-bubble{background:linear-gradient(180deg,#f4e7d6,#eedcc5);border:1px solid #e3cbae;color:#2a1f15;box-shadow:0 1px 2px #6b4a2a14,0 4px 12px -6px #6b4a2a26}
+:root[data-theme="light"] .right-panel .dr-user-actions button{color:#8a8580}
+:root[data-theme="light"] .right-panel .dr-user-actions button:hover{background:#efe6dc;color:#2a1f15}
+:root[data-theme="light"] .right-panel .dr-avatar{background:linear-gradient(180deg,#fffaf3,#f5ebde);border:1px solid #e6d5c1;color:#a06a35;box-shadow:0 1px 2px #6b4a2a14}
+:root[data-theme="light"] .right-panel .dr-text{color:#2b2825}
+:root[data-theme="light"] .right-panel .dr-result{background:#fffdfa;border:1px solid #ebe4dc;box-shadow:0 1px 2px #3b2a1a0d,0 6px 18px -12px #3b2a1a33}
+:root[data-theme="light"] .right-panel .dr-result:hover{border-color:#dccbb7;box-shadow:0 1px 2px #3b2a1a12,0 10px 24px -12px #3b2a1a40}
+:root[data-theme="light"] .right-panel .dr-result-head{border-bottom:1px solid #f0ebe5;color:#2f7957;background:linear-gradient(180deg,#f3faf5,#fffdfa00)}
+:root[data-theme="light"] .right-panel .dr-result.is-undone .dr-result-head{color:#7a7570;background:none}
+:root[data-theme="light"] .right-panel .dr-result li{color:#3a3633}
+:root[data-theme="light"] .right-panel .dr-result li svg{color:#b07a44}
+:root[data-theme="light"] .right-panel button.dr-undo{background:#fff;border:1px solid #e1d9cf;color:#3a3633;box-shadow:0 1px 2px #3b2a1a12}
+:root[data-theme="light"] .right-panel button.dr-undo:hover{border-color:#c9b59d;background:#fbf6f0}
+:root[data-theme="light"] .right-panel .dr-followups button.dr-chip{background:#fffdfa;border:1px solid #e6ddd2;color:#3a3633;box-shadow:0 1px 2px #3b2a1a0f}
+:root[data-theme="light"] .right-panel .dr-followups button.dr-chip:hover{border-color:#d1b896;background:#fff;box-shadow:0 4px 12px -6px #6b4a2a40;color:#1d1a17}
+:root[data-theme="light"] .right-panel .dr-followups button.dr-chip svg{color:#a06a35}
+:root[data-theme="light"] .right-panel .dr-didyoumean button{background:#fbf1e4;border:1px solid #ecd6ba;color:#8a5a2b}
+:root[data-theme="light"] .right-panel .dr-didyoumean button:hover{background:#f6e6d1;border-color:#d9b88f;box-shadow:0 4px 12px -6px #8a5a2b55}
+:root[data-theme="light"] .right-panel .dr-session-sep span{background:#f5f1ec;color:#7a7570}
+@media (prefers-reduced-motion:reduce){.dr-msg *{animation:none!important}.dr-result:hover,.dr-chip:hover{transform:none!important}}
+.right-panel .dr-msg.dr-user>.dr-bubble{max-width:calc(100% - 80px)!important;min-width:0}
+.dr-msg.dr-user:not(.is-editing){flex-wrap:nowrap}.dr-msg.dr-user:has(>.dr-msg-att):not(.is-editing){flex-wrap:wrap}.dr-msg.dr-user>.dr-user-actions{flex-shrink:0}
+.dr-msg.dr-user>.dr-msg-att{order:-2}
