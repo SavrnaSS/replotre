@@ -20,7 +20,7 @@ import {initRetentionSchema,lapseSweep,orphanSweep} from './src/retention.mjs';
 import {initGoogleSchema,googleRoutes,googleConfigured} from './src/google-auth.mjs';
 import {initResetSchema,resetRoutes,resetConfigured,sendWithResend} from './src/password-reset.mjs';
 import {inboundRoutes} from './src/inbound-mail.mjs';
-import {claudeConfigured,claudeKeyState,verifyClaudeKey,claudeTemplate,localTemplate,timelineContext,CLAUDE_MODEL} from './src/template-ai.mjs';
+import {claudeConfigured,claudeKeyState,verifyClaudeKey,claudeTemplate,localTemplate,timelineContext,templateEstimate,CLAUDE_MODEL} from './src/template-ai.mjs';
 import {claudeDirector,directorEstimate} from './src/director-claude.mjs';
 import {FLAT} from './src/credits.mjs';
 import {readActiveWorkspace,readProjectWorkspace,saveWorkspace} from './src/workspace.mjs';
@@ -290,7 +290,7 @@ const server=http.createServer(async(req,res)=>{
    const ctx=timelineContext(data,analyses);
    const wantClaude=b.engine!=='local'&&claudeConfigured();
    if(!wantClaude){if(mode==='create')err(503,'AI styling is not set up on this server yet.');return json(res,200,{...localTemplate(templateId,ctx),grounding:{words:ctx.words.length,beats:ctx.beats.length,scenes:ctx.scenes.length,frames:0}})}
-   requireCredits(user.id,60);const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort()});
+   requireCredits(user.id,templateEstimate(mode));const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort()});
    hub.publish(user.id,'director.status',{projectId:p.id,stage:mode==='create'?'Designing your look':'Fitting the template to your footage'},p.id);
    const result=await claudeTemplate({templateId,mode,brief,ctx,dataDir,useFrames:b.frames!==false,signal:controller.signal});result.credits=chargeCredits(user.id,'template',result.credits);console.info('[template]',JSON.stringify({model:result.model,credits:result.credits.charged}));
    return json(res,200,{...result,grounding:{words:ctx.words.length,beats:ctx.beats.length,scenes:ctx.scenes.length,frames:result.frames}});

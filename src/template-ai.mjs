@@ -8,6 +8,11 @@ import '../templates-catalog.js';
 const Catalog=globalThis.ReplotreTemplateCatalog;
 // Templates are structured layout work: Claude Sonnet 5.5 does it well at half Opus's price. TEMPLATE_MODEL overrides.
 export const CLAUDE_MODEL=process.env.TEMPLATE_MODEL||'claude-sonnet-5-5';
+/* Applying a caption style is a small, grounded job (pick the emphasis words, tune the accent to the footage): Claude
+   Haiku 5.5 does it at about a twentieth of Sonnet's price. Designing a new look from a brief stays on Sonnet.
+   TEMPLATE_APPLY_MODEL overrides. */
+export const APPLY_MODEL=process.env.TEMPLATE_APPLY_MODEL||'claude-haiku-5-5';
+export const templateEstimate=mode=>mode==='create'?40:10;// credits to have available before asking
 const claudeKeySet=()=>!!(process.env.ANTHROPIC_API_KEY||process.env.ANTHROPIC_AUTH_TOKEN);
 /* Key health: 'unknown' until checked, 'ok' once Anthropic accepts it, 'rejected' after a 401/403.
    A rejected key turns Claude features off (the studio shows "AI unavailable") instead of failing every request. */
@@ -108,19 +113,22 @@ export async function claudeTemplate({templateId,mode,brief,ctx,dataDir,useFrame
  const client=await anthropic();
  const {betaJSONSchemaOutputFormat}=await import('@anthropic-ai/sdk/helpers/beta/json-schema').catch(()=>({}));
  if(!betaJSONSchemaOutputFormat)err(503,'Install server dependencies (npm install) to enable AI templates');
- const images=useFrames?await frameBlocks(ctx,dataDir):[];
+ const apply=mode==='apply',model=apply?APPLY_MODEL:CLAUDE_MODEL,haiku=model.startsWith('claude-haiku');
+ // One frame is enough to pick a readable accent; a new look from a brief gets all three.
+ const images=useFrames?await frameBlocks(apply?{...ctx,frames:ctx.frames.slice(0,1)}:ctx,dataDir):[];
  const starter=base?Catalog.build(base.id,{...ctx,title:ctx.title}):null;
  const payload={mode,template:base?{id:base.id,name:base.name,description:base.desc,needsSubject:base.needsSubject,style:base.style,grade:base.grade,starterLayout:starter?.elements.map(({words,beats,id,...e})=>e)}:null,
   editorBrief:brief||null,timeline:{durationSeconds:ctx.duration,aspect:ctx.aspect,clips:ctx.clips,existingTitle:ctx.title||null,projectName:ctx.projectName,script:ctx.script||null,
-   transcript:ctx.words.length?ctx.words.map(w=>`[${w.t.toFixed(2)}] ${w.w}`).join(' ').slice(0,12000):null,beatCount:ctx.beats.length,firstBeats:ctx.beats.slice(0,24),sceneCuts:ctx.scenes.slice(0,40),frameDescriptions:ctx.vision}};
+   transcript:ctx.words.length?ctx.words.map(w=>w.w).join(' ').slice(0,6000):null,beatCount:ctx.beats.length,firstBeats:ctx.beats.slice(0,24),sceneCuts:ctx.scenes.slice(0,40),frameDescriptions:ctx.vision}};
  const task=mode==='create'
   ?'Design an original caption style for this footage from the editor brief. Pick the style, grade and the captions element.'
   :`Fit the "${base.name}" template to this footage. Keep its look and caption style, and choose grounded emphasis words. ${brief?'Follow the editor brief where it does not conflict with the rules.':''}`;
  const content=[...images,{type:'text',text:`${task}\n${images.length?`The ${images.length} image(s) above are sampled frames from the timeline.\n`:''}<editor_data>\n${JSON.stringify(payload)}\n</editor_data>`}];
  let response;
  try{
-  response=await client.beta.messages.parse({model:CLAUDE_MODEL,max_tokens:16000,betas:['server-side-fallback-2026-07-01'],fallbacks:'default',
-   output_config:{effort:'medium',format:betaJSONSchemaOutputFormat(OUTPUT_SCHEMA)},system:SYSTEM,messages:[{role:'user',content}]},{signal});
+  // Haiku has no server-side refusal fallback; its thinking is off for this short structured job.
+  response=await client.beta.messages.parse({model,max_tokens:apply?4000:16000,...(haiku?{thinking:{type:'disabled'}}:{betas:['server-side-fallback-2026-07-01'],fallbacks:'default'}),
+   output_config:{effort:apply?'low':'medium',format:betaJSONSchemaOutputFormat(OUTPUT_SCHEMA)},system:[{type:'text',text:SYSTEM,cache_control:{type:'ephemeral',ttl:'1h'}}],messages:[{role:'user',content}]},{signal});
  }catch(e){
   if(signal?.aborted)err(499,'Request cancelled');
   const status=e?.status;console.warn('Claude template request failed',status||'',e?.message||e);noteClaudeStatus(status);
@@ -134,5 +142,7 @@ export async function claudeTemplate({templateId,mode,brief,ctx,dataDir,useFrame
  const template=Catalog.sanitize({id:mode==='apply'?base.id:'custom',name:mode==='apply'?base.name:plan.name,style:plan.style,grade:plan.grade,elements:groundElements(plan.elements.slice(0,12),ctx),engine:'claude',brief,needsSubject:mode==='apply'?base.needsSubject:undefined});
  if(!template.elements.length)err(502,'AI returned no usable elements. Try again.');
  if(mode==='apply'&&base?.design)for(const e of template.elements)if(e.type==='captions'){e.design=base.design;e.variant=base.caption||e.variant}
- return {template,engine:'claude',model:response.model,credits:claudeCredits(response.model||CLAUDE_MODEL,response.usage),message:String(plan.message||'').slice(0,400)||`${template.name} designed with AI.`,frames:images.length};
+ // Shared instructions are cached; whoever warms the cache isn't charged the write premium.
+ const u=response.usage||{},fair={...u,cache_read_input_tokens:(u.cache_read_input_tokens||0)+(u.cache_creation_input_tokens||0),cache_creation_input_tokens:0};
+ return {template,engine:'claude',model:response.model,credits:claudeCredits(response.model||model,fair),message:String(plan.message||'').slice(0,400)||`${template.name} designed with AI.`,frames:images.length};
 }

@@ -41,6 +41,7 @@ test('timeline context maps transcript words, beats and scenes through trims and
  assert.equal(captions.words.length,4);assert.ok(captions.emphasis.includes('consistency'),'key words get the highlight');
 });
 
+const text0=sent=>sent.body.messages[0].content.at(-1).text;
 test('Claude planner sends a grounded structured-output request and grounds the reply', async()=>{
  const requests=[];
  const plan={message:'Kept your hook word behind you and timed captions to speech.',name:'Ignored for apply',
@@ -60,12 +61,14 @@ test('Claude planner sends a grounded structured-output request and grounds the 
   const result=await claudeTemplate({templateId:'crimson',mode:'apply',brief:'punchier',ctx,dataDir:'/nonexistent',useFrames:true});
   const sent=requests[0];
   assert.match(sent.url,/\/v1\/messages/);
-  assert.equal(sent.body.model,'claude-sonnet-5-5');
-  assert.equal(sent.body.fallbacks,'default');
-  assert.match(String(sent.headers['anthropic-beta']),/server-side-fallback-2026-07-01/);
+  // applying a style is Haiku's job: low effort, thinking off, no refusal fallback (Haiku has none), cached instructions
+  assert.equal(sent.body.model,'claude-haiku-5-5');
+  assert.equal(sent.body.fallbacks,undefined);
   assert.equal(sent.body.output_config.format.type,'json_schema');
-  assert.equal(sent.body.output_config.effort,'medium');
-  assert.equal(sent.body.thinking,undefined);
+  assert.equal(sent.body.output_config.effort,'low');
+  assert.deepEqual(sent.body.thinking,{type:'disabled'});
+  assert.deepEqual(sent.body.system[0].cache_control,{type:'ephemeral',ttl:'1h'});
+  assert.doesNotMatch(text0(sent),/\[\d+\.\d+\]/,'transcript goes as words; timings are attached afterwards');
   const text=sent.body.messages[0].content.at(-1).text;
   assert.match(text,/consistency/);assert.match(text,/<editor_data>/);
   assert.equal(result.engine,'claude');assert.equal(result.template.id,'crimson');assert.equal(result.template.name,'Crimson Pop');
