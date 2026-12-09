@@ -1578,6 +1578,7 @@ function attachPlacement(prompt){const p=prompt.toLowerCase(),sel=selectedClip()
  if(sel&&/\b(after|next to|following)\b/.test(p)&&!/\b(end|last)\b/.test(p))return {place:'after',clipId:sel.id,dur,where:`after ${sel.name}`};
  return {place:'end',dur,where:'at the end'}}
 // Without AI (signed out, or the planner is unavailable): place by wording. `rest` adds anything Claude left unplaced.
+const PLACE_INTENT=/\b(?:add|put|insert|place|drop|stick|append|prepend|use)\b[^.?!]{0,40}\b(?:this|these|it|them|that|clip|video|image|photo|picture|logo|file)\b[^.?!]*\b(?:at|to|in|on|after|before|between|as|into|for)\b|\bas (?:b-?roll|(?:an? )?(?:intro|outro|cutaway|end card|logo|overlay))\b/i;
 const REFERENCE_INTENT=/\b(like this|like that|look like|looks like|similar|same (?:style|look|vibe|colou?rs?|feel)|match|reference|inspired|inspiration|vibe|what(?:'s| is) (?:in|this)|describe|tell me)\b/i;
 async function placeAttachments(prompt,att,rest=false){
  if(att.some(a=>a.local&&!a.mediaId)){if(REFERENCE_INTENT.test(prompt)){state.messages.push({role:'agent',text:'Using a file as a reference needs the AI Director, which isn’t available right now. Nothing was uploaded. Try again in a moment, or say where it should go in your video.',info:true});return}
@@ -1635,7 +1636,8 @@ async function sendPrompt(message,direct=null){
     :{role:'agent',text,suggest:plan.suggestions?.length?plan.suggestions:undefined,info:true});
    state.lastDirectorPrompt=prompt;return true};
   // Attachments: Claude looks at them and places them; without AI they go where the wording says (start/here/end).
-  if(direct?.attach){const att=direct.attach;if(cloud&&await runAI(att)){}else await placeAttachments(prompt,att);return}
+  // A clear "add/put/insert this …" always places the file, even if the plan only matched its style.
+  if(direct?.attach){const att=direct.attach;if(cloud&&await runAI(att)){const last=state.messages.at(-1);if(PLACE_INTENT.test(prompt)&&!REFERENCE_INTENT.test(prompt)&&!last?.ops?.some(o=>o.type==='insert_media')&&!last?.error)await placeAttachments(prompt,att,true)}else await placeAttachments(prompt,att);return}
   // Buttons that name an exact footage edit skip planning entirely: no AI planner call, only the work itself.
   if(direct?.ops){setStatus(direct.status||'Analyzing your footage…');await window.ReplotreIntelligence?.preparePrompt?.(prompt);setStatus('Applying to your timeline…');
    const r=await window.ReplotreCloud.direct({operations:direct.ops});const n=state.texts.filter(t=>t.kind==='caption').length;
