@@ -92,7 +92,9 @@ function readPlan(r){const text=(r.content||[]).filter(b=>b.type==='text').map(b
  const body=text.replace(/^```(?:json)?\s*|\s*```$/g,''),a=body.indexOf('{'),b=body.lastIndexOf('}');
  if(a>=0&&b>a)try{plan=JSON.parse(body.slice(a,b+1))}catch{}
  if(plan&&typeof plan==='object'){plan.operations=Array.isArray(plan.operations)?plan.operations.filter(o=>o&&typeof o==='object'&&OP_TYPES.has(o.type)):[];plan.suggestions=Array.isArray(plan.suggestions)?plan.suggestions:[];if(typeof plan.message!=='string')plan.message=''}
- else plan=null;
+ // Prose instead of JSON (usually "there's nothing to change" or a question back): keep it as the reply, with no edits.
+ else if(text&&a<0&&text.length<800)plan={message:text.replace(/\s+/g,' ').trim(),operations:[],suggestions:[],prose:true};
+ else{plan=null;if(text)console.warn('[director] unreadable reply',r.model,r.stop_reason,text.slice(0,200))}
  return Object.assign(r,{parsed_output:plan})}
 
 
@@ -145,7 +147,8 @@ export async function claudeDirector({prompt,project,analyses,context,history,at
  const fair=u=>({...(u||{}),cache_read_input_tokens:(u?.cache_read_input_tokens||0)+(u?.cache_creation_input_tokens||0),cache_creation_input_tokens:0});
  let tier=first,response=await ask(tier),credits=claudeCredits(response.model||tier.model,fair(response.usage));
  const usable=r=>r.stop_reason!=='refusal'&&r.stop_reason!=='max_tokens'&&Array.isArray(r.parsed_output?.operations)&&(r.parsed_output.operations.length||r.parsed_output.suggestions?.length||tier.tier==='question');
- if(!usable(response)&&tier.model!==SMART_MODEL){tier={tier:'escalated',model:SMART_MODEL,effort:'low',thinking:null};const second=await ask(tier);credits+=claudeCredits(second.model||tier.model,fair(second.usage));response=second}
+ if(!response.parsed_output&&response.stop_reason!=='refusal'&&tier.thinking){tier={...tier,tier:'retry',thinking:null};const again=await ask(tier);credits+=claudeCredits(again.model||tier.model,fair(again.usage));response=again}
+ if(!usable(response)&&!response.parsed_output?.prose&&tier.model!==SMART_MODEL){tier={tier:'escalated',model:SMART_MODEL,effort:'low',thinking:null};const second=await ask(tier);credits+=claudeCredits(second.model||tier.model,fair(second.usage));response=second}
  if(response.stop_reason==='refusal')return {message:'I can’t help with that one. Try describing a different edit.',operations:[],suggestions:[],engine:'claude',tier:tier.tier,credits};
  const plan=response.parsed_output;if(!plan||!Array.isArray(plan.operations))err(502,'The AI Director returned an unusable plan. Try again.');
  return {message:String(plan.message||'').slice(0,600),operations:plan.operations.slice(0,12),suggestions:(plan.suggestions||[]).filter(s=>typeof s==='string').map(s=>s.slice(0,80)).slice(0,3),engine:'claude',model:response.model,tier:tier.tier,credits,
