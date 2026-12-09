@@ -1500,7 +1500,7 @@ const creditNote=()=>{const n=creditsLeft();return n<=15&&n!==Infinity?` (${n} A
 const ATTACH_MAX=4;
 const canSend=()=>!state.aiBusy&&!state.serverBusy&&!state.attach.some(a=>a.status==='importing')&&(!!(state.chatDraft||'').trim()||state.attach.some(a=>a.status==='ready'));
 function attachMarkup(){if(!state.attach.length)return '';const fmt=s=>s?`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`:'';
- return `<div class="dr-atts" role="list" aria-label="Attachments">${state.attach.map(a=>`<span class="dr-att is-${a.status}" role="listitem" data-att="${a.id}" style="--p:${Math.round((a.progress||0)*100)}%" title="${escapeHTML(a.name)}${a.local&&!a.mediaId?' · on this device only; uploaded only if it goes into your video':''}${a.error?` · ${escapeHTML(a.error)}`:''}">${a.local&&!a.mediaId?`<i class="dr-att-local" aria-hidden="true">${ico('lock')}</i>`:''}${a.thumb?`<img src="${escapeHTML(a.thumb)}" alt="">`:`<span class="dr-att-ph">${ico(a.kind==='video'?'film':'image')}</span>`}${a.kind==='video'?`<i class="dr-att-dur">${ico('play')}${fmt(a.duration)}</i>`:''}${a.status==='importing'?'<b class="dr-att-prog"></b>':''}${a.status==='reading'?`<i class="dr-att-study">${a.kind==='video'?'Studying…':'Reading…'}</i>`:''}${a.status==='error'?`<b class="dr-att-err">${ico('alert-triangle')}</b>`:''}<button class="dr-att-x" data-action="attach-remove" data-id="${a.id}" aria-label="Remove ${escapeHTML(a.name)}">${ico('x')}</button></span>`).join('')}</div>`}
+ return `<div class="dr-atts" role="list" aria-label="Attachments">${state.attach.map(a=>`<span class="dr-att is-${a.status}${a.justRead?' is-read':''}" role="listitem" data-att="${a.id}" style="--p:${Math.round((a.progress||0)*100)}%" title="${escapeHTML(a.name)}${a.local&&!a.mediaId?' · on this device only; uploaded only if it goes into your video':''}${a.status==='reading'?' · studying its pace, colour and framing':a.stats?` · studied: ${a.stats.cuts?`${a.stats.cuts} cuts, about ${a.stats.avgShot}s a shot`:'one continuous shot'}`:''}${a.error?` · ${escapeHTML(a.error)}`:''}">${a.local&&!a.mediaId?`<i class="dr-att-local" aria-hidden="true">${ico('lock')}</i>`:''}${a.thumb?`<img src="${escapeHTML(a.thumb)}" alt="">`:`<span class="dr-att-ph">${ico(a.kind==='video'?'film':'image')}</span>`}${a.kind==='video'&&a.status!=='reading'?`<i class="dr-att-dur">${ico('play')}${fmt(a.duration)}</i>`:''}${a.status==='importing'?'<b class="dr-att-prog"></b>':''}${a.status==='reading'?`<i class="dr-att-scan" aria-hidden="true"></i><i class="dr-att-study"><span>${a.kind==='video'?'Studying':'Reading'}</span>${a.kind==='video'?`<b class="dr-att-pct">${Math.round((a.progress||0)*100)}%</b>`:''}</i><b class="dr-att-bar" aria-hidden="true"></b>`:''}${a.justRead?`<i class="dr-att-done" aria-hidden="true">${ico('check')}</i>`:''}${a.status==='error'?`<b class="dr-att-err">${ico('alert-triangle')}</b>`:''}<button class="dr-att-x" data-action="attach-remove" data-id="${a.id}" aria-label="Remove ${escapeHTML(a.name)}">${ico('x')}</button></span>`).join('')}</div>`}
 function paintAttachProgress(){for(const a of state.attach){if(a.status!=='importing'||!a.job)continue;a.progress=a.job.status==='reading'?.08:a.job.progress||0;const el=document.querySelector(`.dr-att[data-att="${a.id}"]`);if(el)el.style.setProperty('--p',`${Math.round(a.progress*100)}%`)}}
 function syncAttachments(){let changed=false;for(const a of state.attach){if(a.status!=='importing'||!a.job)continue;const j=a.job;
   if(j.status==='done'&&j.media){a.status='ready';a.mediaId=j.media.id;a.duration=j.media.duration||a.duration;changed=true}else if(j.status==='error'||j.status==='cancelled'){a.status='error';a.error=j.error||'Upload failed';changed=true}}
@@ -1513,7 +1513,7 @@ function attachFrame(file,kind){return new Promise(res=>{const remote=typeof fil
 // Reference study of a video, all in this browser: a 6-moment contact sheet (timestamped) for Claude, a thumbnail from a
 // frame that isn't black, and measured pace and colour (cuts per minute, shot length, motion, brightness, saturation,
 // contrast, warmth). Nothing leaves the device until a request is sent, and then only the sheet and the numbers.
-function studyVideo(src){return new Promise(res=>{const remote=typeof src==='string',url=remote?src:URL.createObjectURL(src);let over=false;
+function studyVideo(src,prog){return new Promise(res=>{const remote=typeof src==='string',url=remote?src:URL.createObjectURL(src);let over=false;
  const v=document.createElement('video');if(remote&&!/^(data|blob):/.test(url))v.crossOrigin='anonymous';v.muted=true;v.playsInline=true;v.preload='auto';
  const finish=out=>{if(over)return;over=true;clearTimeout(to);if(!remote)URL.revokeObjectURL(url);try{v.removeAttribute('src');v.load()}catch{}res(out)};
  const to=setTimeout(()=>finish(null),20000);
@@ -1525,7 +1525,7 @@ function studyVideo(src){return new Promise(res=>{const remote=typeof src==='str
   const cols=3,cw=H>W?150:240,ch=Math.round(cw*H/W),sheet=document.createElement('canvas');sheet.width=cols*cw;sheet.height=2*ch;const g=sheet.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,sheet.width,sheet.height);
   const pick=new Set([...Array(6)].map((_,i)=>Math.min(N-1,Math.round((i+.5)*N/6-.5))));
   let prev=null,cuts=0,lumS=0,satS=0,warmS=0,conS=0,motion=0,best=null,cell=0;
-  for(let i=0;i<N;i++){if(over)return;const t=Math.min(D-.05,(i+.5)*step);await seek(t);sx.drawImage(v,0,0,sm.width,sm.height);const px=sx.getImageData(0,0,sm.width,sm.height).data,n=px.length/4,lum=new Float32Array(n);let L=0,S=0,Wm=0;
+  for(let i=0;i<N;i++){if(over)return;prog?.(i/N);const t=Math.min(D-.05,(i+.5)*step);await seek(t);sx.drawImage(v,0,0,sm.width,sm.height);const px=sx.getImageData(0,0,sm.width,sm.height).data,n=px.length/4,lum=new Float32Array(n);let L=0,S=0,Wm=0;
    for(let k=0,j=0;k<px.length;k+=4,j++){const r=px[k],gr=px[k+1],b=px[k+2],mx=Math.max(r,gr,b),mn=Math.min(r,gr,b);lum[j]=(.299*r+.587*gr+.114*b)/255;L+=lum[j];S+=mx?(mx-mn)/mx:0;Wm+=(r-b)/255}
    L/=n;S/=n;Wm/=n;let V=0;for(const x of lum)V+=(x-L)**2;lumS+=L;satS+=S;warmS+=Wm;conS+=Math.sqrt(V/n);
    if(prev){let d=0;for(let j=0;j<n;j++)d+=Math.abs(lum[j]-prev[j]);d/=n;motion+=d;if(d>.13)cuts++}prev=lum;
@@ -1534,7 +1534,7 @@ function studyVideo(src){return new Promise(res=>{const remote=typeof src==='str
   await seek(best.t);const s=112/Math.max(W,H),tc=document.createElement('canvas');tc.width=Math.max(1,Math.round(W*s));tc.height=Math.max(1,Math.round(H*s));tc.getContext('2d').drawImage(v,0,0,tc.width,tc.height);
   finish({vision:sheet.toDataURL('image/jpeg',.74),thumb:tc.toDataURL('image/jpeg',.7),duration:D,stats:{duration:+D.toFixed(2),width:W,height:H,sampledEvery:+step.toFixed(2),approximate:step>.7,cuts,cutsPerMin:+(cuts/D*60).toFixed(1),avgShot:+(D/(cuts+1)).toFixed(2),motion:+(motion/Math.max(1,N-1)*100).toFixed(1),brightness:Math.round(lumS/N*100),saturation:Math.round(satS/N*100),contrast:Math.round(conS/N*100),warmth:Math.round(warmS/N*100)}})}catch{finish(null)}};
  v.src=url})}
-const readAttachment=(src,kind)=>kind==='video'?studyVideo(src).then(r=>r||attachFrame(src,kind)):attachFrame(src,kind);
+const readAttachment=(src,kind,prog)=>kind==='video'?studyVideo(src,prog).then(r=>r||attachFrame(src,kind)):attachFrame(src,kind);
 function attachFiles(files){const list=[...(files||[])].filter(f=>{const k=mediaKindOf(f);return k==='image'||k==='video'});
  if(!list.length){toast('Attach images or videos');return}
  const room=ATTACH_MAX-state.attach.length;if(room<=0){toast(`Up to ${ATTACH_MAX} attachments per message`);return}
@@ -1545,7 +1545,7 @@ function attachFiles(files){const list=[...(files||[])].filter(f=>{const k=media
  // Files stay on this device: Claude gets one small frame with the request, nothing is uploaded or added to the
  // library. Only if the Director puts the file into the video is it uploaded (exports render from the server).
  for(const a of items){a.local=true;a.ref=`local:${a.id}`}
- items.forEach(a=>readAttachment(a.file,a.kind).then(fr=>{if(fr){a.thumb=fr.thumb;a.vision=fr.vision;a.stats=fr.stats||null;a.duration=a.duration||fr.duration}attachReady(a)}));
+ items.forEach(a=>readAttachment(a.file,a.kind,studyProgress(a)).then(fr=>{if(fr){a.thumb=fr.thumb;a.vision=fr.vision;a.stats=fr.stats||null;a.duration=a.duration||fr.duration}attachReady(a)}));
  setTimeout(()=>$('#chatInput')?.focus(),0)}
 // Upload a device-only attachment the moment it is used in the video; resolves to its library id.
 const localUploads=new Map();
@@ -1561,7 +1561,8 @@ async function materializeAttachments(ops,att){const byRef=new Map(att.filter(a=
  for(const o of need)o.mediaId=await uploadLocalAttachment(byRef.get(o.mediaId))}
 // A clip already in the library, dragged onto the Director: no upload, just a chip (and a frame for Claude when the poster allows).
 // An attachment finished reading: show it, and send the message that was waiting for it.
-function attachReady(a){a.status='ready';if(!state.attach.includes(a))return;if(state.rightTab==='ai')renderRightPanel();
+function studyProgress(a){return f=>{a.progress=f;const el=document.querySelector(`.dr-att[data-att="${a.id}"]`);if(!el)return;el.style.setProperty('--p',`${Math.round(f*100)}%`);const n=el.querySelector('.dr-att-pct');if(n)n.textContent=`${Math.round(f*100)}%`}}
+function attachReady(a){const was=a.status;a.status='ready';a.progress=0;if(was==='reading')a.justRead=true;if(!state.attach.includes(a))return;if(state.rightTab==='ai')renderRightPanel();if(a.justRead)setTimeout(()=>{a.justRead=false;document.querySelector(`.dr-att[data-att="${a.id}"]`)?.classList.remove('is-read')},1400);
  if(state.sendWhenRead&&!state.attach.some(x=>x.status==='reading'||x.status==='importing')){state.sendWhenRead=false;if(canSend())sendPrompt()}}
 function attachExisting(id){if(String(id).startsWith('demo:')){toast('Samples can’t be attached. Drag it onto the timeline instead.');return}
  const m=getMedia(id);if(!m||(m.kind!=='image'&&m.kind!=='video')){toast('Attach a video or image');return}
@@ -1570,7 +1571,7 @@ function attachExisting(id){if(String(id).startsWith('demo:')){toast('Samples ca
  const poster=m.kind==='image'?m.url:(m.analysis?.thumbnail||posterCache.get(m.id)||null);
  const a={id:uid('att'),name:m.name,kind:m.kind,status:m.kind==='video'&&m.url?'reading':'ready',mediaId:m.id,duration:m.duration||null,thumb:poster||null,fromLibrary:true};
  state.attach.push(a);state.rightTab='ai';if(innerWidth<=980&&!$('#rightPanel')?.classList.contains('is-open'))document.querySelector('#mobileAI')?.click();renderRightPanel();
- const study=m.kind==='video'&&m.url?studyVideo(m.url):Promise.resolve(null),src=poster||m.url;study.then(r=>r||(src?attachFrame(src,poster?'image':m.kind):null)).catch(()=>null).then(fr=>{if(fr){a.thumb=fr.thumb||a.thumb;a.vision=fr.vision;a.stats=fr.stats||null}attachReady(a)});
+ const study=m.kind==='video'&&m.url?studyVideo(m.url,studyProgress(a)):Promise.resolve(null),src=poster||m.url;study.then(r=>r||(src?attachFrame(src,poster?'image':m.kind):null)).catch(()=>null).then(fr=>{if(fr){a.thumb=fr.thumb||a.thumb;a.vision=fr.vision;a.stats=fr.stats||null}attachReady(a)});
  setTimeout(()=>$('#chatInput')?.focus(),0)}
 const directorDropTarget=t=>!!t?.closest?.('.dr-compose,.dr-thread,.dr-header')&&!state.aiBusy&&!state.serverBusy;
 function setDirectorDrop(on,kind){const c=document.querySelector('.dr-compose');if(c){c.classList.toggle('is-drop',!!on);if(on)c.dataset.drop=kind;else delete c.dataset.drop}}
