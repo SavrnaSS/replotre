@@ -1594,7 +1594,9 @@ function sendWithAttachments(prompt,att){const keep=att.map(a=>({name:a.name,kin
  return sendPrompt(prompt,{attach:att,userAtt:keep})}
 async function sendPrompt(message,direct=null){
  const typed=(message??$('#chatInput')?.value??'').trim(),att=message===undefined&&!direct?state.attach.filter(a=>a.status==='ready'):[];
- if(message===undefined&&state.attach.some(a=>a.status==='importing')){toast('Attachments are still uploading. Send again in a moment.');return}
+ // Undo/redo is always the built-in history, never a request to Claude, even with files attached (they stay in the box).
+ if(!direct&&typed&&!state.aiBusy&&!state.serverBusy&&state.editingMsg==null){const hi=historyIntent(typed)||historyIntent(normalizePrompt(typed).text);if(hi){if(message===undefined){state.chatDraft='';const i=$('#chatInput');if(i)i.value=''}state.messages.push({role:'user',text:typed});runHistoryIntent(hi.kind,hi.n,hi.loose);return}}
+ if(message===undefined&&state.attach.some(a=>a.status==='importing'||a.status==='reading')){toast('Still reading your attachment. Send again in a moment.');return}
  const prompt=typed||(att.length?(att.length>1?'Add these to my timeline':'Add this to my timeline'):'');if(!prompt||state.aiBusy||state.serverBusy)return;
  if(att.length){if(message===undefined)state.chatDraft='';state.attach=[];return sendWithAttachments(prompt,att)}
  if(message===undefined&&state.editingMsg!=null){const i=state.editingMsg;state.chatDraft=state.draftBeforeEdit||'';state.draftBeforeEdit='';return resendEditedPrompt(i,prompt)}
