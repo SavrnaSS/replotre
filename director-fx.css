@@ -252,15 +252,15 @@
 .dr-att.is-importing::before{content:'';position:absolute;inset:0;z-index:1;background:linear-gradient(110deg,transparent 30%,#ffffff22 50%,transparent 70%);transform:translateX(-100%);animation:dfx-sheen 1.3s ease-in-out infinite}
 .dr-att-err{position:absolute;inset:0;display:grid;place-items:center;background:#3b1414cc;color:#ffb4a8}
 .dr-att-err svg{width:18px;height:18px}
-.dr-att-x{position:absolute;top:3px;right:3px;z-index:2;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;border:0;padding:0;background:#000b;color:#fff;opacity:0;transition:opacity .15s}
+.dr-att button.dr-att-x{position:absolute;top:3px;right:3px;z-index:2;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;border:0;padding:0;background:#000b;color:#fff;opacity:0;transition:opacity .15s}
 .dr-att-x svg{width:11px;height:11px}
-.dr-att:hover .dr-att-x,.dr-att:focus-within .dr-att-x,.dr-att.is-error .dr-att-x{opacity:1}
-@media (hover:none){.dr-att-x{opacity:1}}
-.dr-attach{margin-left:auto;width:30px;height:30px;border-radius:7px;display:grid;place-items:center;border:0;background:transparent;color:#a9a7a0;transition:background .15s,color .15s}
-.dr-attach:hover:not(:disabled){background:#ffffff12;color:#f2eee8}
-.dr-attach:disabled{opacity:.4}
-.dr-attach svg{width:17px;height:17px}
-.dr-attach+.send-button{margin-left:4px}
+.dr-att:hover button.dr-att-x,.dr-att:focus-within button.dr-att-x,.dr-att.is-error button.dr-att-x{opacity:1}
+@media (hover:none){.dr-att button.dr-att-x{opacity:1}}
+.dr-compose button.dr-attach{margin-left:auto;width:30px;height:30px;border-radius:7px;display:grid;place-items:center;border:0;background:transparent;color:#a9a7a0;transition:background .15s,color .15s}
+.dr-compose button.dr-attach:hover:not(:disabled){background:#ffffff12;color:#f2eee8}
+.dr-compose button.dr-attach:disabled{opacity:.4}
+.dr-compose button.dr-attach svg{width:17px;height:17px}
+.dr-compose button.dr-attach+.send-button{margin-left:4px}
 /* dragging files over the Director: the composer becomes the target, the full-page import overlay steps back */
 .dr-compose .dr-box{position:relative}
 .dr-compose.is-drop .dr-box{border-color:var(--dfx)!important;box-shadow:0 0 0 3px #f0b98133,0 0 40px #f0b98122}
@@ -276,7 +276,10 @@ body.is-director-drop .drop-overlay::before,body.is-director-drop .do-card{opaci
 .dr-msg-thumb i svg{width:8px;height:8px;fill:currentColor}
 @media (max-width:700px){.dr-atts{padding:8px 0 4px}.dr-att{width:64px;height:64px}}
 :root[data-theme="light"] .dr-att,:root[data-theme="light"] .dr-msg-thumb{background:#efe9e2;box-shadow:inset 0 0 0 1px #0000001a}
-:root[data-theme="light"] .dr-attach{color:#6f6c68}
-:root[data-theme="light"] .dr-attach:hover:not(:disabled){background:#0000000d;color:#1d1b19}
+:root[data-theme="light"] .dr-compose button.dr-attach{color:#6f6c68}
+:root[data-theme="light"] .dr-compose button.dr-attach:hover:not(:disabled){background:#0000000d;color:#1d1b19}
 :root[data-theme="light"] .dr-compose.is-drop .dr-box::after{background:#fffaf3ee;color:#8a5a2b;border-color:#b8834f}
 @media (prefers-reduced-motion:reduce){.dr-att,.dr-att.is-importing::before{animation:none}}
+
+.timeline-footer{gap:14px}
+.timeline-footer>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
