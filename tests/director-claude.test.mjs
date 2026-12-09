@@ -27,7 +27,9 @@ test('director routes by cost: Haiku for quick edits and questions, Sonnet for w
  for(const p of ['make it hello everyone','make the title pop','move the logo higher'])assert.deepEqual([directorTier(p).tier,directorTier(p).model],['fast','claude-haiku-5-5'],p);
  assert.deepEqual(directorTier('make it pop').thinking,{type:'disabled'});
  for(const p of ['what is my video about?','is this good for reels?'])assert.deepEqual([directorTier(p).tier,directorTier(p).model],['question','claude-haiku-5-5'],p);
- for(const p of ['add a catchy hook and make it feel cinematic, then trim the intro','remove the pauses','translate the captions to Hindi','rewrite the title'])assert.equal(directorTier(p).model,'claude-sonnet-5-5',p);
+ for(const p of ['add a catchy hook and make it feel cinematic, then trim the intro','translate the captions to Hindi','rewrite the title'])assert.equal(directorTier(p).model,'claude-sonnet-5-5',p);
+ for(const p of ['remove the pauses','split at scene changes'])assert.equal(directorTier(p).model,'claude-haiku-5-5',p);
+ assert.deepEqual(directorTier('rewrite the title').thinking,{type:'between_tools'});
 });
 
 import {claudeCost,claudeCredits,transcriptionCredits,creditsFor} from '../src/credits.mjs';
@@ -40,4 +42,13 @@ test('credits charge real cost, rounded up, so a maxed-out plan keeps at least h
  assert.ok(Math.abs(claudeCost('claude-sonnet-5-5',{input_tokens:1e6})-2)<1e-9);
  assert.equal(creditsFor(.0010000001),2);assert.equal(creditsFor(.001),1);
  for(const [limit,yearlyMonthly] of [[150,115/12],[375,278/12]])assert.ok(limit*30*.001<=yearlyMonthly*.5,`limit ${limit} keeps 50% margin`);
+});
+
+test('director context sends the shared caption style once',()=>{
+ const caps=Array.from({length:5},(_,i)=>({id:'c'+i,kind:'caption',text:'w'+i,start:i,duration:1,position:'bottom',color:'#ffffff',fontSize:30,fontWeight:800}));caps[2].color='#ffe074';
+ const c=directorContext({...project,texts:[...project.texts,...caps]},new Map());
+ assert.deepEqual(c.captionStyle,{position:'bottom',color:'#ffffff',fontSize:30,fontWeight:800,bg:'none',anim:'fade'});
+ assert.deepEqual(c.texts.find(t=>t.id==='c0'),{id:'c0',kind:'caption',text:'w0',start:0,duration:1});
+ assert.equal(c.texts.find(t=>t.id==='c2').color,'#ffe074');
+ assert.equal(c.texts.find(t=>t.id==='t1').fontSize,44,'titles keep their full style');
 });

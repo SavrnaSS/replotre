@@ -11,17 +11,17 @@ import path from 'node:path';
    If Haiku refuses or can't produce a usable plan, the request is retried once on Sonnet.
    DIRECTOR_MODEL (fast tier) and DIRECTOR_SMART_MODEL (smart tier) override the defaults. */
 const FAST_MODEL=process.env.DIRECTOR_MODEL||'claude-haiku-5-5',SMART_MODEL=process.env.DIRECTOR_SMART_MODEL||'claude-sonnet-5-5';
-const SMART=/\b(rewrite|reword|rephrase|translate|summari[sz]e|hooks?|story|script|tagline|slogan|catchy|highlights?|best (?:moments|parts)|recap|silences?|pauses?|scenes?|beats?|transcri\w*|suggest|ideas?|improve|better|professional|viral|engaging|cinematic|storytell\w*)\b/i;
+const SMART=/\b(rewrite|reword|rephrase|translate|summari[sz]e|hooks?|story|script|tagline|slogan|catchy|highlights?|best (?:moments|parts)|recap|suggest|ideas?|improve|better|professional|viral|engaging|cinematic|storytell\w*)\b/i;
 const QUESTION=/\?\s*$|^(?:what|why|how|which|should|is|are|does|do|can you tell|tell me)\b/i;
 const MULTI=/\b(and then|then|also|after that|plus)\b|[,;]\s*\w+.*[,;]/i;
 const thinkingOff=model=>model.startsWith('claude-sonnet-5-5')?{type:'between_tools'}:model.startsWith('claude-haiku-5-5')?{type:'disabled'}:null;
 export function directorTier(prompt){
  const p=String(prompt||'').trim(),words=p.split(/\s+/).filter(Boolean).length;
- if(words>24||SMART.test(p)||MULTI.test(p)&&words>8)return {tier:'smart',model:SMART_MODEL,effort:'low',thinking:null};
+ if(words>24||SMART.test(p)||MULTI.test(p)&&words>8)return {tier:'smart',model:SMART_MODEL,effort:'low',thinking:thinkingOff(SMART_MODEL)};
  if(QUESTION.test(p))return {tier:'question',model:FAST_MODEL,effort:'low',thinking:null};
  return {tier:'fast',model:FAST_MODEL,effort:'low',thinking:thinkingOff(FAST_MODEL)};
 }
-export const directorEstimate=prompt=>directorTier(prompt).tier==='smart'?40:4;// credits to have available before asking
+export const directorEstimate=prompt=>directorTier(prompt).tier==='smart'?25:4;// credits to have available before asking
 
 
 let clientPromise=null;
@@ -67,6 +67,7 @@ const SCHEMA={type:'object',additionalProperties:false,required:['message','oper
 const SYSTEM=`You are the AI Director inside Replotre, a browser video editor. The editor types a request; you turn it into concrete edits on their timeline, or answer them.
 
 How to work:
+- Captions in editor_data.texts list only their id, words and timing plus anything that differs from editor_data.captionStyle, which is the style they otherwise share.
 - Read <editor_data>: the timeline (clips with ids, timeline start/end, look values), text layers (ids, words, timing, style), soundtrack, the current selection and playhead, recent conversation, and footage analysis (transcripts, scenes, silences, beats).
 - Resolve "it", "this", "that" to the selection first (selectedTextId, then selectedClipId), then to what the recent conversation was about.
 - When a text layer is selected and the request supplies words ("make it hello everyone", "it should say…", a quoted phrase), rewrite that layer's words with edit_texts. When the words describe a look ("make it pop", "bigger", "yellow", "bold"), style it instead.
@@ -99,10 +100,15 @@ const r3=n=>Math.round(n*1000)/1000;
 export function directorContext(project,analyses,context={},{lean=false}={}){
  let cursor=0;const clips=(project.clips||[]).map((c,i)=>{const len=(c.out-c.in)/(c.speed||1),start=cursor;cursor+=len;
   return {id:c.id,index:i+1,name:String(c.name||'').slice(0,60),kind:c.kind,mediaId:c.mediaId,timelineStart:r3(start),timelineEnd:r3(cursor),sourceIn:r3(c.in),sourceOut:r3(c.out),speed:c.speed||1,volume:c.volume??1,look:c.look||null,brightness:c.brightness??100,contrast:c.contrast??100,saturation:c.saturation??100,warmth:c.warmth||0,zoom:c.zoom||1,fadeIn:c.fadeIn||0,fadeOut:c.fadeOut||0,xfade:c.xfade||0}});
- const texts=(project.texts||[]).slice(0,120).map(t=>({id:t.id,kind:t.kind,text:String(t.text||'').slice(0,200),start:r3(t.start),duration:r3(t.duration),position:t.position,color:t.color,fontSize:t.fontSize,fontWeight:t.fontWeight,bg:t.bg||'none',anim:t.anim||'fade'}));
+ // Captions usually share one style: send it once as captionStyle and only list a caption's own differences.
+ const look=t=>({position:t.position,color:t.color,fontSize:t.fontSize,fontWeight:t.fontWeight,bg:t.bg||'none',anim:t.anim||'fade'});
+ const capList=(project.texts||[]).filter(t=>t.kind==='caption'),tally=new Map();for(const t of capList){const k=JSON.stringify(look(t));tally.set(k,(tally.get(k)||0)+1)}
+ const captionStyle=capList.length?JSON.parse([...tally].sort((a,b)=>b[1]-a[1])[0][0]):null;
+ const texts=(project.texts||[]).slice(0,120).map(t=>{const base={id:t.id,kind:t.kind,text:String(t.text||'').slice(0,200),start:r3(t.start),duration:r3(t.duration)},l=look(t);
+  if(t.kind!=='caption'||!captionStyle)return {...base,...l};const diff={};for(const k in l)if(l[k]!==captionStyle[k])diff[k]=l[k];return {...base,...diff}});
  const used=new Set(clips.map(c=>c.mediaId).concat(project.music?.mediaId||[]));
  const footage=lean?[]:[...analyses].filter(([id])=>used.has(id)).map(([id,a])=>({mediaId:id,analyzed:!!a.analyzedAt,hasAudio:a.hasAudio,transcript:a.transcript?.segments?.length?a.transcript.segments.slice(0,80).map(s=>`[${r3(s.start)}-${r3(s.end)}] ${s.text}`).join(' ').slice(0,5000):(a.transcript?.text||'').slice(0,3000)||null,scenes:a.scenes?.length||0,silences:a.silences?.length||0,beats:a.beats?.length||0,bpm:a.bpm||null,vision:a.vision?.summary||null}));
- return {aspect:project.aspect,durationSeconds:r3(cursor),clips,texts,soundtrack:project.music?{mediaId:project.music.mediaId,volume:project.music.volume??1}:null,script:String(project.script||'').slice(0,2000)||null,
+ return {aspect:project.aspect,durationSeconds:r3(cursor),clips,captionStyle,texts,soundtrack:project.music?{mediaId:project.music.mediaId,volume:project.music.volume??1}:null,script:String(project.script||'').slice(0,2000)||null,
   selection:{selectedTextId:context.selectedTextId||null,selectedClipId:context.selectedClipId||null,playhead:r3(context.playhead||0)},footage};
 }
 
@@ -129,14 +135,17 @@ export async function claudeDirector({prompt,project,analyses,context,history,at
  const content=frameBlocks.length?[...frameBlocks,...body]:(attachments.length?body:text);
  const askRaw=async t=>{const sonnetOrOpus=!t.model.startsWith('claude-haiku');// Haiku has no server-side refusal fallback
   try{return await client.beta.messages.create({model:t.model,max_tokens:t.thinking?3000:6000,...(sonnetOrOpus?{betas:['server-side-fallback-2026-07-01'],fallbacks:'default'}:{}),...(t.thinking?{thinking:t.thinking}:{}),
-    output_config:{effort:process.env.DIRECTOR_EFFORT||t.effort},system:[{type:'text',text:SYSTEM_JSON,cache_control:{type:'ephemeral'}}],messages:[{role:'user',content}]},{signal})}
+    output_config:{effort:process.env.DIRECTOR_EFFORT||t.effort},system:[{type:'text',text:SYSTEM_JSON,cache_control:{type:'ephemeral',ttl:'1h'}}],messages:[{role:'user',content}]},{signal})}
   catch(e){if(signal?.aborted)err(499,'Request cancelled');const status=e?.status;console.warn('Claude director request failed',t.model,status||'',e?.message||e);noteClaudeStatus(status);
    if(status===401||status===403)err(503,'The AI Director is unavailable right now. Try again later.');
    if(status===429)err(429,'The AI Director is busy right now. Try again in a moment.');err(502,'The AI Director couldn’t plan that. Try again.')}};
  const ask=async t=>readPlan(await askRaw(t));
- let tier=first,response=await ask(tier),credits=claudeCredits(response.model||tier.model,response.usage);
+ // The instructions are the same for everyone and cached for an hour; whoever happens to warm the cache isn't charged
+ // the write premium (at most one write per model per hour, about $0.02 of server overhead).
+ const fair=u=>({...(u||{}),cache_read_input_tokens:(u?.cache_read_input_tokens||0)+(u?.cache_creation_input_tokens||0),cache_creation_input_tokens:0});
+ let tier=first,response=await ask(tier),credits=claudeCredits(response.model||tier.model,fair(response.usage));
  const usable=r=>r.stop_reason!=='refusal'&&r.stop_reason!=='max_tokens'&&Array.isArray(r.parsed_output?.operations)&&(r.parsed_output.operations.length||r.parsed_output.suggestions?.length||tier.tier==='question');
- if(!usable(response)&&tier.model!==SMART_MODEL){tier={tier:'escalated',model:SMART_MODEL,effort:'low',thinking:null};const second=await ask(tier);credits+=claudeCredits(second.model||tier.model,second.usage);response=second}
+ if(!usable(response)&&tier.model!==SMART_MODEL){tier={tier:'escalated',model:SMART_MODEL,effort:'low',thinking:null};const second=await ask(tier);credits+=claudeCredits(second.model||tier.model,fair(second.usage));response=second}
  if(response.stop_reason==='refusal')return {message:'I can’t help with that one. Try describing a different edit.',operations:[],suggestions:[],engine:'claude',tier:tier.tier,credits};
  const plan=response.parsed_output;if(!plan||!Array.isArray(plan.operations))err(502,'The AI Director returned an unusable plan. Try again.');
  return {message:String(plan.message||'').slice(0,600),operations:plan.operations.slice(0,12),suggestions:(plan.suggestions||[]).filter(s=>typeof s==='string').map(s=>s.slice(0,80)).slice(0,3),engine:'claude',model:response.model,tier:tier.tier,credits,
