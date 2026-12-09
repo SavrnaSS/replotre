@@ -68,5 +68,5 @@ test('"edit it like this" with a reference goes to Sonnet with thinking; plain p
  assert.equal(tierOf('same vibe as this one',{reference:true}).model,'claude-sonnet-5-5');
  assert.equal(tierOf('make the edit like this video').tier==='style',false,'no reference attached');
  assert.equal(tierOf('put it at the end',{reference:true}).tier,'fast');
- assert.equal(estimateOf('match this style',{reference:true}),60);
+ assert.equal(estimateOf('match this style',{reference:true}),25);
 });

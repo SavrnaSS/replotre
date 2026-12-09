@@ -24,7 +24,8 @@ export function directorTier(prompt,{reference=false}={}){
  if(QUESTION.test(p))return {tier:'question',model:FAST_MODEL,effort:'low',thinking:null};
  return {tier:'fast',model:FAST_MODEL,effort:'low',thinking:thinkingOff(FAST_MODEL)};
 }
-export const directorEstimate=(prompt,o)=>{const t=directorTier(prompt,o).tier;return t==='style'?60:t==='smart'?25:4};// credits to have available before asking
+export const STYLE_CREDITS=25;// a reference match never costs more than this (live runs: 16–21)
+export const directorEstimate=(prompt,o)=>{const t=directorTier(prompt,o).tier;return t==='style'?STYLE_CREDITS:t==='smart'?25:4};// credits to have available before asking
 
 
 let clientPromise=null;
@@ -168,7 +169,7 @@ export async function claudeDirector({prompt,project,analyses,context,history,at
  const body=attachments.length?[{type:'text',text:'<attachments>'},...attachments.flatMap((a,i)=>[{type:'text',text:`Attachment ${i+1}: mediaId=${a.mediaId}, ${a.kind}${a.duration?`, ${a.duration}s`:''}, file name "${a.name}"${a.local?' (from the editor\'s device, not in their library)':' (already in their library)'}${a.stats?`. Measured from the whole video: ${JSON.stringify(a.stats)}. Its picture is a contact sheet of 6 moments, left to right then top to bottom, each stamped with its time`:''}`},...(a.image?[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:a.image}}]:[])]),{type:'text',text:'</attachments>'},{type:'text',text}]:[{type:'text',text}];
  const content=frameBlocks.length?[...frameBlocks,...body]:(attachments.length?body:text);
  const askRaw=async t=>{const sonnetOrOpus=!t.model.startsWith('claude-haiku');// Haiku has no server-side refusal fallback
-  try{return await client.beta.messages.create({model:t.model,max_tokens:t.thinking?3000:6000,...(sonnetOrOpus?{betas:['server-side-fallback-2026-07-01'],fallbacks:'default'}:{}),...(t.thinking?{thinking:t.thinking}:{}),
+  try{return await client.beta.messages.create({model:t.model,max_tokens:t.thinking?3000:t.tier==='style'?3500:6000,...(sonnetOrOpus?{betas:['server-side-fallback-2026-07-01'],fallbacks:'default'}:{}),...(t.thinking?{thinking:t.thinking}:{}),
     output_config:{effort:process.env.DIRECTOR_EFFORT||t.effort},system:[{type:'text',text:SYSTEM_JSON,cache_control:{type:'ephemeral',ttl:'1h'}}],messages:[{role:'user',content}]},{signal})}
   catch(e){if(signal?.aborted)err(499,'Request cancelled');const status=e?.status;console.warn('Claude director request failed',t.model,status||'',e?.message||e);noteClaudeStatus(status);
    if(status===401||status===403)err(503,'The AI Director is unavailable right now. Try again later.');
@@ -181,9 +182,9 @@ export async function claudeDirector({prompt,project,analyses,context,history,at
  const usable=r=>r.stop_reason!=='refusal'&&r.stop_reason!=='max_tokens'&&Array.isArray(r.parsed_output?.operations)&&(r.parsed_output.operations.length||r.parsed_output.suggestions?.length||tier.tier==='question');
  if(!response.parsed_output&&response.stop_reason!=='refusal'&&tier.thinking){tier={...tier,tier:'retry',thinking:null};const again=await ask(tier);credits+=claudeCredits(again.model||tier.model,fair(again.usage));response=again}
  if(!usable(response)&&!response.parsed_output?.prose&&tier.model!==SMART_MODEL){tier={tier:'escalated',model:SMART_MODEL,effort:'low',thinking:null};const second=await ask(tier);credits+=claudeCredits(second.model||tier.model,fair(second.usage));response=second}
- if(response.stop_reason==='refusal')return {message:'I can’t help with that one. Try describing a different edit.',operations:[],suggestions:[],engine:'claude',tier:tier.tier,credits};
+ if(response.stop_reason==='refusal')return {message:'I can’t help with that one. Try describing a different edit.',operations:[],suggestions:[],engine:'claude',tier:tier.tier,credits:first.tier==='style'?Math.min(credits,STYLE_CREDITS):credits};
  const plan=response.parsed_output;if(!plan||!Array.isArray(plan.operations))err(502,'The AI Director returned an unusable plan. Try again.');
  const ops=plan.operations.slice(0,12),moved=keepTitlesOffCaptions(ops,project);if(moved)plan.message=noteMove(String(plan.message||''),moved);
- return {message:String(plan.message||'').slice(0,600),operations:ops,suggestions:(plan.suggestions||[]).filter(s=>typeof s==='string').map(s=>s.slice(0,80)).slice(0,3),engine:'claude',model:response.model,tier:tier.tier,credits,
+ return {message:String(plan.message||'').slice(0,600),operations:ops,suggestions:(plan.suggestions||[]).filter(s=>typeof s==='string').map(s=>s.slice(0,80)).slice(0,3),engine:'claude',model:response.model,tier:tier.tier,credits:first.tier==='style'?Math.min(credits,STYLE_CREDITS):credits,
   usage:{input:response.usage?.input_tokens||0,output:response.usage?.output_tokens||0,cached:response.usage?.cache_read_input_tokens||0}};
 }
