@@ -312,7 +312,7 @@ const server=http.createServer(async(req,res)=>{
     const m=typeof a.image==='string'?/^data:image\/jpeg;base64,([A-Za-z0-9+/=]{100,200000})$/.exec(a.image):null;
     return {mediaId:row.id,kind:row.kind,name:String(row.name||a.name||'').slice(0,80),duration:Number.isFinite(a.duration)?Math.round(a.duration*100)/100:null,image:m?m[1]:null}}).filter(Boolean);
    requireCredits(user.id,directorEstimate(b.prompt));const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort()});
-   const plan=await claudeDirector({prompt:b.prompt.trim(),project,analyses,context,history,attachments,signal:controller.signal});const credits=chargeCredits(user.id,'director',plan.credits);
+   const plan=await claudeDirector({prompt:b.prompt.trim(),project,analyses,context,history,attachments,dataDir,signal:controller.signal});const credits=chargeCredits(user.id,'director',plan.credits);
    console.info('[director]',JSON.stringify({model:plan.model,tier:plan.tier,credits:plan.credits,...plan.usage}));
    return json(res,200,{...plan,credits});
   }
