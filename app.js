@@ -1287,6 +1287,9 @@ const RECIPES=[
 function recipeFor(lower){if(/\b(captions?|titles?|text|subtitles?|remove|delete|add|trim|cut|speed|clips?|volume|zoom|music|undo|redo|seconds?)\b|\d/.test(lower)||lower.split(' ').length>9)return null;if(!/^(?:(?:please|pls|can you|could you|now|just) )*(?:make (?:it|this|the video|everything|my video)(?: look| feel)?(?: more)?|give (?:it|this|the video) (?:an? )?|turn (?:it|this) into (?:an? )?|go|style (?:it|this) |apply (?:an? )?)?\s*(?:more |very |super |a )?[a-z &-]+?(?: (?:look|vibe|feel|style|edit|mood|feeling|aesthetic))?(?: please)?$/.test(lower))return null;
  return RECIPES.find(([re])=>re.test(lower))||null}
 /* ---------- Answers about the project (no edits) ---------- */
+// Questions that want an opinion or cover more than one thing go to Claude when it's available; the built-in answers
+// are for plain facts ("how long is my video?", "how many captions?").
+const JUDGEMENT_Q=/\b(?:about|good|great|bad|better|best|worse|should|would|could|too|enough|okay|ok|fine|right|ideal|recommend\w*|suggest\w*|think|opinion|feedback|review|improve|engaging|viral|hook|for (?:reels?|tiktok|shorts?|youtube|instagram|ig)|why)\b|\b(?:and|or|but)\b.*\?|,.*\?/i;
 function answerQuestion(text){const t=text.toLowerCase().trim(),q=/\?$/.test(t)||/^(what|how|which|is|are|list|show|tell|help|do i|does|did|where|when|why)\b/.test(t);if(!q)return null;
  const total=totalDuration(),caps=state.texts.filter(x=>x.kind==='caption'),tits=state.texts.filter(x=>x.kind!=='caption'),c=selectedClip()||timelineAt()?.clip;
  if(/^(help|what can you do|what do you do|commands|how do i use|how does this work|what can i (say|ask|do))/.test(t))return {text:'I can edit with plain words: aspect ratio (“make it vertical”), captions and titles (“add caption Hello in red text with black bg”, “change the caption to …”, “remove the last caption”), speed (“2x speed”, “slow motion”), volume, looks (“black and white”, “cinematic”), brightness/contrast, fades, zoom, crossfades, trims (“cut the first 2 seconds”, “make it 15 seconds long”), and clip order. You can chain steps with “then”, and say “undo”, “again” or “too much”.',suggest:['make it cinematic','add caption Hello there','make it 15 seconds long']};
@@ -1546,7 +1549,7 @@ async function sendPrompt(message,direct=null){
  state.messages.push({role:'user',text:prompt,...(direct?.userAtt?{att:direct.userAtt}:{})});
  if(direct?.attach)renderRightPanel();
  const hi=!direct&&(historyIntent(prompt)||historyIntent(normalizePrompt(prompt).text));if(hi){runHistoryIntent(hi.kind,hi.n,hi.loose);return}
- {const ans=!direct&&answerQuestion(prompt);if(ans){state.messages.push({role:'agent',text:ans.text,suggest:ans.suggest||null,info:true});renderRightPanel();return}}
+ {const ans=!direct&&!(window.ReplotreCloud?.isConnected?.()&&JUDGEMENT_Q.test(prompt))&&answerQuestion(prompt);if(ans){state.messages.push({role:'agent',text:ans.text,suggest:ans.suggest||null,info:true});renderRightPanel();return}}
  const fu=direct?null:followUpPrompt(prompt);
  if(fu?.undo){const labels=stepHistory('undo',1);state.messages.push({role:'agent',text:labels.length?`Undid “${labels[0]}”. Want a gentler version?`:'There’s nothing to tone down yet.',suggest:labels.length&&state.lastDirectorPrompt?[`slightly ${state.lastDirectorPrompt}`]:null});renderRightPanel();return}
  if(window.ReplotreCloud?.isConnected?.()&&!direct){if(!state.credits||Date.now()-state.credits.at>5*60*1000)await loadCredits();
