@@ -114,6 +114,25 @@ export function directorContext(project,analyses,context={},{lean=false}={}){
   selection:{selectedTextId:context.selectedTextId||null,selectedClipId:context.selectedClipId||null,playhead:r3(context.playhead||0)},footage};
 }
 
+
+/* Safety net after Claude answers: a new or moved title must not share a band with captions that are on screen at the
+   same time (caption layers, or a caption style's track). Claude usually gets this right from the frames; this makes it
+   certain. The title goes to the center, or to the top if the captions themselves sit in the center. */
+const band=p=>p==='top'||p==='upper'?'top':p==='center'||p==='middle'||p==='centre'?'center':'bottom';
+function captionBands(project,start,end){const out=new Set();
+ for(const t of project.texts||[])if(t.kind==='caption'&&t.start<end&&t.start+t.duration>start)out.add(band(t.position||'bottom'));
+ for(const e of project.template?.elements||[])if(e.type==='captions'&&e.start<end&&e.start+e.duration>start)out.add(band(e.position||'lower'));
+ return out}
+export function keepTitlesOffCaptions(ops,project){let moved=null;
+ const fix=(o,pos,start,dur)=>{const busy=captionBands(project,start,start+dur);if(!busy.has(band(pos)))return;const to=['center','top','bottom'].find(b=>!busy.has(b));if(to&&to!==band(pos)){o.position=to;moved=to}};
+ for(const o of ops){
+  if(o?.type==='add_text'&&o.kind!=='caption')fix(o,o.position||'center',Number(o.start)||0,Number(o.duration)||3);
+  if(o?.type==='style_texts'&&o.position){const ids=new Set(o.ids||[]);for(const t of project.texts||[])if(ids.has(t.id)&&t.kind!=='caption'){fix(o,o.position,typeof o.start==='number'?o.start:t.start,typeof o.duration==='number'?o.duration:t.duration);break}}}
+ return moved}
+function noteMove(msg,to){const where=to==='center'?'in the center':'at the top';
+ const fixed=msg.replace(/\b(?:at|to|on|near|along) the (?:bottom|top|center|centre|middle)(?: (?:of the )?(?:frame|screen|video))?\b/gi,where);
+ return fixed!==msg?fixed:`${msg} I placed it ${where} so it doesn't cover your captions.`.trim()}
+
 /* Frames of the edit itself, for requests about what's on screen: placing titles, text, overlays, looks.
    Up to 3 analysis frames (480px JPEGs the footage analysis already saved), nearest to the start, the playhead
    and the middle of the edit, so Claude can keep new text off faces and off words already burned into the footage. */
@@ -151,6 +170,7 @@ export async function claudeDirector({prompt,project,analyses,context,history,at
  if(!usable(response)&&!response.parsed_output?.prose&&tier.model!==SMART_MODEL){tier={tier:'escalated',model:SMART_MODEL,effort:'low',thinking:null};const second=await ask(tier);credits+=claudeCredits(second.model||tier.model,fair(second.usage));response=second}
  if(response.stop_reason==='refusal')return {message:'I can’t help with that one. Try describing a different edit.',operations:[],suggestions:[],engine:'claude',tier:tier.tier,credits};
  const plan=response.parsed_output;if(!plan||!Array.isArray(plan.operations))err(502,'The AI Director returned an unusable plan. Try again.');
- return {message:String(plan.message||'').slice(0,600),operations:plan.operations.slice(0,12),suggestions:(plan.suggestions||[]).filter(s=>typeof s==='string').map(s=>s.slice(0,80)).slice(0,3),engine:'claude',model:response.model,tier:tier.tier,credits,
+ const ops=plan.operations.slice(0,12),moved=keepTitlesOffCaptions(ops,project);if(moved)plan.message=noteMove(String(plan.message||''),moved);
+ return {message:String(plan.message||'').slice(0,600),operations:ops,suggestions:(plan.suggestions||[]).filter(s=>typeof s==='string').map(s=>s.slice(0,80)).slice(0,3),engine:'claude',model:response.model,tier:tier.tier,credits,
   usage:{input:response.usage?.input_tokens||0,output:response.usage?.output_tokens||0,cached:response.usage?.cache_read_input_tokens||0}};
 }

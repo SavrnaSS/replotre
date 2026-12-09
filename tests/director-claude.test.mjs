@@ -52,3 +52,12 @@ test('director context sends the shared caption style once',()=>{
  assert.equal(c.texts.find(t=>t.id==='c2').color,'#ffe074');
  assert.equal(c.texts.find(t=>t.id==='t1').fontSize,44,'titles keep their full style');
 });
+
+import {keepTitlesOffCaptions} from '../src/director-claude.mjs';
+test('a new title never lands on the captions band at the same time',()=>{
+ const caps={texts:[{id:'c1',kind:'caption',text:'hi',start:0,duration:2,position:'bottom'}]};
+ const a=[{type:'add_text',kind:'title',text:'Hook',start:0,duration:3,position:'bottom'}];assert.equal(keepTitlesOffCaptions(a,caps),'center');assert.equal(a[0].position,'center');
+ const b=[{type:'add_text',kind:'title',text:'Hook',start:5,duration:3,position:'bottom'}];assert.equal(keepTitlesOffCaptions(b,caps),null,'no captions on screen then');
+ const c=[{type:'add_text',kind:'title',text:'Hook',start:0,duration:3,position:'top'}];assert.equal(keepTitlesOffCaptions(c,caps),null,'Claude chose a free band');
+ const d=[{type:'add_text',kind:'title',text:'Hook',start:0,duration:3,position:'center'}];assert.equal(keepTitlesOffCaptions(d,{texts:[],template:{elements:[{type:'captions',start:0,duration:9,position:'center'}]}}),'top');
+});
