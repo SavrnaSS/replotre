@@ -1221,7 +1221,7 @@ function planCommands(raw,lower){const ops=[],done=new Set(),num=s=>+String(s).r
  // total length: "make it 15 seconds long", "cut the video down to 10s", "fit it into 20 seconds by speeding up", "make it shorter"
  if((m=/\b(?:make|cut|trim|shorten|fit|get|bring|keep)\b[^0-9]{0,40}?(?:to|into|under|down to|at)?\s*(\d+(?:[.,]\d+)?)\s*(?:s|sec|secs|seconds?)\b\s*(?:long|total|in total|overall|in length|max|maximum)?/.exec(lower))&&(/\b(long|total|overall|in length|whole|entire|video|everything|under|max|fit)\b/.test(lower))&&!/\b(first|last|opening|intro|ending|clip \d|fade|crossfade|transition|caption|title|text|cut out|between)\b/.test(lower)&&!/\bfrom\s+\d[^a-z]*\s*(?:s|sec|secs|seconds?)?\s*(?:to|until|-)\s*\d/.test(lower)){
   ops.push({type:'fit_total',target:num(m[1]),mode:/\b(speed|faster|speeding)\b/.test(lower)?'speed':'trim',summary:`Fit to ${num(m[1])}s`});done.add('trim');done.add('speed')}
- else if(/\b(shorter|tighter edit|shorten (?:it|the video|everything))\b/.test(lower)&&!textNoun){const f=/\b(a (?:little|bit)|slightly)\b/.test(lower)?.85:/\b(much|a lot|way)\b/.test(lower)?.5:.75;ops.push({type:'fit_total',factor:f,mode:'trim',summary:`${Math.round((1-f)*100)}% shorter`});done.add('trim')}
+ else if(/\b(shorter|tighter edit|shorten (?:it|the video|everything))\b/.test(lower)&&!textNoun&&!pronounMeansText(lower)){const f=/\b(a (?:little|bit)|slightly)\b/.test(lower)?.85:/\b(much|a lot|way)\b/.test(lower)?.5:.75;ops.push({type:'fit_total',factor:f,mode:'trim',summary:`${Math.round((1-f)*100)}% shorter`});done.add('trim')}
  // clip operations
  const clipNoun=/\b(clips?|shots?|scenes?)\b/.test(lower);
  if(clipNoun&&/\b(remove|delete|cut out|drop)\b/.test(lower)&&!textNoun){ops.push({type:'clip_delete',ids:clips.map(c=>c.id),summary:`Removed ${clips.length===1?`clip “${clips[0]?.name}”`:`${clips.length} clips`}`});done.add('clipop')}
@@ -1464,6 +1464,12 @@ function removeAllCaptions(prompt){const caps=state.texts.filter(t=>t.kind==='ca
  if(!n){state.history.pop();state.historyLabels?.pop();state.histSeq--;updateHistoryButtons();state.messages.push({role:'agent',text:'There are no captions to remove.',info:true});return}
  queueSave();refreshAll();syncMedia(true);window.ReplotreTemplates?.rerender?.();state.lastTouched='text';
  state.messages.push({role:'agent',text:`${op.summary}. Say “undo” to bring ${caps.length+(tplCaps?1:0)===1?'it':'them'} back.`,ops:[op],undoLen:state.history.length,undoSeq:state.histSeq,suggest:state.clips.some(c=>c.kind==='video')?['Add captions from my speech']:null})}
+/* "it/this/that" right after a text edit means that text. The built-in rules only know that for styling words, so a
+   request like "make it shorter" could trim the whole video. With Claude available, such requests go to Claude. */
+const EXPLICIT_FOOTAGE=/\b(video|videos|clips?|footage|edit|reel|everything|whole|timeline|music|audio|sound|vertical|landscape|square|portrait)\b/i;
+function pronounMeansText(lower){return state.lastTouched==='text'&&/\b(it|this|that|them)\b/i.test(lower)&&!EXPLICIT_FOOTAGE.test(lower)}
+function pronounMisfire(prompt){if(!pronounMeansText(prompt))return false;
+ return splitSteps(prompt).some(st=>(localPlan(st).ops||[]).some(o=>!/text|caption/i.test(o.type)))}
 const FOOTAGE_INTENT=/\b(?:remove|cut|delete|trim|drop|skip|get rid of)\b[^.]{0,30}\b(?:silences?|silent parts?|quiet (?:parts?|bits?|gaps?)|pauses?|dead air|gaps?|ums?)\b|\b(?:tighten (?:the|my) edit|jump ?cuts?|scene (?:cuts?|changes?|detection)|split (?:it )?(?:at|on|by|into) (?:the )?scenes?|cut (?:it )?(?:at|on) (?:the )?scenes?|highlights?(?: reel)?|best (?:moments|parts|bits)|recap|beat (?:cuts?|sync)|cut (?:to|on) the (?:beat|music)|sync (?:to|with) the (?:beat|music)|transcri\w*|auto[- ]?captions?|automatic captions?|captions? (?:from|for) (?:the )?(?:speech|audio|voice|dialogue|what (?:i|they) say)|caption (?:the|my) (?:video|speech|voice)|generate (?:the )?captions?|subtitles? (?:from|for) (?:the )?(?:speech|audio)|analy[sz]e (?:the |my )?(?:footage|video|clips?))\b/i;
 /* Auto captions from speech: one tap. Transcribes only the speech on the timeline (see src/speech.mjs), then
    places captions phrased at sentence ends and pauses. Progress and the result appear in the Director. */
@@ -1587,7 +1593,8 @@ async function sendPrompt(message,direct=null){
    state.messages.push(r.changed?{role:'agent',text:direct.done?direct.done(n):r.message,ops:direct.ops.map(o=>({...o,summary:direct.label}))}:{role:'agent',text:r.message||'Nothing changed.',info:true});return}
   if(!fu&&CAPTION_REMOVAL.test(prompt)&&splitSteps(prompt).length===1&&!CAPTION_SCOPE.test(prompt.replace(/\b(?:from|in|on|off)\s+(?:the|my|this|our)?\s*(?:whole\s+)?(?:video|clip|timeline|project|reel|edit)\b/gi,''))){removeAllCaptions(prompt);return}
   const footage=FOOTAGE_INTENT.test(prompt)&&!CAPTION_REMOVAL.test(prompt);
-  if(cloud&&!fu&&(footage||AI_FIRST.test(prompt)||AI_QUESTION.test(prompt)||!localUnderstands(prompt))&&await runAI()){}else{
+  if(cloud&&!fu&&(footage||pronounMisfire(prompt)||AI_FIRST.test(prompt)||AI_QUESTION.test(prompt)||!localUnderstands(prompt))&&await runAI()){}else{
+   if(!fu&&pronounMisfire(prompt)){const t=selectedText()||state.texts.find(x=>x.kind!=='caption');state.messages.push({role:'agent',text:`Do you mean ${t?`the text “${t.text.replace(/\n/g,' ').slice(0,40)}”`:'the text'} or the whole video? Say “the video” to change the footage, or select the text and describe the change.`,info:true,suggest:[prompt.replace(/\b(it|this|that|them)\b/i,'the video')]});return}
    const steps=fu?.prompt?[fu.prompt]:splitSteps(prompt);
    if(steps.length>1){checkpoint(prompt.length>48?prompt.slice(0,46)+'…':prompt);takeOverride();createdIds=[];const allOps=[],lines=[];let touched=null;
     const scopeRe=/\b(all(?: the| of the)? clips|every clip|each clip|the whole video|(?:first|second|third|last) clip|clip \d+)\b/i;let scope=null;
