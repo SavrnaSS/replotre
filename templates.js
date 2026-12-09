@@ -327,7 +327,9 @@ function pillCaption(c,e,g,info){const D=designFor(e),{w,h}=info,s=info.template
   base(label,P.tx,y,fill);c.restore()});
  c.restore()}
 function captionGroups(e){let g=groupCache.get(e);if(g)return g;g=[];let cur=null;
- for(const wd of e.words||[]){const [text,t,d]=wd;if(!cur||t-cur.end>.55||cur.words.length>=4||/[.!?]$/.test(cur.words.at(-1)[0])){cur={start:t,end:t+d,words:[]};g.push(cur)}cur.words.push(wd);cur.end=t+d}
+ const W=e.words||[],lastOfPhrase=i=>i===W.length-1||W[i+1][1]-(W[i][1]+W[i][2])>.55||/[.!?]$/.test(W[i][0]);
+ W.forEach((wd,i)=>{const [text,t,d]=wd;const full=cur&&cur.words.length>=4&&!(cur.words.length===4&&lastOfPhrase(i)&&String(text).length<=8);// a lone last word joins the phrase before it
+  if(!cur||t-cur.end>.55||full||/[.!?]$/.test(cur.words.at(-1)[0])){cur={start:t,end:t+d,words:[]};g.push(cur)}cur.words.push(wd);cur.end=t+d});
  if(!g.length&&e.text){const words=e.text.split(/\s+/).filter(Boolean),step=e.duration/Math.max(1,words.length);for(let i=0;i<words.length;i+=4){const ws=words.slice(i,i+4).map((x,k)=>[x,e.start+(i+k)*step,step*.9]);g.push({start:ws[0][1],end:ws.at(-1)[1]+step,words:ws})}}
  groupCache.set(e,g);return g}
 
@@ -419,7 +421,7 @@ function paintPreview(canvas,def,time,instance){const w=canvas.width,h=canvas.he
  drawOver(c,{...info,playing:false});c.restore()}
 
 /* ---------- Panel ---------- */
-const ui={filter:'all',query:'',busy:null,brief:'',claudeOn:true,status:null,statusLoaded:false,selected:null,editSession:false,open:{look:true,effects:false,elements:true,refit:false},aiOpen:false,view:(()=>{try{return localStorage.getItem('replotre_tpl_view')||'grid'}catch{return 'grid'}})()};
+const ui={tryText:'',tryAccent:null,tryFont:null,pendingTune:null,filter:'all',query:'',busy:null,brief:'',claudeOn:true,status:null,statusLoaded:false,selected:null,editSession:false,open:{look:true,effects:false,elements:true,refit:false},aiOpen:false,view:(()=>{try{return localStorage.getItem('replotre_tpl_view')||'grid'}catch{return 'grid'}})()};
 const FILTERS=[['all','All'],['key','Key word'],['word','Each word'],['vertical','Vertical'],['wide','Widescreen']];
 const inFilter=(d,f)=>f==='all'||(f==='key'&&d.caption!=='pillword')||(f==='word'&&d.caption==='pillword')||(f==='vertical'&&d.ratio==='9:16')||(f==='wide'&&d.ratio!=='9:16');
 async function loadStatus(){if(ui.statusLoaded)return ui.status;ui.statusLoaded=true;try{const r=await fetch('/api/status',{credentials:'same-origin'});ui.status=await r.json()}catch{ui.status={}}rerender();return ui.status}
@@ -526,22 +528,44 @@ function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role
 const VARIANT_LABEL={pill:'Key-word highlight',pillword:'Word-by-word highlight',box:'Box',karaoke:'Karaoke',minimal:'Minimal',outline:'Outline'};
 const ELEMENT_LABEL={headline:'Kinetic headline',keyword:'Beat keyword',glassCard:'Frosted card',phoneCard:'Phone card',captions:'Captions',steps:'Progress steps',counter:'Counter',chips:'Tag chips',streaks:'Light streaks',lowerThird:'Lower third',cta:'Call to action',badge:'Badge',flash:'Beat flash',quote:'Pull quote',dateStamp:'Date stamp'};
 const EL_ICON={headline:'type',keyword:'zap',glassCard:'layout',phoneCard:'monitor-play',captions:'captions',steps:'sliders-horizontal',counter:'grid',chips:'link',streaks:'sparkles',lowerThird:'overlay',cta:'mouse-pointer-2',badge:'plus',flash:'zap',quote:'pencil',dateStamp:'film'};
+/* Detail sheet: plain-language traits of the design, and a live "Try it" (your words, colour, typeface on the swatch). */
+const HI_LABEL={pill:'Rounded pill',box:'Solid box',fill:'Colour fill',tag:'Tilted tag',underline:'Underline',glow:'Neon glow',invert:'Inverted box',marker:'Highlighter',text:'Coloured word',outline:'Outline'};
+function traits(d){const D=CAP_DESIGNS[d.design]||CAP_DESIGNS.pop;
+ const motion=D.reveal==='letter'?'Types out':D.reveal==='single'?'One word at a time':{pop:'Pops in',slide:'Glides word to word',wipe:'Wipes in',flicker:'Flickers on',fade:'Soft fade'}[D.motion]||(D.hi==='fill'?'Fills as spoken':'Steady subtitle');
+ const type=D.font==='condensed'?'Tall condensed':D.font==='serif'?(D.italic?'Serif italic':'Serif'):D.font==='mono'?'Typewriter mono':(D.weight||900)>=850?'Heavy sans':'Clean sans';
+ return [['Highlight',`${HI_LABEL[D.hi]||'Accent'} · ${D.follow?'each word':'key word'}`],['Motion',motion],['Type',`${type} · ${D.case==='upper'?'CAPS':D.case==='lower'?'lowercase':'Sentence case'}`],['Best for',`${ratioWord(d.ratio)} ${d.ratio}`]]}
+function tryAccents(d){return [...new Set([d.style.accent,'#c6f432','#ffd60a','#ff3d8b','#2f7bff','#ff6b2c','#ffffff'].map(c=>c.toLowerCase()))].slice(0,7)}
+function refreshTry(){const el=document.querySelector('.tpl-detail');if(!el)return;const d=Catalog.get(el.dataset.id);if(!d)return;
+ for(const it of SW.items.values())if(it.cv.dataset.detail&&it.cv.isConnected){const sp=swatchSpec(it.cv.dataset.tpl,'detail');if(sp){it.sp=sp;it.state=0;it.t0=performance.now()/1000;paintSwatch(it)}}
+ el.querySelectorAll('[data-tpl-action="try-accent"]').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.value===(ui.tryAccent||d.style.accent).toLowerCase())));
+ el.querySelectorAll('[data-tpl-action="try-font"]').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.value===(ui.tryFont||''))));
+ const custom=el.querySelector('[data-tpl-try="accent"]');if(custom&&document.activeElement!==custom)custom.value=ui.tryAccent||d.style.accent;
+ el.querySelector('.tpl-try-custom')?.style.setProperty('--c',ui.tryAccent&&!tryAccents(d).includes(ui.tryAccent)?ui.tryAccent:'');
+ const clr=el.querySelector('[data-tpl-action="try-clear"]');if(clr)clr.hidden=!ui.tryText;const note=el.querySelector('.tpl-try-note');if(note)note.hidden=!(ui.tryAccent||ui.tryFont)}
+function onTryInput(ev){const t=ev.target;if(t.dataset.tplTry==='text'){ui.tryText=t.value.replace(/\s+/g,' ').slice(0,60);refreshTry()}else if(t.dataset.tplTry==='accent'){ui.tryAccent=t.value.toLowerCase();refreshTry()}}
 function detailMarkup(d){const current=E()?.template?.get?.()?.id===d.id;const inside=[...new Set((Catalog.build(d.id,{duration:12,title:'Preview'})?.elements||[]).map(e=>e.type))];
  const list=visibleIds(),i=list.indexOf(d.id);const ready=claudeReady()&&ui.claudeOn;
  return `<div class="tpl-detail-backdrop" data-tpl-action="close-detail"></div>
  <section class="tpl-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="tplDetailTitle" tabindex="-1">
-  <div class="tpl-detail-media"><article class="tpl-card tpl-card-detail" data-tpl="${esc(d.id)}"><div class="tpl-thumb tpl-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" aria-hidden="true"></canvas></div></article></div>
+  <div class="tpl-detail-media"><article class="tpl-card tpl-card-detail" data-tpl="${esc(d.id)}"><div class="tpl-thumb tpl-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" data-detail="1" aria-hidden="true"></canvas><span class="tpl-detail-badge">${esc(designLabel(d))}</span></div></article></div>
   <div class="tpl-detail-info">
-   <div class="tpl-detail-top"><span class="tpl-kicker">Captions · ${esc(capKind(d).label)} · ${ratioWord(d.ratio)} ${esc(d.ratio)}</span><div class="tpl-detail-nav">
+   <div class="tpl-detail-top"><span class="tpl-kicker">${esc(capKind(d).label)} captions · ${esc(d.ratio)}</span><div class="tpl-detail-nav"><span class="tpl-detail-count" aria-label="Style ${i+1} of ${list.length}">${i+1}<i>/</i>${list.length}</span>
     <button class="tpl-round" type="button" data-tpl-action="detail-step" data-step="-1" aria-label="Previous style" ${i<=0?'disabled':''}>${ico('chevron-down')}</button>
     <button class="tpl-round" type="button" data-tpl-action="detail-step" data-step="1" aria-label="Next style" ${i>=list.length-1?'disabled':''}>${ico('chevron-down')}</button>
     <button class="tpl-round" type="button" data-tpl-action="close-detail" aria-label="Close preview">${ico('x')}</button></div></div>
    <h2 id="tplDetailTitle">${esc(d.name)}${d.tag?` <em>${esc(d.tag)}</em>`:''}</h2>
    <p class="tpl-detail-desc">${esc(d.desc)}</p>
    ${d.needsSubject?`<p class="tpl-detail-note">${ico('layers')}<span>Text sits behind the person. Separation runs on this device, so no frames are uploaded.</span></p>`:''}
-   <h3>What's inside</h3><ul class="tpl-inside"><li>${capChip(d,false)} ${esc(designLabel(d))} captions, timed to your speech</li><li>${esc(capKind(d).long)}</li><li>Matching colour grade</li></ul>
-   <div class="tpl-detail-actions"><button class="tpl-primary" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''}>${ui.busy===d.id?'<span class="tpl-spin"></span>Fitting…':`${ready?ico('sparkles')+' ':''}${current?'Re-apply':'Add captions'}${ready?' with AI':''}`}</button>
-   <p class="tpl-hint">${esc(ready?'AI picks the key words to highlight from your transcript.':claudeHint())}</p></div>
+   <dl class="tpl-traits">${traits(d).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+   <section class="tpl-try" aria-label="Try this style">
+    <h3>Try it</h3>
+    <label class="tpl-try-text">${ico('type')}<input type="text" maxlength="60" placeholder="Type a line to preview it in ${esc(d.name)}" value="${esc(ui.tryText)}" data-tpl-try="text" aria-label="Preview text" autocomplete="off" spellcheck="false"><button type="button" data-tpl-action="try-clear" aria-label="Clear preview text" ${ui.tryText?'':'hidden'}>${ico('x')}</button></label>
+    <div class="tpl-try-row" role="radiogroup" aria-label="Highlight colour">${tryAccents(d).map(c=>`<button type="button" role="radio" class="tpl-try-dot" style="--c:${c}" data-tpl-action="try-accent" data-value="${c}" aria-checked="${c===(ui.tryAccent||d.style.accent)}" aria-label="Highlight ${c}${c===d.style.accent?' (original)':''}"></button>`).join('')}<label class="tpl-try-dot tpl-try-custom" title="Any colour"><input type="color" value="${esc(ui.tryAccent||d.style.accent)}" data-tpl-try="accent" aria-label="Custom highlight colour"></label></div>
+    <div class="tpl-try-fonts" role="radiogroup" aria-label="Typeface">${[['','Style'],...Catalog.FONTS.map(f=>[f,f==='condensed'?'Bold':f[0].toUpperCase()+f.slice(1)])].map(([f,l])=>`<button type="button" role="radio" data-tpl-action="try-font" data-value="${f}" aria-checked="${(ui.tryFont||'')===f}"${f?` style="font-family:${esc(FONT_STACK[f])};font-weight:${f==='sans'?800:FONT_WEIGHT[f]}"`:''}>${l}</button>`).join('')}</div>
+    <p class="tpl-try-note" ${ui.tryAccent||ui.tryFont?'':'hidden'}>${ico('check')}Your colour and typeface are used when you add this style.</p>
+   </section>
+   <div class="tpl-detail-actions"><button class="tpl-primary" type="button" data-tpl-action="apply" data-from="detail" data-id="${esc(d.id)}" ${ui.busy?'disabled':''}>${ui.busy===d.id?'<span class="tpl-spin"></span>Fitting…':`${ready?ico('sparkles')+' ':''}${current?'Re-apply':'Add captions'}${ready?' with AI':''}`}</button>
+   <p class="tpl-hint">${esc(ready?'AI picks the key words to highlight from your transcript.':'Captions follow your speech and highlight its key words.')}<span class="tpl-keys"><kbd>←</kbd><kbd>→</kbd> browse</span></p></div>
   </div></section>`}
 function visibleIds(){const scope=document.querySelector('.tpl-gallery')||panelRoot;const cards=scope?[...scope.querySelectorAll('.tpl-card[data-tpl]:not([hidden])')].filter(c=>!c.closest('.tpl-detail')):[];const ids=cards.map(c=>c.dataset.tpl);return ids.length?ids:Catalog.TEMPLATES.map(t=>t.id)}
 function openDetail(id){const d=Catalog.get(id);if(!d)return;let el=document.querySelector('.tpl-detail');const fresh=!el;
@@ -550,6 +574,7 @@ function openDetail(id){const d=Catalog.get(id);if(!d)return;let el=document.que
   const onKey=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();closeDetail()}else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))return;e.preventDefault();stepDetail(e.key==='ArrowRight'?1:-1)}
    else if(e.key==='Tab'){const b=[...el.querySelectorAll('button:not(:disabled)')].filter(x=>x.getClientRects().length),f=b[0],l=b.at(-1);if(e.shiftKey&&document.activeElement===f){e.preventDefault();l?.focus()}else if(!e.shiftKey&&document.activeElement===l){e.preventDefault();f?.focus()}}};
   document.addEventListener('keydown',onKey,true);el._onKey=onKey}
+ if(el.dataset.id!==id){ui.tryAccent=null;ui.tryFont=null}if(fresh)el.addEventListener('input',onTryInput);
  disposePreviews(el);el.dataset.id=id;el.innerHTML=detailMarkup(d);paintThumbs(el);mountSwatches(el);
  const entry=previewEntries.get(el.querySelector('video[data-tpl-video]'));if(entry){entry.manual=true;entry.ratio=1;reconcilePreviews()}
  (el.querySelector('.tpl-primary')||el.querySelector('.tpl-detail-sheet')).focus({preventScroll:true})}
@@ -667,7 +692,8 @@ async function claudeRun(mode,brief){if(!claudeReady())return E().notify(claudeH
  fxCaptions(mode==='create'?'New style':cur?.name||'Captions',{ai:true,accent:mode==='create'?undefined:cur?.style?.accent});FX()?.set('plan',mode==='create'?'AI designing captions':'AI refining captions',.3);
  try{await Cloud().saveNow?.();const pid=Cloud().project().id;const r=await Cloud().api(`/api/projects/${pid}/template`,{method:'POST',body:{mode,templateId:mode==='apply'?cur?.id:null,brief,engine:'claude'}});commit(r.template,mode==='create'?`AI designed “${r.template.name}”`:`AI refined ${r.template.name}`,r)}
  catch(e){FX()?.cancel();E().notify(e.message||'AI could not finish this request')}finally{ui.busy=null;rerender()}}
-function commit(instance,label,res){if(!instance)return;const clean=Catalog.sanitize(instance);if(!clean)return;E().template.set(clean,label);ui.selected=null;templateRevision++;
+function commit(instance,label,res){if(!instance)return;const clean=Catalog.sanitize(instance);if(!clean)return;
+ const tune=ui.pendingTune;ui.pendingTune=null;if(tune&&tune.id===clean.id){if(tune.accent)clean.style.accent=tune.accent;if(tune.font){clean.style.font=tune.font;for(const e of clean.elements)if(e.type==='captions')e.font=tune.font}}E().template.set(clean,label);ui.selected=null;templateRevision++;
  if(clean.needsSubject&&Seg.status==='idle')loadSegmenter();
  if(res?.message){const g=res.grounding||{};const bits=[g.words?`${g.words} transcript words`:'',g.beats?`${g.beats} beats`:'',g.frames?`${g.frames} frames`:''].filter(Boolean).join(', ');E().notify(`${res.message}${bits?` (grounded in ${bits})`:''}`)}
  closeDetail();closeGallery();rerender();
@@ -682,7 +708,10 @@ let liveRaf=0;function refreshLive(){if(liveRaf)return;liveRaf=requestAnimationF
 function onClick(ev){const a=ev.target.closest('[data-tpl-action]');if(!a)return;const act=a.dataset.tplAction,idx=Number(a.dataset.index);
  if(a.tagName==='SELECT'||a.type==='checkbox')return;
  switch(act){
-  case 'apply':ev.stopPropagation();applyTemplate(a.dataset.id);break;
+  case 'apply':ev.stopPropagation();ui.pendingTune=a.dataset.from==='detail'&&(ui.tryAccent||ui.tryFont)?{id:a.dataset.id,accent:ui.tryAccent,font:ui.tryFont}:null;applyTemplate(a.dataset.id);break;
+  case 'try-accent':ui.tryAccent=a.dataset.value===Catalog.get(document.querySelector('.tpl-detail')?.dataset.id)?.style.accent.toLowerCase()?null:a.dataset.value;refreshTry();break;
+  case 'try-font':ui.tryFont=a.dataset.value||null;refreshTry();break;
+  case 'try-clear':{ui.tryText='';const i=document.querySelector('[data-tpl-try="text"]');if(i){i.value='';i.focus()}refreshTry();break}
   case 'preview':ev.stopPropagation();togglePreview(a.closest('.tpl-card'));break;
   case 'filter':ui.filter=a.dataset.value;applyPanelFilter();break;
   case 'clear-search':ui.query='';ui.filter='all';{const inp=panelRoot?.querySelector('.tpl-search input');if(inp)inp.value=''}applyPanelFilter();break;
@@ -754,11 +783,12 @@ async function captionSprites({resolution=720,range=null}={}){
    on a small canvas, playing like speech. Low cost by design: one shared 10 Hz check, a tile repaints only when its
    highlight changes (a few times per loop), only while on screen and the tab is visible; reduced motion = one frame. */
 const SW={items:new Map(),io:null,ro:null,timer:null,still:false};
-function swatchSpec(id,live){const d=Catalog.get(id);if(!d)return null;
- const words=`${d.thumb?.kicker||''} ${d.thumb?.word||''}`.trim().split(/\s+/).filter(Boolean).slice(-4);if(!words.length)words.push('CAPTIONS');
+function swatchSpec(id,live){const d=Catalog.get(id);if(!d)return null;const tryWords=live==='detail'&&ui.tryText.trim()?ui.tryText.trim().split(/\s+/).slice(0,8):null;
+ const words=tryWords||`${d.thumb?.kicker||''} ${d.thumb?.word||''}`.trim().split(/\s+/).filter(Boolean).slice(-4);if(!words.length)words.push('CAPTIONS');
  const step=.42,start=.35,ws=words.map((w,i)=>({w,t:+(start+i*step).toFixed(3),d:+(step*.88).toFixed(3)}));
  const inst=Catalog.build(id,{duration:12,words:ws});const e=inst?.elements?.[0];if(!e)return null;
- e.position='center';e.emphasis=[cleanWord(d.thumb?.word||words.at(-1))];
+ e.position='center';e.emphasis=[cleanWord(tryWords?tryWords.reduce((b,w)=>{const k=cleanWord(w);return k&&!CAP_SKIP.has(k)&&k.length>cleanWord(b).length?w:b},tryWords.at(-1)):(d.thumb?.word||words.at(-1)))];
+ if(live==='detail'){if(ui.tryAccent)inst.style={...inst.style,accent:ui.tryAccent};if(ui.tryFont)e.font=ui.tryFont}
  const L=live&&E()?.template?.get?.();if(L&&L.id===id){inst.style={...inst.style,...L.style};const lc=L.elements.find(x=>x.type==='captions');if(lc){e.variant=lc.variant;if(lc.design)e.design=lc.design;if(lc.font)e.font=lc.font}}
  const marks=ws.map(x=>x.t),end=ws.at(-1).t+ws.at(-1).d-.02;return {inst,e,marks,end,loop:end+1.5}}
 function swatchState(sp,tau){let i=-1;for(let k=0;k<sp.marks.length;k++)if(tau>=sp.marks[k])i=k;return i}
@@ -776,7 +806,7 @@ function tickSwatches(){if(document.visibilityState!=='visible')return;const now
 function mountSwatches(root){if(!root)return;SW.still=matchMedia('(prefers-reduced-motion: reduce)').matches;
  SW.io||=new IntersectionObserver(es=>{for(const e of es){const it=SW.items.get(e.target);if(it)it.visible=e.isIntersecting}},{rootMargin:'40px 0px'});
  SW.ro||=new ResizeObserver(es=>{for(const e of es){const it=SW.items.get(e.target);if(it)sizeSwatch(it)}});
- root.querySelectorAll('canvas.mt-cap[data-tpl]').forEach((cv,k)=>{if(SW.items.has(cv))return;const sp=swatchSpec(cv.dataset.tpl,!!cv.dataset.live);if(!sp)return;
+ root.querySelectorAll('canvas.mt-cap[data-tpl]').forEach((cv,k)=>{if(SW.items.has(cv))return;const sp=swatchSpec(cv.dataset.tpl,cv.dataset.detail?'detail':!!cv.dataset.live);if(!sp)return;
   const it={cv,sp,state:SW.still?-1:0,visible:false,t0:performance.now()/1000-k*.37};SW.items.set(cv,it);SW.io.observe(cv);SW.ro.observe(cv);sizeSwatch(it)});
  if(!SW.timer&&SW.items.size)SW.timer=setInterval(tickSwatches,100)}
 window.ReplotreTemplates={designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},renderActive,openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,

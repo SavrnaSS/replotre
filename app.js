@@ -51,6 +51,7 @@ const iconPaths={
 'file-json':'<path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-7-7ZM13 2v7h7M9 14l-2 2 2 2m6-4 2 2-2 2"/>',
 'clapperboard':'<path d="M3 9h18v12H3V9ZM3 9V5l17-3 1 7M8 5l3 4m3-5 3 5"/>',
 'zap':'<path d="m13 2-9 12h7l-1 8 10-12h-7V2Z"/>',
+'paperclip':'<path d="m21 11-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l8-8"/>',
 'shield-check':'<path d="M12 2 4 5v7c0 5 3 8 8 10 5-2 8-5 8-10V5l-8-3Zm-4 10 3 3 5-6"/>',
 'pencil':'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>','loader':'<path d="M12 3a9 9 0 1 0 9 9"/>','alert-triangle':'<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>','overlay':'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4M15 15h2"/>','mark-in':'<path d="M10 4H6v16h4"/><path d="M14 12h5"/><path d="m16 9 3 3-3 3"/>','mark-out':'<path d="M14 4h4v16h-4"/><path d="M10 12H5"/><path d="m8 9-3 3 3 3"/>','frame-back':'<path d="M15 6l-6 6 6 6"/><path d="M19 6v12"/>','frame-fwd':'<path d="m9 6 6 6-6 6"/><path d="M5 6v12"/>','repeat':'<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>','magnet':'<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/><path d="m5 8 4 4M12 15l4 4"/>','bookmark':'<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>','flip':'<path d="M12 3v18"/><path d="m16 7 4 5-4 5V7Z"/><path d="m8 7-4 5 4 5V7Z"/>','crop':'<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>','xfade':'<path d="M3 6l9 6-9 6V6Z" opacity=".55"/><path d="M21 6l-9 6 9 6V6Z"/>','kf':'<path d="M12 3 21 12 12 21 3 12Z"/>','copy':'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>'
 };
@@ -76,7 +77,7 @@ const state = {
  projectName:'Untitled project',aspect:'9:16', zoom:bootWorkspace.zoom||1,playhead:0,playing:false,lastFrame:0,clips:[],
  texts:[],media:[],music:null,brandColor:'#e2ab77',brandFont:'Georgia',
  selectedClipId:null,selectedTextId:null,tab:bootWorkspace.tool||'media',rightTab:bootWorkspace.rightTab||'ai',messages:[],showGuides:false,
- aiConnected:false,aiBusy:false,serverBusy:false,markIn:null,markOut:null,loop:false,viewerZoom:'fit',exportScope:'range',markers:[],snap:true,clipboard:null,exporting:false,exportResolution:720,history:[],future:[],
+ aiConnected:false,aiBusy:false,attach:[],serverBusy:false,markIn:null,markOut:null,loop:false,viewerZoom:'fit',exportScope:'range',markers:[],snap:true,clipboard:null,exporting:false,exportResolution:720,history:[],future:[],
  script:'',template:null,
  variantChoice:0,exportStart:0
 };
@@ -278,7 +279,7 @@ const PROJECT_ASSET_CAP=120;
 const fmtBytes=n=>!n?'':n<1048576?`${Math.max(1,Math.round(n/1024))} KB`:n<1073741824?`${(n/1048576).toFixed(n<10485760?1:0)} MB`:`${(n/1073741824).toFixed(1)} GB`;
 const importJobs=[];let importActive=0,importCleanupTimer=null,importTrayFrame=null;
 const IMPORT_BUSY=new Set(['queued','reading','uploading']);
-function importFiles(files){
+function importFiles(files,opts={}){
  const all=[...(files||[])].filter(f=>!/^\./.test(f.name||'')),ok=all.filter(f=>mediaKindOf(f)),rejected=all.length-ok.length;
  if(!ok.length){toast(all.length?`${all.length===1?'That file isn’t':'Those files aren’t'} a video, image or audio file`:'Choose a video, image, or audio file');return Promise.resolve()}
  if(rejected)toast(`Skipped ${rejected} unsupported file${rejected===1?'':'s'}`);
@@ -286,10 +287,10 @@ function importFiles(files){
  if(window.ReplotreCloud?.isConnected?.()){const room=PROJECT_ASSET_CAP-state.media.length-importJobs.filter(j=>IMPORT_BUSY.has(j.status)).length;
   if(room<=0){toast(`This project is full (${PROJECT_ASSET_CAP} files). Start a new project for more footage.`);return Promise.resolve()}
   if(ok.length>room){toast(`Only ${room} more file${room===1?'':'s'} fit in this project; importing the first ${room}`);ok.length=room}}
- const batch=newImportBatch();
+ const batch=newImportBatch();batch.library=!!opts.library;
  for(const file of ok){const job={id:uid('imp'),file,name:file.name,size:file.size,kind:mediaKindOf(file),status:'queued',progress:0,error:'',batch,ctrl:null,media:null};batch.jobs.push(job);importJobs.push(job)}
  clearTimeout(importCleanupTimer);
- if(state.tab!=='media'&&innerWidth>700){state.tab='media';renderAssetPanel()}
+ if(!batch.library&&state.tab!=='media'&&innerWidth>700){state.tab='media';renderAssetPanel()}
  pumpImports();return batch.promise}
 function newImportBatch(){const b={jobs:[],next:0,cleared:false,wasEmpty:!state.clips.some(c=>c.kind!=='demo'),audioSet:false};b.promise=new Promise(r=>b.resolve=r);return b}
 const importLimit=()=>window.ReplotreCloud?.isConnected?.()?2:4;
@@ -317,6 +318,8 @@ function commitImports(batch){const ready=[];
  while(batch.next<batch.jobs.length){const j=batch.jobs[batch.next];if(IMPORT_BUSY.has(j.status))break;batch.next++;if(j.status==='done'&&!j.committed){j.committed=true;ready.push(j)}}
  if(ready.length){
   const now=Date.now();ready.forEach((j,i)=>{j.media.addedAt=now+i;if(!state.media.includes(j.media))state.media.push(j.media)});
+  // Director attachments: into the library only; the Director decides where they go.
+  if(batch.library){renderAssetPanel();queueSave();syncAttachments()}else{
   const visual=ready.filter(j=>j.kind!=='audio'),audio=ready.filter(j=>j.kind==='audio'),soundtrack=!batch.audioSet&&audio[0];
   const parts=[];if(visual.length)parts.push(visual.length===1?`Added ${visual[0].name}`:`Added ${visual.length} clips`);
   if(soundtrack)parts.push(visual.length?'soundtrack set':`Added soundtrack: ${soundtrack.name}`);
@@ -326,8 +329,8 @@ function commitImports(batch){const ready=[];
    for(const j of visual){const m=j.media,c={id:uid('clip'),name:m.name,kind:m.kind,mediaId:m.id,in:0,out:m.kind==='image'?5:m.duration,speed:1,volume:1,brightness:100,saturation:100};state.clips.push(c);state.selectedClipId=c.id;state.selectedTextId=null}
    if(soundtrack){state.music={mediaId:soundtrack.media.id,start:0,volume:.3};batch.audioSet=true}
    if(batch.wasEmpty&&visual.length)state.playhead=0},parts.join(' · '));
- }
- if(batch.next>=batch.jobs.length&&!batch.done){batch.done=true;batch.resolve();
+ }}
+ if(batch.next>=batch.jobs.length&&!batch.done){batch.done=true;batch.resolve(batch);if(batch.library)syncAttachments();
   const failed=batch.jobs.filter(j=>j.status==='error').length;if(failed)toast(`${failed} file${failed===1?'':'s'} couldn’t be imported`)}
  if(!importJobs.some(j=>IMPORT_BUSY.has(j.status))){clearTimeout(importCleanupTimer);importCleanupTimer=setTimeout(()=>{for(let i=importJobs.length-1;i>=0;i--)if(['done','cancelled'].includes(importJobs[i].status))importJobs.splice(i,1);renderImportTray()},6000)}
  renderImportTray()}
@@ -343,7 +346,7 @@ function importTrayMarkup(){if(!importJobs.length)return '';
   const p=j.status==='done'?100:j.status==='reading'?15:Math.round(j.progress*100);
   return `<li class="it-row is-${j.status}"><span class="it-ico">${j.status==='reading'||j.status==='uploading'?`<i class="it-spin"></i>`:ico(icon)}</span><div class="it-main"><div class="it-name" title="${escapeHTML(j.name)}">${escapeHTML(j.name)}</div><div class="it-meta"><span class="it-status">${escapeHTML(importStatusText(j))}</span>${j.size?`<span class="it-size">${fmtBytes(j.size)}</span>`:''}</div>${IMPORT_BUSY.has(j.status)?`<div class="it-prog"><i style="width:${p}%"></i></div>`:''}</div><button class="it-act" data-action="${act[0]}" data-id="${j.id}" title="${act[2]}" aria-label="${act[2]} ${escapeHTML(j.name)}">${ico(act[1])}</button></li>`}).join('');
  return `<div class="import-tray ${busy.length?'is-busy':'is-idle'}" role="status" aria-live="polite"><div class="it-head"><span class="it-title">${title}</span>${busy.length?`<span class="it-pct">${pct}%</span>`:''}<button class="it-clear" data-action="${busy.length?'import-cancel-all':'import-clear'}">${busy.length?'Cancel all':'Clear'}</button></div>${busy.length?`<div class="it-bar"><i style="width:${pct}%"></i></div>`:''}<ul class="it-list">${rows}</ul></div>`}
-function renderImportTray(){if(importTrayFrame)return;importTrayFrame=requestAnimationFrame(()=>{importTrayFrame=null;const host=$('#importTrayHost');if(host){const h=importTrayMarkup();if(host.__html!==h){host.__html=h;host.innerHTML=h}}
+function renderImportTray(){if(importTrayFrame)return;importTrayFrame=requestAnimationFrame(()=>{importTrayFrame=null;paintAttachProgress();const host=$('#importTrayHost');if(host){const h=importTrayMarkup();if(host.__html!==h){host.__html=h;host.innerHTML=h}}
  const rail=document.querySelector('.rail-item[data-tab="media"]');rail?.classList.toggle('is-importing',importJobs.some(j=>IMPORT_BUSY.has(j.status)))})}
 // Dropped folders are walked (up to 500 files, 6 levels deep); entries must be taken synchronously in the drop event.
 function filesFromDrop(dt){const entries=[...(dt?.items||[])].filter(i=>i.kind==='file').map(i=>i.webkitGetAsEntry?.()).filter(Boolean),plain=[...(dt?.files||[])];
@@ -816,7 +819,7 @@ function renderTimeline(){const pps=pxPerSec(),total=totalDuration(),body=$('#ti
  $('#tracks').innerHTML=`<div class="track-row text-row"><div class="track-label">${ico('type')} T1</div><div class="track-area">${texts}</div></div><div class="track-row"><div class="track-label">${ico('film')} V1</div><div class="track-area" data-drop-track="video">${vids}${cuts}</div></div><div class="track-row audio-row"><div class="track-label">${ico('music')} A1</div><div class="track-area">${audio}</div></div>`;
  $('#clipCount').textContent=`${state.clips.length} clip${state.clips.length===1?'':'s'}${state.clips.length?` · ${fmt(totalDuration())}`:''}`;updateTimelineActions();updateTimeLabels();}
 /* ---------- AI Director panel ---------- */
-const opLabel=op=>{switch(op?.type){case 'set_aspect':return ['rectangle-horizontal',op.summary||`Canvas set to ${op.value}`];case 'add_text':return [op.kind==='caption'?'captions':'type',`Added ${op.kind==='caption'?'caption':'title'} “${String(op.text||'').replace(/\n/g,' ').slice(0,40)}”`];case 'generate_script_captions':return ['captions','Captions generated from script'];case 'set_text_color':return ['palette',`Text color ${op.value||op.color||''}`.trim()];case 'set_text_position':return ['layout',`Text moved to ${op.value}`];case 'trim_clip':return ['scissors',`Clip trimmed to ${op.duration}s`];case 'split_clip':return ['scissors','Clip split at playhead'];case 'set_speed':return ['zap',`Speed set to ${op.value}×`];case 'set_volume':return ['volume-2',+op.value===0?'Clip muted':`Volume ${Math.round(op.value*100)}%`];case 'remove_music':return ['music','Soundtrack removed'];case 'remove_text':return ['trash-2','Text removed'];case 'fit_total':return ['scissors',op.summary];case 'range_set':return ['sliders-horizontal',op.summary];case 'range_delete':return ['scissors',op.summary];case 'clip_set':return ['sliders-horizontal',op.summary+(op.who?` · ${op.who}`:'')];case 'music_set':return ['music',op.summary];case 'clip_xfade':return ['xfade',op.summary];case 'clip_delete':return ['trash-2',op.summary];case 'clip_duplicate':return ['copy',op.summary];case 'clip_move':return ['film',op.summary];case 'texts_set':return ['type',op.summary];case 'edit_texts':return ['type',op.summary||'Text edited'];case 'remove_texts':return ['trash-2',op.summary||`Removed ${op.ids?.length||0} text layers`];default:return ['check',op?.summary||String(op?.type||'Edit').replace(/_/g,' ')]}};
+const opLabel=op=>{switch(op?.type){case 'set_aspect':return ['rectangle-horizontal',op.summary||`Canvas set to ${op.value}`];case 'add_text':return [op.kind==='caption'?'captions':'type',`Added ${op.kind==='caption'?'caption':'title'} “${String(op.text||'').replace(/\n/g,' ').slice(0,40)}”`];case 'generate_script_captions':return ['captions','Captions generated from script'];case 'set_text_color':return ['palette',`Text color ${op.value||op.color||''}`.trim()];case 'set_text_position':return ['layout',`Text moved to ${op.value}`];case 'trim_clip':return ['scissors',`Clip trimmed to ${op.duration}s`];case 'split_clip':return ['scissors','Clip split at playhead'];case 'set_speed':return ['zap',`Speed set to ${op.value}×`];case 'set_volume':return ['volume-2',+op.value===0?'Clip muted':`Volume ${Math.round(op.value*100)}%`];case 'remove_music':return ['music','Soundtrack removed'];case 'remove_text':return ['trash-2','Text removed'];case 'fit_total':return ['scissors',op.summary];case 'range_set':return ['sliders-horizontal',op.summary];case 'range_delete':return ['scissors',op.summary];case 'clip_set':return ['sliders-horizontal',op.summary+(op.who?` · ${op.who}`:'')];case 'music_set':return ['music',op.summary];case 'clip_xfade':return ['xfade',op.summary];case 'clip_delete':return ['trash-2',op.summary];case 'clip_duplicate':return ['copy',op.summary];case 'clip_move':return ['film',op.summary];case 'insert_media':return [getMedia(op.mediaId)?.kind==='image'?'image':'film',op.summary||'Media added'];case 'texts_set':return ['type',op.summary];case 'edit_texts':return ['type',op.summary||'Text edited'];case 'remove_texts':return ['trash-2',op.summary||`Removed ${op.ids?.length||0} text layers`];default:return ['check',op?.summary||String(op?.type||'Edit').replace(/_/g,' ')]}};
 function contextSuggestions(m){const types=(m?.ops||[]).map(o=>o.type),has=t=>types.includes(t),set=Object.assign({},...(m?.ops||[]).filter(o=>o.type==='clip_set').map(o=>o.set||{}));
  if(m?.undone||m?.error||!types.length)return directorSuggestions().slice(0,3);
  if(has('add_text'))return [['type','Bigger','make it bigger'],['palette','Yellow','make it yellow'],['layout','Move to top','move it to the top']];
@@ -838,7 +841,7 @@ function directorContext(){const c=selectedClip(),t=selectedText();if(c){const s
 function directorMessageMarkup(m,i,lastAgent){const sep=state.chatRestoredAt&&i===state.chatRestoredCount?`<div class="dr-session-sep"><span>Earlier · ${new Date(state.chatRestoredAt).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</span></div>`:'';return sep+directorMessageInner(m,i,lastAgent)}
 function directorMessageInner(m,i,lastAgent){if(m.role==='user'){
   const editing=state.editingMsg===i;
-  const busy=state.aiBusy||state.serverBusy;return `<div class="dr-msg dr-user${editing?' is-editing-src':''}"><div class="dr-bubble" data-action="director-edit" data-index="${i}" title="Tap to edit">${escapeHTML(m.text)}</div>${busy||editing?'':`<div class="dr-user-actions"><button data-action="director-edit" data-index="${i}" aria-label="Edit prompt" title="Edit">${ico('pencil')}</button><button data-action="director-resend" data-index="${i}" aria-label="Send again" title="Send again">${ico('rotate-ccw')}</button><button data-action="director-copy" data-index="${i}" aria-label="Copy prompt" title="Copy">${ico('copy')}</button></div>`}</div>`}
+  const busy=state.aiBusy||state.serverBusy;return `<div class="dr-msg dr-user${editing?' is-editing-src':''}">${m.att?.length?`<div class="dr-msg-att">${m.att.map(a=>`<span class="dr-msg-thumb" title="${escapeHTML(a.name)}">${a.thumb?`<img src="${escapeHTML(a.thumb)}" alt="">`:ico(a.kind==='video'?'film':'image')}${a.kind==='video'?`<i>${ico('play')}</i>`:''}</span>`).join('')}</div>`:''}<div class="dr-bubble" data-action="director-edit" data-index="${i}" title="Tap to edit">${escapeHTML(m.text)}</div>${busy||editing?'':`<div class="dr-user-actions"><button data-action="director-edit" data-index="${i}" aria-label="Edit prompt" title="Edit">${ico('pencil')}</button><button data-action="director-resend" data-index="${i}" aria-label="Send again" title="Send again">${ico('rotate-ccw')}</button><button data-action="director-copy" data-index="${i}" aria-label="Copy prompt" title="Copy">${ico('copy')}</button></div>`}</div>`}
  if(m.hist){const {kind,labels}=m.hist,k=labels.length,isLast=i===lastAgent,back=kind==='undo'?'redo':'undo',canBack=isLast&&k&&(back==='redo'?state.future.length>=1:state.history.length>=1)&&!state.serverBusy,canMore=isLast&&k&&(kind==='undo'?state.history.length:state.future.length)&&!state.serverBusy;
   return `<div class="dr-msg dr-agent"><div class="dr-avatar">${ico(kind==='undo'?'undo':'redo')}</div><div class="dr-body"><div class="dr-text">${escapeHTML(m.text)}</div>`+
   (k?`<div class="dr-result dr-hist is-${kind}"><div class="dr-result-head">${ico(kind==='undo'?'undo':'redo')}<span>${kind==='undo'?'Undone':'Redone'} · ${k} step${k===1?'':'s'}</span>${canBack?`<button class="dr-undo" data-action="director-history" data-kind="${back}" data-n="${k}">${ico(back)} ${back==='redo'?'Redo':'Undo'}</button>`:''}</div><ul>${labels.slice(0,6).map(l=>`<li>${ico(kind==='undo'?'undo':'redo')}<span>${escapeHTML(l)}</span></li>`).join('')}${k>6?`<li><span>+${k-6} more</span></li>`:''}</ul>${canMore?`<button class="dr-hist-more" data-action="director-history" data-kind="${kind}" data-n="1">${kind==='undo'?'Undo one more':'Redo one more'}</button>`:''}</div>`:'')+`</div></div>`}
@@ -854,7 +857,7 @@ function renderDirector(root){const cloud=window.ReplotreCloud?.isConnected?.(),
  root.innerHTML=`<div class="dr-header"><div class="dr-id"><div class="agent-avatar">${ico('clapperboard')}</div><div><h3>Director</h3><span class="dr-mode ${live?'is-live':''}" title="${live?'Connected to the AI Director':cloud?'Signed in. AI planning is unavailable right now':'Runs on this device. Sign in for AI'}"><i></i>${mode}</span></div></div><div class="dr-head-actions">${msgs.length?`<button class="dr-new" data-action="director-clear" title="Start a new conversation">${ico('plus')} New</button>`:''}</div></div>`+
  `<div class="ai-message-list dr-thread" id="aiMessageList">${msgs.length?thread+followups:welcome}</div>`+
  `<div class="ai-compose dr-compose${state.editingMsg!=null?' is-editing':''}">${state.editingMsg!=null?`<div class="dr-editing-bar">${ico('pencil')}<span>Editing your prompt</span><em class="${directorEditReplaces(state.editingMsg)?'is-replace':''}" title="${directorEditReplaces(state.editingMsg)?'Undoes this prompt’s edit, then applies the new version':'Runs as a new edit and keeps later changes'}">${directorEditReplaces(state.editingMsg)?'Replaces edit':'New edit'}</em><button data-action="director-edit-cancel" aria-label="Cancel editing" title="Cancel (Esc)">${ico('x')}</button></div>`:''}<div class="dr-context" title="The Director will focus on this">${ico(ctx.icon)}<span class="dr-context-label">${escapeHTML(ctx.label)}</span><span class="dr-context-detail">${escapeHTML(ctx.detail)}</span></div>`+
- `<div class="composer-box dr-box"><textarea id="chatInput" class="chat-textarea dr-input" rows="1" placeholder="${state.clips.length?'Describe an edit… e.g. “make it vertical and add a title”':'Add footage, then describe an edit…'}" ${state.aiBusy||state.serverBusy?'disabled':''}>${escapeHTML(state.chatDraft||'')}</textarea><div class="composer-footer"><span class="dr-footnote"><i></i>${cloud?'Edits save automatically':'Runs on this device'}</span><span class="dr-keys"><kbd>↵</kbd> send <kbd>⇧↵</kbd> new line</span><button class="send-button" id="chatSend" title="Send" ${state.aiBusy||state.serverBusy||!(state.chatDraft||'').trim()?'disabled':''}>${ico('arrow-up')}</button></div></div>`+
+ `<div class="composer-box dr-box${state.attach.length?' has-att':''}">${attachMarkup()}<textarea id="chatInput" class="chat-textarea dr-input" rows="1" placeholder="${state.attach.length?(state.attach.length>1?'Where should these go? Or just send':'Where should this go? e.g. “after the intro”, or just send'):state.clips.length?'Describe an edit… e.g. “make it vertical and add a title”':'Add footage, then describe an edit…'}" ${state.aiBusy||state.serverBusy?'disabled':''}>${escapeHTML(state.chatDraft||'')}</textarea><div class="composer-footer"><span class="dr-footnote"><i></i>${cloud?'Edits save automatically':'Runs on this device'}</span><span class="dr-keys"><kbd>↵</kbd> send <kbd>⇧↵</kbd> new line</span><button class="dr-attach" data-action="attach-open" title="Attach images or videos (or drop them here)" aria-label="Attach images or videos" ${state.aiBusy||state.serverBusy||state.attach.length>=ATTACH_MAX?'disabled':''}>${ico('paperclip')}</button><button class="send-button" id="chatSend" title="Send" ${canSend()?'':'disabled'}>${ico('arrow-up')}</button></div></div>`+
  `<div class="composer-hint">${cloud?'Edits save automatically. Undo anytime.':'Runs on this device. Sign in for footage analysis, captions and the AI planner.'}</div></div>`;
  const list=$('#aiMessageList');list.scrollTop=list.scrollHeight;autosizeChat($('#chatInput'));scheduleChatSave()}
 function autosizeChat(el){if(!el)return;el.style.height='auto';const cap=parseFloat(getComputedStyle(el).maxHeight)||160,min=parseFloat(getComputedStyle(el).minHeight)||36;el.style.height=`${Math.min(cap,Math.max(min,el.scrollHeight))}px`;el.style.overflowY=el.scrollHeight>cap?'auto':'hidden'}
@@ -991,9 +994,12 @@ function aiPlanToOps(plan){const out={local:[],server:[]},num=(v,a,b)=>typeof v=
    case 'clip_move':if(state.clips.some(c=>c.id===o.id))out.local.push({type:'clip_move',id:o.id,to:o.to==='start'?'start':'end',summary:sum});break;
    case 'split_clip':{const at=num(o.at,0,total);if(at!=null)out.local.push({type:'split_clip',at,summary:sum});break}
    case 'remove_music':if(state.music)out.local.push({type:'remove_music',summary:sum});break;
+   case 'insert_media':{const m=getMedia(o.mediaId);if(!m||(m.kind!=='image'&&m.kind!=='video'))break;const place=['start','end','playhead','before','after','at'].includes(o.place)?o.place:'end';
+    if((place==='before'||place==='after')&&!state.clips.some(c=>c.id===o.clipId))break;
+    out.local.push({type:'insert_media',mediaId:m.id,place,clipId:o.clipId||null,at:num(o.at,0,total),duration:num(o.duration,.3,m.kind==='image'?60:3600),sourceIn:num(o.sourceIn,0,m.duration||0),summary:sum||`Added ${m.name}`});break}
   }}
  return out}
-function executeOps(ops){let count=0;for(const op of ops){try{if(!op||typeof op.type!=='string')continue;const c=state.clips.find(v=>v.id===op.clipId)||selectedClip()||state.clips[0];switch(op.type){
+function executeOps(ops){let count=0,lastIns=null;for(const op of ops){try{if(!op||typeof op.type!=='string')continue;const c=state.clips.find(v=>v.id===op.clipId)||selectedClip()||state.clips[0];switch(op.type){
  case 'set_aspect':if(ratioDims[op.value]){state.aspect=op.value;count++}break;
  case 'add_text':{if(!totalDuration())break;const t={id:uid('txt'),text:String(op.text||'Your next story').slice(0,160),start:clamp(op.start??state.playhead,0,Math.max(totalDuration()-.1,0)),duration:clamp(op.duration||3,.3,Math.max(.3,totalDuration())),position:['top','bottom','center'].includes(op.position)?op.position:'center',kind:op.kind==='caption'?'caption':'title',fontSize:Math.round((op.kind==='caption'?28:44)*clamp(+op.sizeMul||1,.5,2)),color:/^#[0-9a-f]{6}$/i.test(op.color||'')?op.color:'#ffffff',fontWeight:clamp(+op.fontWeight||600,300,900)};if(op.bg==='box'||op.bg==='none')t.bg=op.bg;if(/^#[0-9a-f]{6}$/i.test(op.bgColor||''))t.bgColor=op.bgColor;state.texts.push(t);createdIds?.push(t.id);state.selectedTextId=t.id;state.selectedClipId=null;count++;break}
  case 'set_text_color':{const color=/^#[0-9a-f]{6}$/i.test(op.value||'')?op.value:'#ffdc71';const arr=state.selectedTextId?[selectedText()].filter(Boolean):state.texts;arr.forEach(t=>t.color=color);count+=arr.length?1:0;break}
@@ -1016,6 +1022,18 @@ function executeOps(ops){let count=0;for(const op of ops){try{if(!op||typeof op.
  case 'clip_delete':{const ids=new Set(op.ids||[]);if(!ids.size||ids.size>=state.clips.length&&state.clips.length>1&&false)break;const before=state.clips.length;state.clips=state.clips.filter(cl=>!ids.has(cl.id));if(state.clips.length!==before){if(!state.clips.some(cl=>cl.id===state.selectedClipId))state.selectedClipId=state.clips[0]?.id||null;count++}break}
  case 'clip_duplicate':{let n=0;for(const id of [...(op.ids||[])].reverse()){const i=state.clips.findIndex(cl=>cl.id===id);if(i<0)continue;const cp=JSON.parse(JSON.stringify(state.clips[i]));cp.id=uid('clip');cp.name=`${state.clips[i].name} copy`;state.clips.splice(i+1,0,cp);state.selectedClipId=cp.id;n++}if(n)count++;break}
  case 'clip_move':{const i=state.clips.findIndex(cl=>cl.id===op.id);if(i<0||state.clips.length<2)break;const [cl]=state.clips.splice(i,1);if(op.to==='start')state.clips.unshift(cl);else state.clips.push(cl);state.selectedClipId=cl.id;count++;break}
+ // An attached image/video placed by the Director; several in a row with the same placement keep their order.
+ case 'insert_media':{const m=getMedia(op.mediaId);if(!m||(m.kind!=='image'&&m.kind!=='video'))break;
+  if(state.clips.length&&state.clips.every(x=>x.kind==='demo')){state.clips=[];state.texts=[]}
+  const src=m.kind==='video'?clamp(op.sourceIn||0,0,Math.max(0,(m.duration||0)-.3)):0,len=m.kind==='image'?clamp(op.duration??3,.5,60):Math.max(.3,Math.min((m.duration||0)-src,op.duration??Infinity));
+  const cl={id:uid('clip'),name:m.name,kind:m.kind,mediaId:m.id,in:src,out:src+len,speed:1,volume:1,brightness:100,saturation:100};
+  const key=`${op.place}|${op.clipId||''}|${op.at??''}`;let idx=state.clips.length;
+  if(lastIns&&lastIns.key===key){const j=state.clips.findIndex(x=>x.id===lastIns.id);if(j>=0)idx=j+1}
+  else if(op.place==='start')idx=0;
+  else if(op.place==='before'||op.place==='after'){const j=state.clips.findIndex(x=>x.id===op.clipId);if(j>=0)idx=op.place==='before'?j:j+1}
+  else if((op.place==='playhead'||op.place==='at')&&state.clips.length){const t=op.place==='at'?clamp(op.at??0,0,totalDuration()):state.playhead,hit=timelineAt(t);
+   if(hit){const off=t-hit.start;if(off<=.15)idx=hit.index;else if(off>=clipDuration(hit.clip)-.15)idx=hit.index+1;else{executeOps([{type:'split_clip',at:t}]);idx=hit.index+1}}}
+  state.clips.splice(idx,0,cl);state.selectedClipId=cl.id;state.selectedTextId=null;createdIds?.push(cl.id);lastIns={key,id:cl.id};count++;break}
  case 'texts_set':{const ids=new Set(op.ids||[]);let n=0;for(const t of state.texts){if(!ids.has(t.id))continue;n++;const s0={...(op.set||{})};if(s0._clearXY){delete t.x;delete t.y}delete s0._clearXY;Object.assign(t,s0);if(op.mul?.fontSize)t.fontSize=Math.round(clamp((t.fontSize||(t.kind==='caption'?28:44))*op.mul.fontSize,12,100))}if(n)count++;break}
  case 'edit_texts':{let n=0;for(const e of op.edits||[]){const t=state.texts.find(x=>x.id===e.id);if(t&&typeof e.text==='string'&&e.text.trim()){t.text=e.text.slice(0,400);n++}}if(n){count++;const last=op.edits[op.edits.length-1];state.selectedTextId=last.id;state.selectedClipId=null}break}
  case 'remove_texts':{const ids=new Set(op.ids||[]);const before=state.texts.length;state.texts=state.texts.filter(t=>!ids.has(t.id));if(ids.has(state.selectedTextId))state.selectedTextId=null;if(state.texts.length!==before)count++;break}
@@ -1445,11 +1463,57 @@ async function loadCredits(){try{const u=await window.ReplotreCloud.api('/api/us
 function chargeEdit(){if(!window.ReplotreCloud?.isConnected?.())return;window.ReplotreCloud.api('/api/usage/edit',{method:'POST'}).then(r=>{state.credits={used:r.used,limit:r.limit,at:Date.now()}}).catch(e=>{if(e.status===402&&state.credits)state.credits={...state.credits,used:state.credits.limit,at:Date.now()}})}
 const creditsLeft=()=>state.credits?.limit!=null?Math.max(0,state.credits.limit-state.credits.used):Infinity;
 const creditNote=()=>{const n=creditsLeft();return n<=15&&n!==Infinity?` (${n} AI credit${n===1?'':'s'} left today)`:''};
+/* ---------- Director attachments: drop, paste or pick images/videos; Claude sees a small frame of each and places them ---------- */
+const ATTACH_MAX=4;
+const canSend=()=>!state.aiBusy&&!state.serverBusy&&!state.attach.some(a=>a.status==='importing')&&(!!(state.chatDraft||'').trim()||state.attach.some(a=>a.status==='ready'));
+function attachMarkup(){if(!state.attach.length)return '';const fmt=s=>s?`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`:'';
+ return `<div class="dr-atts" role="list" aria-label="Attachments">${state.attach.map(a=>`<span class="dr-att is-${a.status}" role="listitem" data-att="${a.id}" style="--p:${Math.round((a.progress||0)*100)}%" title="${escapeHTML(a.name)}${a.error?` · ${escapeHTML(a.error)}`:''}">${a.thumb?`<img src="${escapeHTML(a.thumb)}" alt="">`:`<span class="dr-att-ph">${ico(a.kind==='video'?'film':'image')}</span>`}${a.kind==='video'?`<i class="dr-att-dur">${ico('play')}${fmt(a.duration)}</i>`:''}${a.status==='importing'?'<b class="dr-att-prog"></b>':''}${a.status==='error'?`<b class="dr-att-err">${ico('alert-triangle')}</b>`:''}<button class="dr-att-x" data-action="attach-remove" data-id="${a.id}" aria-label="Remove ${escapeHTML(a.name)}">${ico('x')}</button></span>`).join('')}</div>`}
+function paintAttachProgress(){for(const a of state.attach){if(a.status!=='importing'||!a.job)continue;a.progress=a.job.status==='reading'?.08:a.job.progress||0;const el=document.querySelector(`.dr-att[data-att="${a.id}"]`);if(el)el.style.setProperty('--p',`${Math.round(a.progress*100)}%`)}}
+function syncAttachments(){let changed=false;for(const a of state.attach){if(a.status!=='importing'||!a.job)continue;const j=a.job;
+  if(j.status==='done'&&j.media){a.status='ready';a.mediaId=j.media.id;a.duration=j.media.duration||a.duration;changed=true}else if(j.status==='error'||j.status==='cancelled'){a.status='error';a.error=j.error||'Upload failed';changed=true}}
+ if(changed&&state.rightTab==='ai')renderRightPanel()}
+// A small JPEG of the picture (or a frame ~10% into a video): the chip thumbnail, the thread thumbnail and what Claude sees.
+function attachFrame(file,kind){return new Promise(res=>{const url=URL.createObjectURL(file),done=(src,w,h,dur)=>{let out=null;try{if(src&&w&&h){const shot=(max,q)=>{const s=Math.min(1,max/Math.max(w,h)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(w*s));cv.height=Math.max(1,Math.round(h*s));cv.getContext('2d').drawImage(src,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',q)};out={vision:shot(448,.72),thumb:shot(112,.7),duration:dur||null}}}catch{}URL.revokeObjectURL(url);res(out)};
+ const to=setTimeout(()=>done(null),6000);
+ if(kind==='image'){const im=new Image();im.onload=()=>{clearTimeout(to);done(im,im.naturalWidth,im.naturalHeight)};im.onerror=()=>{clearTimeout(to);done(null)};im.src=url;return}
+ const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.onloadedmetadata=()=>{v.currentTime=Math.min(Math.max(.1,(v.duration||1)*.1),3)};v.onseeked=()=>{clearTimeout(to);done(v,v.videoWidth,v.videoHeight,v.duration)};v.onerror=()=>{clearTimeout(to);done(null)};v.src=url})}
+function attachFiles(files){const list=[...(files||[])].filter(f=>{const k=mediaKindOf(f);return k==='image'||k==='video'});
+ if(!list.length){toast('Attach images or videos');return}
+ const room=ATTACH_MAX-state.attach.length;if(room<=0){toast(`Up to ${ATTACH_MAX} attachments per message`);return}
+ if(list.length>room)toast(`Attached the first ${room}; up to ${ATTACH_MAX} per message`);const take=list.slice(0,room);
+ state.rightTab='ai';const items=take.map(f=>({id:uid('att'),name:f.name,kind:mediaKindOf(f),status:'importing',progress:0,file:f}));state.attach.push(...items);
+ if(innerWidth<=980&&!$('#rightPanel')?.classList.contains('is-open'))document.querySelector('#mobileAI')?.click();
+ renderRightPanel();
+ items.forEach(a=>attachFrame(a.file,a.kind).then(fr=>{if(fr){a.thumb=fr.thumb;a.vision=fr.vision;a.duration=a.duration||fr.duration}delete a.file;if(state.attach.includes(a)&&state.rightTab==='ai')renderRightPanel()}));
+ importFiles(take,{library:true});
+ // the import queue made one job per file; tie each chip to its job
+ for(const a of items){const f=take[items.indexOf(a)];a.job=importJobs.find(j=>j.file===f)||null;if(!a.job){a.status='error';a.error='Could not import'}}
+ syncAttachments();setTimeout(()=>$('#chatInput')?.focus(),0)}
+function attachPlacement(prompt){const p=prompt.toLowerCase(),sel=selectedClip(),secs=/(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds)\b/.exec(p);const dur=secs?+secs[1]:null;
+ if(/\b(start|beginning|begin|intro|opening|first)\b/.test(p))return {place:'start',dur,where:'at the start'};
+ if(/\b(here|playhead|right now|this point|this moment|current (?:time|frame))\b/.test(p))return {place:'playhead',dur,where:'at the playhead'};
+ if(sel&&/\bbefore\b/.test(p))return {place:'before',clipId:sel.id,dur,where:`before ${sel.name}`};
+ if(sel&&/\b(after|next to|following)\b/.test(p)&&!/\b(end|last)\b/.test(p))return {place:'after',clipId:sel.id,dur,where:`after ${sel.name}`};
+ return {place:'end',dur,where:'at the end'}}
+// Without AI (signed out, or the planner is unavailable): place by wording. `rest` adds anything Claude left unplaced.
+function placeAttachments(prompt,att,rest=false){const pl=attachPlacement(prompt),ops=att.filter(a=>getMedia(a.mediaId)).map(a=>({type:'insert_media',mediaId:a.mediaId,place:pl.place,clipId:pl.clipId||null,duration:pl.dur,summary:`Added ${a.name}`}));
+ if(!ops.length){state.messages.push({role:'agent',text:'The attachments aren’t in your library anymore. Attach them again.',error:true});return}
+ if(!rest)checkpoint(prompt.length>48?prompt.slice(0,46)+'…':prompt);createdIds=[];const n=executeOps(ops);const made=createdIds;createdIds=null;
+ if(!n){if(!rest){state.history.pop();state.historyLabels?.pop();state.histSeq--;updateHistoryButtons()}return}
+ chargeEdit();queueSave();refreshAll();syncMedia(true);state.lastTouched='clip';
+ const names=ops.length===1?att[0].name:`${ops.length} files`;
+ state.messages.push({role:'agent',text:`Added ${names} ${pl.where}.${rest?'':' Tell me where else it should go, or say “undo”.'}`,ops,undoLen:state.history.length,undoSeq:state.histSeq,created:made,suggest:[`Move ${ops.length===1?'it':'them'} to the ${pl.place==='start'?'end':'start'}`,state.clips.length>ops.length?'Add a crossfade between clips':'Make it vertical']})}
+function sendWithAttachments(prompt,att){const keep=att.map(a=>({name:a.name,kind:a.kind,thumb:a.thumb||null}));
+ return sendPrompt(prompt,{attach:att,userAtt:keep})}
 async function sendPrompt(message,direct=null){
- const prompt=(message??$('#chatInput')?.value??'').trim();if(!prompt||state.aiBusy||state.serverBusy)return;
+ const typed=(message??$('#chatInput')?.value??'').trim(),att=message===undefined&&!direct?state.attach.filter(a=>a.status==='ready'):[];
+ if(message===undefined&&state.attach.some(a=>a.status==='importing')){toast('Attachments are still uploading. Send again in a moment.');return}
+ const prompt=typed||(att.length?(att.length>1?'Add these to my timeline':'Add this to my timeline'):'');if(!prompt||state.aiBusy||state.serverBusy)return;
+ if(att.length){if(message===undefined)state.chatDraft='';state.attach=[];return sendWithAttachments(prompt,att)}
  if(message===undefined&&state.editingMsg!=null){const i=state.editingMsg;state.chatDraft=state.draftBeforeEdit||'';state.draftBeforeEdit='';return resendEditedPrompt(i,prompt)}
  if(message===undefined)state.chatDraft='';
- state.messages.push({role:'user',text:prompt});
+ state.messages.push({role:'user',text:prompt,...(direct?.userAtt?{att:direct.userAtt}:{})});
+ if(direct?.attach)renderRightPanel();
  const hi=!direct&&(historyIntent(prompt)||historyIntent(normalizePrompt(prompt).text));if(hi){runHistoryIntent(hi.kind,hi.n,hi.loose);return}
  {const ans=!direct&&answerQuestion(prompt);if(ans){state.messages.push({role:'agent',text:ans.text,suggest:ans.suggest||null,info:true});renderRightPanel();return}}
  const fu=direct?null:followUpPrompt(prompt);
@@ -1466,9 +1530,9 @@ async function sendPrompt(message,direct=null){
   const runCloud=async()=>{setStatus(FOOTAGE_INTENT.test(prompt)?'Analyzing your footage…':'Planning your edit…');await window.ReplotreIntelligence?.preparePrompt?.(prompt);setStatus('Applying to your timeline…');const result=await window.ReplotreCloud.direct({prompt});state.messages.push({role:'agent',text:result.message,ops:Array.isArray(result.operations)&&result.changed?result.operations:undefined})};
   // Claude plans what the built-in rules can't; the plan runs here exactly like a local edit (one undo step).
   let aiDown=false;
-  const runAI=async()=>{setStatus(FOOTAGE_INTENT.test(prompt)?'Reading your footage…':'Thinking it through…');
+  const runAI=async(att=[])=>{setStatus(att.length?'Looking at your attachments…':FOOTAGE_INTENT.test(prompt)?'Reading your footage…':'Thinking it through…');
    const history=state.messages.slice(Math.max(0,msgsBefore-9),msgsBefore-1).filter(m=>m.text).map(m=>({role:m.role,text:m.text.slice(0,400)})).filter((m,i,a)=>!i||m.text!==a[i-1].text).slice(-6);
-      let plan;try{plan=await window.ReplotreCloud.plan({prompt,history})}catch(e){if(e.status===402){state.credits={...(state.credits||{}),used:state.credits?.limit??0,at:Date.now()};throw e}if(!e.status||e.status>=499||/connection lost/i.test(e.message)){aiDown=true;if(FOOTAGE_INTENT.test(prompt)){await runCloud();return true}setStatus('Planning your edit…');return false}throw e}
+      let plan;try{plan=await window.ReplotreCloud.plan({prompt,history,attachments:att.map(a=>({mediaId:a.mediaId,kind:a.kind,name:a.name,duration:a.duration||null,image:a.vision||null}))})}catch(e){if(e.status===402){state.credits={...(state.credits||{}),used:state.credits?.limit??0,at:Date.now()};throw e}if(!e.status||e.status>=499||/connection lost/i.test(e.message)){aiDown=true;if(FOOTAGE_INTENT.test(prompt)){await runCloud();return true}setStatus('Planning your edit…');return false}throw e}
    const {local,server}=aiPlanToOps(plan),done=[];let undo=null;
    if(local.length){setStatus('Applying to your timeline…');checkpoint(prompt.length>48?prompt.slice(0,46)+'…':prompt);const pre=takeOverride();createdIds=[];const n=executeOps(local)||pre;const made=createdIds;createdIds=null;
     if(n){state.playhead=clamp(state.playhead,0,totalDuration());queueSave();refreshAll();syncMedia(true);done.push(...local);undo={undoLen:state.history.length,undoSeq:state.histSeq,created:made};state.lastTouched=local.some(o=>/text/.test(o.type))?'text':'clip'}
@@ -1481,6 +1545,8 @@ async function sendPrompt(message,direct=null){
     :asked?{role:'agent',text:'I couldn’t apply that to this timeline. Try selecting the clip or text you mean.',error:true}
     :{role:'agent',text,suggest:plan.suggestions?.length?plan.suggestions:undefined,info:true});
    state.lastDirectorPrompt=prompt;return true};
+  // Attachments: Claude looks at them and places them; without AI they go where the wording says (start/here/end).
+  if(direct?.attach){const att=direct.attach;if(cloud&&await runAI(att)){if(!state.messages.at(-1)?.ops?.some(o=>o.type==='insert_media')&&!state.messages.at(-1)?.info)placeAttachments(prompt,att,true)}else placeAttachments(prompt,att);return}
   // Buttons that name an exact footage edit skip planning entirely: no AI planner call, only the work itself.
   if(direct?.ops){setStatus(direct.status||'Analyzing your footage…');await window.ReplotreIntelligence?.preparePrompt?.(prompt);setStatus('Applying to your timeline…');
    const r=await window.ReplotreCloud.direct({operations:direct.ops});const n=state.texts.filter(t=>t.kind==='caption').length;
@@ -1675,6 +1741,8 @@ function handleAction(action,el,event){const id=el.dataset.id;switch(action){cas
  case 'preview-fullscreen':toggleFullscreen();break;
  case 'ai-dock-toggle':setAiDockExpanded(!$('#rightPanel').classList.contains('is-expanded'));break;
  case 'ai-dock-close':if(window.aiSheetClose)window.aiSheetClose();else{$('#rightPanel').classList.remove('is-open','is-expanded');setMobileNav('studio')}break;
+ case 'attach-open':{let inp=$('#attachInput');if(!inp){inp=document.createElement('input');inp.type='file';inp.id='attachInput';inp.multiple=true;inp.accept='image/*,video/*';inp.hidden=true;inp.addEventListener('change',()=>{attachFiles(inp.files);inp.value=''});document.body.append(inp)}inp.click();break}
+ case 'attach-remove':{const a=state.attach.find(x=>x.id===el.dataset.id);if(a){if(a.status==='importing'&&a.job)cancelImport(a.job);state.attach=state.attach.filter(x=>x!==a);renderRightPanel();$('#chatInput')?.focus()}break}
  case 'director-clear':state.messages=[];state.editingMsg=null;state.chatRestoredAt=null;scheduleChatSave();renderRightPanel();break;
  case 'director-edit':{if(state.aiBusy||state.serverBusy)break;startPromptEdit(+el.dataset.index);break}
  case 'director-edit-cancel':{cancelPromptEdit();break}
@@ -1797,7 +1865,8 @@ $('#projectInput').addEventListener('change',async e=>{if(e.target.files[0])awai
 document.addEventListener('input',e=>{if(e.target.id==='scriptInput'){state.script=e.target.value;queueSave()}if(e.target.dataset.change)trackInputChange(e.target)});
 document.addEventListener('change',e=>{if(e.target.dataset.change){trackInputChange(e.target);if(state.rightTab==='properties')renderRightPanel();else renderAssetPanel()}});
 document.addEventListener('focusin',e=>{if(e.target.dataset.change)checkpoint(({'text-content':'Text edit','clip-name':'Rename clip','clip-in':'Trim start','clip-out':'Trim end'})[e.target.dataset.change]||'Property change')});
-document.addEventListener('input',e=>{if(e.target.id!=='chatInput')return;state.chatDraft=e.target.value;scheduleChatSave();autosizeChat(e.target);const send=$('#chatSend');if(send)send.disabled=!e.target.value.trim()||state.aiBusy||state.serverBusy});
+document.addEventListener('paste',e=>{if(e.target.id!=='chatInput')return;const files=[...(e.clipboardData?.files||[])].filter(f=>/^(image|video)\//.test(f.type));if(files.length){e.preventDefault();attachFiles(files)}});
+document.addEventListener('input',e=>{if(e.target.id!=='chatInput')return;state.chatDraft=e.target.value;scheduleChatSave();autosizeChat(e.target);const send=$('#chatSend');if(send)send.disabled=!canSend()||!e.target.value.trim()||state.aiBusy||state.serverBusy});
 document.addEventListener('input',e=>{const r=e.target;if(!r.classList?.contains('pp-range'))return;const min=+r.min,max=+r.max;r.style.setProperty('--fill',`${((r.value-min)/(max-min)*100).toFixed(1)}%`);const out=r.closest('.pp-slider')?.querySelector('.pp-value');if(out)out.textContent=r.value+(out.dataset.unit||'')});
 document.addEventListener('dblclick',e=>{const r=e.target;if(!r.classList?.contains('pp-range')||r.dataset.reset===undefined)return;checkpoint();r.value=r.dataset.reset;r.dispatchEvent(new Event('input',{bubbles:true}));r.dispatchEvent(new Event('change',{bubbles:true}))});
 $('#tracks').addEventListener('click',e=>{if(e.target.closest('[data-trim],[data-cut],.cut-btn'))return;const text=e.target.closest('[data-text]'),clip=e.target.closest('[data-clip]');if(!text&&!clip&&e.target.closest('.track-area')&&!e.target.closest('.clip-block')){seek((e.clientX-$('#timelineBody').getBoundingClientRect().left-LABEL_W)/pxPerSec());return}if(text){if(textMoveJustEnded){textMoveJustEnded=false;return}selectTextLayer(state.texts.find(t=>t.id===text.dataset.text))}else if(clip){state.selectedClipId=clip.dataset.clip;state.selectedTextId=null;state.rightTab='properties';renderTimeline();renderRightPanel()}});
@@ -1923,12 +1992,13 @@ let trimDrag=null;
 {let depth=0,hideTimer=null;const overlay=document.createElement('div');overlay.className='drop-overlay';overlay.setAttribute('aria-hidden','true');
  overlay.innerHTML=`<div class="do-card"><span class="do-icon">${ico('cloud-upload')}</span><strong class="do-title">Drop to import</strong><small>Videos, images, audio · whole folders too</small></div>`;document.body.append(overlay);
  const isFileDrag=e=>!dragMediaId&&[...(e.dataTransfer?.types||[])].includes('Files');
- const mark=target=>{$('#previewEmpty')?.classList.toggle('is-drag',!!target?.closest?.('#previewEmpty'));$$('.upload-zone').forEach(z=>z.classList.toggle('drag-over',!!target&&z.contains(target)))};
- const hide=()=>{depth=0;clearTimeout(hideTimer);document.body.classList.remove('is-file-drag');mark(null)};
+ const onDirector=t=>!!t?.closest?.('.dr-compose,.dr-thread,.dr-header')&&!state.aiBusy&&!state.serverBusy;
+ const mark=target=>{$('#previewEmpty')?.classList.toggle('is-drag',!!target?.closest?.('#previewEmpty'));document.querySelector('.dr-compose')?.classList.toggle('is-drop',onDirector(target));document.body.classList.toggle('is-director-drop',onDirector(target));$$('.upload-zone').forEach(z=>z.classList.toggle('drag-over',!!target&&z.contains(target)))};
+ const hide=()=>{depth=0;clearTimeout(hideTimer);document.body.classList.remove('is-file-drag','is-director-drop');mark(null)};
  document.addEventListener('dragenter',e=>{if(!isFileDrag(e))return;e.preventDefault();if(!depth++){const n=[...(e.dataTransfer.items||[])].filter(i=>i.kind==='file').length;overlay.querySelector('.do-title').textContent=n>1?`Drop to import ${n} items`:'Drop to import';document.body.classList.add('is-file-drag')}});
  document.addEventListener('dragover',e=>{if(!isFileDrag(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';document.body.classList.add('is-file-drag');mark(e.target);clearTimeout(hideTimer);hideTimer=setTimeout(hide,350)});
  document.addEventListener('dragleave',e=>{if(!isFileDrag(e))return;depth=Math.max(0,depth-1);if(!depth||!e.relatedTarget)hide()});
- document.addEventListener('drop',e=>{if(!isFileDrag(e))return;e.preventDefault();hide();if(state.serverBusy)return toast('Director is applying your edit, drop again in a moment');filesFromDrop(e.dataTransfer).then(importFiles)});
+ document.addEventListener('drop',e=>{if(!isFileDrag(e))return;e.preventDefault();hide();if(state.serverBusy)return toast('Director is applying your edit, drop again in a moment');if(onDirector(e.target)){const files=[...(e.dataTransfer.files||[])];attachFiles(files);return}filesFromDrop(e.dataTransfer).then(importFiles)});
  window.addEventListener('blur',hide);
 }
 if(matchMedia('(min-width:701px) and (max-width:980px) and (max-height:520px)').matches)setRightCollapsed(true);

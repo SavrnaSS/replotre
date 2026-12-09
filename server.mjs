@@ -306,8 +306,13 @@ const server=http.createServer(async(req,res)=>{
    const analyses=new Map(db.prepare('SELECT media_analysis.* FROM media_analysis JOIN assets ON assets.id=media_analysis.asset_id WHERE assets.project_id=?').all(p.id).map(r=>[r.asset_id,JSON.parse(r.data_json)]));
    const c=b.context||{},context={selectedClipId:typeof c.selectedClipId==='string'?c.selectedClipId:null,selectedTextId:typeof c.selectedTextId==='string'?c.selectedTextId:null,playhead:Number.isFinite(c.playhead)?c.playhead:0};
    const history=(Array.isArray(b.history)?b.history:[]).slice(-6).map(m=>({role:m?.role==='user'?'editor':'director',text:String(m?.text||'').slice(0,400)}));
+   // Attached images/videos: only this project's own assets, each with one small JPEG frame for Claude to look at.
+   const ownAsset=db.prepare('SELECT id,kind,name FROM assets WHERE id=? AND project_id=?');
+   const attachments=(Array.isArray(b.attachments)?b.attachments:[]).slice(0,4).map(a=>{const row=typeof a?.mediaId==='string'?ownAsset.get(a.mediaId,p.id):null;if(!row||!['image','video'].includes(row.kind))return null;
+    const m=typeof a.image==='string'?/^data:image\/jpeg;base64,([A-Za-z0-9+/=]{100,200000})$/.exec(a.image):null;
+    return {mediaId:row.id,kind:row.kind,name:String(row.name||a.name||'').slice(0,80),duration:Number.isFinite(a.duration)?Math.round(a.duration*100)/100:null,image:m?m[1]:null}}).filter(Boolean);
    requireCredits(user.id,directorEstimate(b.prompt));const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort()});
-   const plan=await claudeDirector({prompt:b.prompt.trim(),project,analyses,context,history,signal:controller.signal});const credits=chargeCredits(user.id,'director',plan.credits);
+   const plan=await claudeDirector({prompt:b.prompt.trim(),project,analyses,context,history,attachments,signal:controller.signal});const credits=chargeCredits(user.id,'director',plan.credits);
    console.info('[director]',JSON.stringify({model:plan.model,tier:plan.tier,credits:plan.credits,...plan.usage}));
    return json(res,200,{...plan,credits});
   }
