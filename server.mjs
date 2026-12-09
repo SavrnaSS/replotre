@@ -308,10 +308,13 @@ const server=http.createServer(async(req,res)=>{
    const history=(Array.isArray(b.history)?b.history:[]).slice(-6).map(m=>({role:m?.role==='user'?'editor':'director',text:String(m?.text||'').slice(0,400)}));
    // Attached images/videos: only this project's own assets, each with one small JPEG frame for Claude to look at.
    const ownAsset=db.prepare('SELECT id,kind,name FROM assets WHERE id=? AND project_id=?');
-   const attachments=(Array.isArray(b.attachments)?b.attachments:[]).slice(0,4).map(a=>{const row=typeof a?.mediaId==='string'?ownAsset.get(a.mediaId,p.id):null;if(!row||!['image','video'].includes(row.kind))return null;
+   // Device-only references (local:<id>) are never stored: their one frame goes to Claude with this request and is dropped.
+   const attachments=(Array.isArray(b.attachments)?b.attachments:[]).slice(0,4).map(a=>{const local=typeof a?.mediaId==='string'&&/^local:att_[A-Za-z0-9_]{4,40}$/.test(a.mediaId);
+    const row=local?(['image','video'].includes(a.kind)?{id:a.mediaId,kind:a.kind,name:String(a.name||'attachment').replace(/[\u0000-\u001f]/g,'').slice(0,80),local:true}:null):typeof a?.mediaId==='string'?ownAsset.get(a.mediaId,p.id):null;if(!row||!['image','video'].includes(row.kind))return null;
     const m=typeof a.image==='string'?/^data:image\/jpeg;base64,([A-Za-z0-9+/=]{100,200000})$/.exec(a.image):null;
-    return {mediaId:row.id,kind:row.kind,name:String(row.name||a.name||'').slice(0,80),duration:Number.isFinite(a.duration)?Math.round(a.duration*100)/100:null,image:m?m[1]:null}}).filter(Boolean);
-   requireCredits(user.id,directorEstimate(b.prompt));const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort()});
+    const st=a.stats&&typeof a.stats==='object'?Object.fromEntries(['duration','width','height','sampledEvery','cuts','cutsPerMin','avgShot','motion','brightness','saturation','contrast','warmth'].filter(k=>Number.isFinite(a.stats[k])).map(k=>[k,Math.round(a.stats[k]*100)/100]).concat(a.stats.approximate===true?[['approximate',true]]:[])):null;
+    return {mediaId:row.id,local:!!row.local,stats:st&&Object.keys(st).length?st:null,kind:row.kind,name:String(row.name||a.name||'').slice(0,80),duration:Number.isFinite(a.duration)?Math.round(a.duration*100)/100:null,image:m?m[1]:null}}).filter(Boolean);
+   requireCredits(user.id,directorEstimate(b.prompt,{reference:attachments.some(a=>a.image||a.stats)}));const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort()});
    const plan=await claudeDirector({prompt:b.prompt.trim(),project,analyses,context,history,attachments,dataDir,signal:controller.signal});const credits=chargeCredits(user.id,'director',plan.credits);
    console.info('[director]',JSON.stringify({model:plan.model,tier:plan.tier,credits:plan.credits,...plan.usage}));
    return json(res,200,{...plan,credits});

@@ -61,3 +61,12 @@ test('a new title never lands on the captions band at the same time',()=>{
  const c=[{type:'add_text',kind:'title',text:'Hook',start:0,duration:3,position:'top'}];assert.equal(keepTitlesOffCaptions(c,caps),null,'Claude chose a free band');
  const d=[{type:'add_text',kind:'title',text:'Hook',start:0,duration:3,position:'center'}];assert.equal(keepTitlesOffCaptions(d,{texts:[],template:{elements:[{type:'captions',start:0,duration:9,position:'center'}]}}),'top');
 });
+
+import {directorTier as tierOf,directorEstimate as estimateOf} from '../src/director-claude.mjs';
+test('"edit it like this" with a reference goes to Sonnet with thinking; plain placement stays fast',()=>{
+ assert.equal(tierOf('make the edit like this video',{reference:true}).tier,'style');
+ assert.equal(tierOf('same vibe as this one',{reference:true}).model,'claude-sonnet-5-5');
+ assert.equal(tierOf('make the edit like this video').tier==='style',false,'no reference attached');
+ assert.equal(tierOf('put it at the end',{reference:true}).tier,'fast');
+ assert.equal(estimateOf('match this style',{reference:true}),60);
+});

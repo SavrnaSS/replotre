@@ -345,3 +345,10 @@ body.is-media-drag .dr-compose:not(.is-drop) .dr-box{border-style:dashed!importa
 .right-panel .dr-msg.dr-user>.dr-bubble{max-width:calc(100% - 80px)!important;min-width:0}
 .dr-msg.dr-user:not(.is-editing){flex-wrap:nowrap}.dr-msg.dr-user:has(>.dr-msg-att):not(.is-editing){flex-wrap:wrap}.dr-msg.dr-user>.dr-user-actions{flex-shrink:0}
 .dr-msg.dr-user>.dr-msg-att{order:-2}
+/* device-only attachment: a small lock until the Director uses it in the video */
+.dr-att-local{position:absolute;left:4px;top:4px;z-index:2;display:grid;place-items:center;width:18px;height:18px;border-radius:6px;background:#000000a6;color:#f0d6b4;backdrop-filter:blur(4px)}
+.dr-att-local svg{width:11px;height:11px}
+.dr-att.is-reading{animation:dr-att-read 1s ease-in-out infinite}
+@keyframes dr-att-read{50%{opacity:.6}}
+:root[data-theme="light"] .dr-att-local{background:#fffffff0;color:#a06a35;box-shadow:0 1px 3px #0000002a}
+.dr-att-study{position:absolute;inset:auto 0 0 0;z-index:2;padding:3px 0;text-align:center;font:600 9.5px/1 var(--font-ui,inherit);letter-spacing:.02em;color:#fff;background:linear-gradient(transparent,#000000c0)}

@@ -8,6 +8,7 @@ const escapeHTML = (v) => String(v??'').replace(/[&<>"']/g, c => ({'&':'&amp;','
 const clamp = (n,min,max) => Math.min(Math.max(Number(n)||0,min),max);
 const fmt = (secs) => {const s=Math.max(0,secs);const h=Math.floor(s/3600);const m=Math.floor(s%3600/60);const ss=Math.floor(s%60);return h>0?`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`:`${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`};
 const iconPaths={
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
 'folder':'<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
 'film':'<rect x="2" y="3" width="20" height="18" rx="2"/><path d="M7 3v18M17 3v18M2 8h5m-5 8h5m10-8h5m-5 8h5"/>',
 'layout':'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/>',
@@ -859,7 +860,7 @@ function renderDirector(root){const cloud=window.ReplotreCloud?.isConnected?.(),
  root.innerHTML=`<div class="dr-header"><div class="dr-id"><div class="agent-avatar">${ico('clapperboard')}</div><div><h3>Director</h3><span class="dr-mode ${live?'is-live':''}" title="${live?'Connected to the AI Director':cloud?'Signed in. AI planning is unavailable right now':'Runs on this device. Sign in for AI'}"><i></i>${mode}</span></div></div><div class="dr-head-actions">${msgs.length?`<button class="dr-new" data-action="director-clear" title="Start a new conversation">${ico('plus')} New</button>`:''}</div></div>`+
  `<div class="ai-message-list dr-thread" id="aiMessageList">${msgs.length?thread+followups:welcome}</div>`+
  `<div class="ai-compose dr-compose${state.editingMsg!=null?' is-editing':''}">${state.editingMsg!=null?`<div class="dr-editing-bar">${ico('pencil')}<span>Editing your prompt</span><em class="${directorEditReplaces(state.editingMsg)?'is-replace':''}" title="${directorEditReplaces(state.editingMsg)?'Undoes this prompt’s edit, then applies the new version':'Runs as a new edit and keeps later changes'}">${directorEditReplaces(state.editingMsg)?'Replaces edit':'New edit'}</em><button data-action="director-edit-cancel" aria-label="Cancel editing" title="Cancel (Esc)">${ico('x')}</button></div>`:''}<div class="dr-context" title="The Director will focus on this">${ico(ctx.icon)}<span class="dr-context-label">${escapeHTML(ctx.label)}</span><span class="dr-context-detail">${escapeHTML(ctx.detail)}</span></div>`+
- `<div class="composer-box dr-box${state.attach.length?' has-att':''}">${attachMarkup()}<textarea id="chatInput" class="chat-textarea dr-input" rows="1" placeholder="${state.attach.length?(state.attach.length>1?'Where should these go? Or just send':'Where should this go? e.g. “after the intro”, or just send'):state.clips.length?'Describe an edit… e.g. “make it vertical and add a title”':'Add footage, then describe an edit…'}" ${state.aiBusy||state.serverBusy?'disabled':''}>${escapeHTML(state.chatDraft||'')}</textarea><div class="composer-footer"><span class="dr-footnote" title="${cloud?'Edits save automatically':'Runs on this device'}"><i></i>${cloud?'Autosaved':'On this device'}</span><span class="dr-keys"><kbd>↵</kbd> send <kbd>⇧↵</kbd> new line</span><button class="dr-attach" data-action="attach-open" title="Attach images or videos (or drop them here)" aria-label="Attach images or videos" ${state.aiBusy||state.serverBusy||state.attach.length>=ATTACH_MAX?'disabled':''}>${ico('paperclip')}</button><button class="send-button" id="chatSend" title="Send" ${canSend()?'':'disabled'}>${ico('arrow-up')}</button></div></div>`+
+ `<div class="composer-box dr-box${state.attach.length?' has-att':''}">${attachMarkup()}<textarea id="chatInput" class="chat-textarea dr-input" rows="1" placeholder="${state.attach.length?(state.attach.length>1?'Ask about these, use them as a reference, or say where they go':'Ask about it, use it as a reference, or say where it goes'):state.clips.length?'Describe an edit… e.g. “make it vertical and add a title”':'Add footage, then describe an edit…'}" ${state.aiBusy||state.serverBusy?'disabled':''}>${escapeHTML(state.chatDraft||'')}</textarea><div class="composer-footer"><span class="dr-footnote" title="${cloud?'Edits save automatically':'Runs on this device'}"><i></i>${cloud?'Autosaved':'On this device'}</span><span class="dr-keys"><kbd>↵</kbd> send <kbd>⇧↵</kbd> new line</span><button class="dr-attach" data-action="attach-open" title="Attach images or videos (or drop them here)" aria-label="Attach images or videos" ${state.aiBusy||state.serverBusy||state.attach.length>=ATTACH_MAX?'disabled':''}>${ico('paperclip')}</button><button class="send-button" id="chatSend" title="Send" ${canSend()?'':'disabled'}>${ico('arrow-up')}</button></div></div>`+
  `<div class="composer-hint">${cloud?'Edits save automatically. Undo anytime.':'Runs on this device. Sign in for footage analysis, captions and the AI planner.'}</div></div>`;
  const list=$('#aiMessageList');list.scrollTop=list.scrollHeight;autosizeChat($('#chatInput'));scheduleChatSave()}
 function autosizeChat(el){if(!el)return;el.style.height='auto';const cap=parseFloat(getComputedStyle(el).maxHeight)||160,min=parseFloat(getComputedStyle(el).minHeight)||36;el.style.height=`${Math.min(cap,Math.max(min,el.scrollHeight))}px`;el.style.overflowY=el.scrollHeight>cap?'auto':'hidden'}
@@ -1494,9 +1495,9 @@ const creditsLeft=()=>state.credits?.limit!=null?Math.max(0,state.credits.limit-
 const creditNote=()=>{const n=creditsLeft();return n<=15&&n!==Infinity?` (${n} AI credit${n===1?'':'s'} left today)`:''};
 /* ---------- Director attachments: drop, paste or pick images/videos; Claude sees a small frame of each and places them ---------- */
 const ATTACH_MAX=4;
-const canSend=()=>!state.aiBusy&&!state.serverBusy&&!state.attach.some(a=>a.status==='importing')&&(!!(state.chatDraft||'').trim()||state.attach.some(a=>a.status==='ready'));
+const canSend=()=>!state.aiBusy&&!state.serverBusy&&!state.attach.some(a=>a.status==='importing'||a.status==='reading')&&(!!(state.chatDraft||'').trim()||state.attach.some(a=>a.status==='ready'));
 function attachMarkup(){if(!state.attach.length)return '';const fmt=s=>s?`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`:'';
- return `<div class="dr-atts" role="list" aria-label="Attachments">${state.attach.map(a=>`<span class="dr-att is-${a.status}" role="listitem" data-att="${a.id}" style="--p:${Math.round((a.progress||0)*100)}%" title="${escapeHTML(a.name)}${a.error?` · ${escapeHTML(a.error)}`:''}">${a.thumb?`<img src="${escapeHTML(a.thumb)}" alt="">`:`<span class="dr-att-ph">${ico(a.kind==='video'?'film':'image')}</span>`}${a.kind==='video'?`<i class="dr-att-dur">${ico('play')}${fmt(a.duration)}</i>`:''}${a.status==='importing'?'<b class="dr-att-prog"></b>':''}${a.status==='error'?`<b class="dr-att-err">${ico('alert-triangle')}</b>`:''}<button class="dr-att-x" data-action="attach-remove" data-id="${a.id}" aria-label="Remove ${escapeHTML(a.name)}">${ico('x')}</button></span>`).join('')}</div>`}
+ return `<div class="dr-atts" role="list" aria-label="Attachments">${state.attach.map(a=>`<span class="dr-att is-${a.status}" role="listitem" data-att="${a.id}" style="--p:${Math.round((a.progress||0)*100)}%" title="${escapeHTML(a.name)}${a.local&&!a.mediaId?' · on this device only; uploaded only if it goes into your video':''}${a.error?` · ${escapeHTML(a.error)}`:''}">${a.local&&!a.mediaId?`<i class="dr-att-local" aria-hidden="true">${ico('lock')}</i>`:''}${a.thumb?`<img src="${escapeHTML(a.thumb)}" alt="">`:`<span class="dr-att-ph">${ico(a.kind==='video'?'film':'image')}</span>`}${a.kind==='video'?`<i class="dr-att-dur">${ico('play')}${fmt(a.duration)}</i>`:''}${a.status==='importing'?'<b class="dr-att-prog"></b>':''}${a.status==='reading'?`<i class="dr-att-study">${a.kind==='video'?'Studying…':'Reading…'}</i>`:''}${a.status==='error'?`<b class="dr-att-err">${ico('alert-triangle')}</b>`:''}<button class="dr-att-x" data-action="attach-remove" data-id="${a.id}" aria-label="Remove ${escapeHTML(a.name)}">${ico('x')}</button></span>`).join('')}</div>`}
 function paintAttachProgress(){for(const a of state.attach){if(a.status!=='importing'||!a.job)continue;a.progress=a.job.status==='reading'?.08:a.job.progress||0;const el=document.querySelector(`.dr-att[data-att="${a.id}"]`);if(el)el.style.setProperty('--p',`${Math.round(a.progress*100)}%`)}}
 function syncAttachments(){let changed=false;for(const a of state.attach){if(a.status!=='importing'||!a.job)continue;const j=a.job;
   if(j.status==='done'&&j.media){a.status='ready';a.mediaId=j.media.id;a.duration=j.media.duration||a.duration;changed=true}else if(j.status==='error'||j.status==='cancelled'){a.status='error';a.error=j.error||'Upload failed';changed=true}}
@@ -1506,18 +1507,55 @@ function attachFrame(file,kind){return new Promise(res=>{const remote=typeof fil
  const to=setTimeout(()=>done(null),6000);
  if(kind==='image'){const im=new Image();if(remote&&!/^(data|blob):/.test(url))im.crossOrigin='anonymous';im.onload=()=>{clearTimeout(to);done(im,im.naturalWidth,im.naturalHeight)};im.onerror=()=>{clearTimeout(to);done(null)};im.src=url;return}
  const v=document.createElement('video');if(remote&&!/^(data|blob):/.test(url))v.crossOrigin='anonymous';v.muted=true;v.playsInline=true;v.preload='auto';v.onloadedmetadata=()=>{v.currentTime=Math.min(Math.max(.1,(v.duration||1)*.1),3)};v.onseeked=()=>{clearTimeout(to);done(v,v.videoWidth,v.videoHeight,v.duration)};v.onerror=()=>{clearTimeout(to);done(null)};v.src=url})}
+// Reference study of a video, all in this browser: a 6-moment contact sheet (timestamped) for Claude, a thumbnail from a
+// frame that isn't black, and measured pace and colour (cuts per minute, shot length, motion, brightness, saturation,
+// contrast, warmth). Nothing leaves the device until a request is sent, and then only the sheet and the numbers.
+function studyVideo(src){return new Promise(res=>{const remote=typeof src==='string',url=remote?src:URL.createObjectURL(src);let over=false;
+ const v=document.createElement('video');if(remote&&!/^(data|blob):/.test(url))v.crossOrigin='anonymous';v.muted=true;v.playsInline=true;v.preload='auto';
+ const finish=out=>{if(over)return;over=true;clearTimeout(to);if(!remote)URL.revokeObjectURL(url);try{v.removeAttribute('src');v.load()}catch{}res(out)};
+ const to=setTimeout(()=>finish(null),20000);
+ const seek=t=>new Promise(r=>{const ok=()=>{v.removeEventListener('seeked',ok);if(!v.requestVideoFrameCallback)return r();let fired=false;v.requestVideoFrameCallback(()=>{if(!fired){fired=true;r()}});setTimeout(()=>{if(!fired){fired=true;r()}},150)};v.addEventListener('seeked',ok);v.currentTime=t});
+ v.onerror=()=>finish(null);
+ v.onloadeddata=async()=>{try{const D=v.duration||0,W=v.videoWidth,H=v.videoHeight;if(!D||!isFinite(D)||!W||!H)return finish(null);
+  const N=Math.max(8,Math.min(40,Math.round(D/.5))),step=D/N;
+  const sm=document.createElement('canvas');sm.width=32;sm.height=Math.max(8,Math.round(32*H/W));const sx=sm.getContext('2d',{willReadFrequently:true});
+  const cols=3,cw=H>W?150:240,ch=Math.round(cw*H/W),sheet=document.createElement('canvas');sheet.width=cols*cw;sheet.height=2*ch;const g=sheet.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,sheet.width,sheet.height);
+  const pick=new Set([...Array(6)].map((_,i)=>Math.min(N-1,Math.round((i+.5)*N/6-.5))));
+  let prev=null,cuts=0,lumS=0,satS=0,warmS=0,conS=0,motion=0,best=null,cell=0;
+  for(let i=0;i<N;i++){if(over)return;const t=Math.min(D-.05,(i+.5)*step);await seek(t);sx.drawImage(v,0,0,sm.width,sm.height);const px=sx.getImageData(0,0,sm.width,sm.height).data,n=px.length/4,lum=new Float32Array(n);let L=0,S=0,Wm=0;
+   for(let k=0,j=0;k<px.length;k+=4,j++){const r=px[k],gr=px[k+1],b=px[k+2],mx=Math.max(r,gr,b),mn=Math.min(r,gr,b);lum[j]=(.299*r+.587*gr+.114*b)/255;L+=lum[j];S+=mx?(mx-mn)/mx:0;Wm+=(r-b)/255}
+   L/=n;S/=n;Wm/=n;let V=0;for(const x of lum)V+=(x-L)**2;lumS+=L;satS+=S;warmS+=Wm;conS+=Math.sqrt(V/n);
+   if(prev){let d=0;for(let j=0;j<n;j++)d+=Math.abs(lum[j]-prev[j]);d/=n;motion+=d;if(d>.13)cuts++}prev=lum;
+   if(!best||(L>.08&&(best.L<=.08||Math.abs(L-.45)<Math.abs(best.L-.45))))best={t,L};
+   if(pick.has(i)){const x=(cell%cols)*cw,y=Math.floor(cell/cols)*ch;g.drawImage(v,x,y,cw,ch);g.fillStyle='#000000b0';g.fillRect(x+4,y+4,46,18);g.fillStyle='#fff';g.font='bold 12px sans-serif';g.fillText(`${t.toFixed(1)}s`,x+9,y+17);cell++}}
+  await seek(best.t);const s=112/Math.max(W,H),tc=document.createElement('canvas');tc.width=Math.max(1,Math.round(W*s));tc.height=Math.max(1,Math.round(H*s));tc.getContext('2d').drawImage(v,0,0,tc.width,tc.height);
+  finish({vision:sheet.toDataURL('image/jpeg',.74),thumb:tc.toDataURL('image/jpeg',.7),duration:D,stats:{duration:+D.toFixed(2),width:W,height:H,sampledEvery:+step.toFixed(2),approximate:step>.7,cuts,cutsPerMin:+(cuts/D*60).toFixed(1),avgShot:+(D/(cuts+1)).toFixed(2),motion:+(motion/Math.max(1,N-1)*100).toFixed(1),brightness:Math.round(lumS/N*100),saturation:Math.round(satS/N*100),contrast:Math.round(conS/N*100),warmth:Math.round(warmS/N*100)}})}catch{finish(null)}};
+ v.src=url})}
+const readAttachment=(src,kind)=>kind==='video'?studyVideo(src).then(r=>r||attachFrame(src,kind)):attachFrame(src,kind);
 function attachFiles(files){const list=[...(files||[])].filter(f=>{const k=mediaKindOf(f);return k==='image'||k==='video'});
  if(!list.length){toast('Attach images or videos');return}
  const room=ATTACH_MAX-state.attach.length;if(room<=0){toast(`Up to ${ATTACH_MAX} attachments per message`);return}
  if(list.length>room)toast(`Attached the first ${room}; up to ${ATTACH_MAX} per message`);const take=list.slice(0,room);
- state.rightTab='ai';const items=take.map(f=>({id:uid('att'),name:f.name,kind:mediaKindOf(f),status:'importing',progress:0,file:f}));state.attach.push(...items);
+ state.rightTab='ai';const items=take.map(f=>({id:uid('att'),name:f.name,kind:mediaKindOf(f),status:'reading',progress:0,file:f}));state.attach.push(...items);
  if(innerWidth<=980&&!$('#rightPanel')?.classList.contains('is-open'))document.querySelector('#mobileAI')?.click();
  renderRightPanel();
- items.forEach(a=>attachFrame(a.file,a.kind).then(fr=>{if(fr){a.thumb=fr.thumb;a.vision=fr.vision;a.duration=a.duration||fr.duration}delete a.file;if(state.attach.includes(a)&&state.rightTab==='ai')renderRightPanel()}));
- importFiles(take,{library:true});
- // the import queue made one job per file; tie each chip to its job
- for(const a of items){const f=take[items.indexOf(a)];a.job=importJobs.find(j=>j.file===f)||null;if(!a.job){a.status='error';a.error='Could not import'}}
- syncAttachments();setTimeout(()=>$('#chatInput')?.focus(),0)}
+ // Files stay on this device: Claude gets one small frame with the request, nothing is uploaded or added to the
+ // library. Only if the Director puts the file into the video is it uploaded (exports render from the server).
+ for(const a of items){a.local=true;a.ref=`local:${a.id}`}
+ items.forEach(a=>readAttachment(a.file,a.kind).then(fr=>{if(fr){a.thumb=fr.thumb;a.vision=fr.vision;a.stats=fr.stats||null;a.duration=a.duration||fr.duration}a.status='ready';if(state.attach.includes(a)&&state.rightTab==='ai')renderRightPanel()}));
+ setTimeout(()=>$('#chatInput')?.focus(),0)}
+// Upload a device-only attachment the moment it is used in the video; resolves to its library id.
+const localUploads=new Map();
+function uploadLocalAttachment(a){if(a.mediaId)return Promise.resolve(a.mediaId);if(!a.file)return Promise.reject(Error(`${a.name} is no longer available. Attach it again.`));
+ if(localUploads.has(a.ref))return localUploads.get(a.ref);
+ const p=(async()=>{await importFiles([a.file],{library:true});const job=importJobs.find(j=>j.file===a.file);if(!job)throw Error(`Couldn’t add ${a.name}`);
+  while(!['done','error','cancelled'].includes(job.status))await new Promise(r=>setTimeout(r,250));
+  if(job.status!=='done'||!job.media)throw Error(job.error||`Couldn’t upload ${a.name}`);a.mediaId=job.media.id;return a.mediaId})();
+ localUploads.set(a.ref,p);p.catch(()=>localUploads.delete(a.ref));return p}
+// Swap device-only references in a plan for real library ids, uploading only what the plan actually places.
+async function materializeAttachments(ops,att){const byRef=new Map(att.filter(a=>a.local).map(a=>[a.ref,a]));const need=(ops||[]).filter(o=>o?.type==='insert_media'&&byRef.has(o.mediaId));
+ if(!need.length)return;const setStatus=t=>{state.aiStatus=t;const el=$('.dr-think-text');if(el)el.textContent=t};setStatus(`Adding ${need.length===1?byRef.get(need[0].mediaId).name:`${need.length} files`} to your video…`);
+ for(const o of need)o.mediaId=await uploadLocalAttachment(byRef.get(o.mediaId))}
 // A clip already in the library, dragged onto the Director: no upload, just a chip (and a frame for Claude when the poster allows).
 function attachExisting(id){if(String(id).startsWith('demo:')){toast('Samples can’t be attached. Drag it onto the timeline instead.');return}
  const m=getMedia(id);if(!m||(m.kind!=='image'&&m.kind!=='video')){toast('Attach a video or image');return}
@@ -1526,7 +1564,7 @@ function attachExisting(id){if(String(id).startsWith('demo:')){toast('Samples ca
  const poster=m.kind==='image'?m.url:(m.analysis?.thumbnail||posterCache.get(m.id)||null);
  const a={id:uid('att'),name:m.name,kind:m.kind,status:'ready',mediaId:m.id,duration:m.duration||null,thumb:poster||null,fromLibrary:true};
  state.attach.push(a);state.rightTab='ai';if(innerWidth<=980&&!$('#rightPanel')?.classList.contains('is-open'))document.querySelector('#mobileAI')?.click();renderRightPanel();
- const src=poster||m.url;if(src)attachFrame(src,poster?'image':m.kind).then(fr=>{if(fr){a.thumb=fr.thumb;a.vision=fr.vision}if(state.attach.includes(a)&&state.rightTab==='ai')renderRightPanel()});
+ const study=m.kind==='video'&&m.url?studyVideo(m.url):Promise.resolve(null),src=poster||m.url;study.then(r=>r||(src?attachFrame(src,poster?'image':m.kind):null)).then(fr=>{if(fr){a.thumb=fr.thumb||a.thumb;a.vision=fr.vision;a.stats=fr.stats||null}if(state.attach.includes(a)&&state.rightTab==='ai')renderRightPanel()});
  setTimeout(()=>$('#chatInput')?.focus(),0)}
 const directorDropTarget=t=>!!t?.closest?.('.dr-compose,.dr-thread,.dr-header')&&!state.aiBusy&&!state.serverBusy;
 function setDirectorDrop(on,kind){const c=document.querySelector('.dr-compose');if(c){c.classList.toggle('is-drop',!!on);if(on)c.dataset.drop=kind;else delete c.dataset.drop}}
@@ -1540,7 +1578,11 @@ function attachPlacement(prompt){const p=prompt.toLowerCase(),sel=selectedClip()
  if(sel&&/\b(after|next to|following)\b/.test(p)&&!/\b(end|last)\b/.test(p))return {place:'after',clipId:sel.id,dur,where:`after ${sel.name}`};
  return {place:'end',dur,where:'at the end'}}
 // Without AI (signed out, or the planner is unavailable): place by wording. `rest` adds anything Claude left unplaced.
-function placeAttachments(prompt,att,rest=false){const pl=attachPlacement(prompt),ops=att.filter(a=>getMedia(a.mediaId)).map(a=>({type:'insert_media',mediaId:a.mediaId,place:pl.place,clipId:pl.clipId||null,duration:pl.dur,summary:`Added ${a.name}`}));
+const REFERENCE_INTENT=/\b(like this|like that|look like|looks like|similar|same (?:style|look|vibe|colou?rs?|feel)|match|reference|inspired|inspiration|vibe|what(?:'s| is) (?:in|this)|describe|tell me)\b/i;
+async function placeAttachments(prompt,att,rest=false){
+ if(att.some(a=>a.local&&!a.mediaId)){if(REFERENCE_INTENT.test(prompt)){state.messages.push({role:'agent',text:'Using a file as a reference needs the AI Director, which isn’t available right now. Nothing was uploaded. Try again in a moment, or say where it should go in your video.',info:true});return}
+  toast(`Adding ${att.length===1?att[0].name:`${att.length} files`} to your video…`);try{for(const a of att)await uploadLocalAttachment(a)}catch(e){state.messages.push({role:'agent',text:e.message||'Couldn’t upload the attachment.',error:true});return}}
+ const pl=attachPlacement(prompt),ops=att.filter(a=>getMedia(a.mediaId)).map(a=>({type:'insert_media',mediaId:a.mediaId,place:pl.place,clipId:pl.clipId||null,duration:pl.dur,summary:`Added ${a.name}`}));
  if(!ops.length){state.messages.push({role:'agent',text:'The attachments aren’t in your library anymore. Attach them again.',error:true});return}
  if(!rest)checkpoint(prompt.length>48?prompt.slice(0,46)+'…':prompt);createdIds=[];const n=executeOps(ops);const made=createdIds;createdIds=null;
  if(!n){if(!rest){state.history.pop();state.historyLabels?.pop();state.histSeq--;updateHistoryButtons()}return}
@@ -1576,7 +1618,8 @@ async function sendPrompt(message,direct=null){
   let aiDown=false;
   const runAI=async(att=[])=>{setStatus(att.length?'Looking at your attachments…':FOOTAGE_INTENT.test(prompt)?'Reading your footage…':'Thinking it through…');
    const history=state.messages.slice(Math.max(0,msgsBefore-9),msgsBefore-1).filter(m=>m.text).map(m=>({role:m.role,text:m.text.slice(0,400)})).filter((m,i,a)=>!i||m.text!==a[i-1].text).slice(-6);
-      let plan;try{plan=await window.ReplotreCloud.plan({prompt,history,attachments:att.map(a=>({mediaId:a.mediaId,kind:a.kind,name:a.name,duration:a.duration||null,image:a.vision||null}))})}catch(e){if(e.status===402){state.credits={...(state.credits||{}),used:state.credits?.limit??0,at:Date.now()};throw e}if(!e.status||e.status>=499||/connection lost/i.test(e.message)){aiDown=true;if(FOOTAGE_INTENT.test(prompt)&&!CAPTION_REMOVAL.test(prompt)){await runCloud();return true}setStatus('Planning your edit…');return false}throw e}
+      let plan;try{plan=await window.ReplotreCloud.plan({prompt,history,attachments:att.map(a=>({mediaId:a.mediaId||a.ref,kind:a.kind,name:a.name,duration:a.duration||null,image:a.vision||null,stats:a.stats||null}))})}catch(e){if(e.status===402){state.credits={...(state.credits||{}),used:state.credits?.limit??0,at:Date.now()};throw e}if(!e.status||e.status>=499||/connection lost/i.test(e.message)){aiDown=true;if(FOOTAGE_INTENT.test(prompt)&&!CAPTION_REMOVAL.test(prompt)){await runCloud();return true}setStatus('Planning your edit…');return false}throw e}
+   if(att.length){try{await materializeAttachments(plan.operations,att)}catch(e){state.messages.push({role:'agent',text:e.message||'Couldn’t add the attachment to your video.',error:true});return true}}
    const {local,server}=aiPlanToOps(plan),done=[];let undo=null;
    if(local.length){setStatus('Applying to your timeline…');checkpoint(prompt.length>48?prompt.slice(0,46)+'…':prompt);const pre=takeOverride();createdIds=[];const n=executeOps(local)||pre;const made=createdIds;createdIds=null;
     if(n){state.playhead=clamp(state.playhead,0,totalDuration());queueSave();refreshAll();syncMedia(true);done.push(...local);undo={undoLen:state.history.length,undoSeq:state.histSeq,created:made};state.lastTouched=local.some(o=>/text/.test(o.type))?'text':'clip'}
@@ -1590,7 +1633,7 @@ async function sendPrompt(message,direct=null){
     :{role:'agent',text,suggest:plan.suggestions?.length?plan.suggestions:undefined,info:true});
    state.lastDirectorPrompt=prompt;return true};
   // Attachments: Claude looks at them and places them; without AI they go where the wording says (start/here/end).
-  if(direct?.attach){const att=direct.attach;if(cloud&&await runAI(att)){if(!state.messages.at(-1)?.ops?.some(o=>o.type==='insert_media')&&!state.messages.at(-1)?.info)placeAttachments(prompt,att,true)}else placeAttachments(prompt,att);return}
+  if(direct?.attach){const att=direct.attach;if(cloud&&await runAI(att)){}else await placeAttachments(prompt,att);return}
   // Buttons that name an exact footage edit skip planning entirely: no AI planner call, only the work itself.
   if(direct?.ops){setStatus(direct.status||'Analyzing your footage…');await window.ReplotreIntelligence?.preparePrompt?.(prompt);setStatus('Applying to your timeline…');
    const r=await window.ReplotreCloud.direct({operations:direct.ops});const n=state.texts.filter(t=>t.kind==='caption').length;
