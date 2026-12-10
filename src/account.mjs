@@ -117,7 +117,7 @@ export function accountView(db,user){
   plan:{id:plan.id,name:plan.name},subscribed:plan.id!=='free',retention:plan.id==='free'?retentionView(db,user.id):null,
   subscription:sub?{plan:sub.plan,status:sub.status,interval:sub.interval,provider:sub.provider,currentPeriodEnd:sub.current_period_end,cancelAtPeriodEnd:!!sub.cancel_at_period_end}:null,
   entitlements:ent,
-  usage:{aiToday:db.prepare('SELECT COUNT(*) n FROM ai_usage WHERE user_id=? AND created_at>?').get(user.id,day).n,
+  usage:{aiToday:db.prepare('SELECT COALESCE(SUM(credits),0) n FROM ai_usage WHERE user_id=? AND created_at>?').get(user.id,day).n,
    storageBytes:db.prepare('SELECT COALESCE(SUM(size),0) n FROM assets WHERE user_id=? AND evicted=0').get(user.id).n,
    rendersMonth:db.prepare("SELECT COUNT(*) n FROM renders WHERE user_id=? AND created_at>? AND status='completed'").get(user.id,month).n,
    projects:db.prepare('SELECT COUNT(*) n FROM projects WHERE user_id=?').get(user.id).n},

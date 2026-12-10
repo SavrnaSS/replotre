@@ -1017,7 +1017,7 @@ function executeOps(ops){let count=0,lastIns=null;for(const op of ops){try{if(!o
  case 'set_text_color':{const color=/^#[0-9a-f]{6}$/i.test(op.value||'')?op.value:'#ffdc71';const arr=state.selectedTextId?[selectedText()].filter(Boolean):state.texts;arr.forEach(t=>t.color=color);count+=arr.length?1:0;break}
  case 'set_text_position':{const position=['top','center','bottom'].includes(op.value)?op.value:'bottom';state.texts.forEach(t=>{t.position=position;delete t.x;delete t.y});count++;break}
  case 'clip_set':{const ids=new Set(op.ids||[]),s=op.set||{},ad=op.add||{};let n=0;for(const cl of state.clips){if(!ids.has(cl.id))continue;n++;
-   for(const [k,v] of Object.entries(s)){if(['trimStart','trimEnd','keepFirst','keepLast','speedMul','zoomMul','volumeAdd','warmthAdd'].includes(k))continue;if(k==='speed'){const old=cl.speed||1;cl.speed=clamp(v,.25,3);if(cl.keys?.length)cl.keys=cl.keys.map(q=>({...q,t:+(q.t*old/cl.speed).toFixed(4)}))}else if(k==='fadeIn'||k==='fadeOut')cl[k]=clamp(v,0,Math.min(3,clipDuration(cl)/2));else cl[k]=v}
+   for(const [k,v] of Object.entries(s)){if(['trimStart','trimEnd','keepFirst','keepLast','speedMul','zoomMul','volumeAdd','warmthAdd'].includes(k))continue;if(k==='speed'){const old=cl.speed||1;cl.speed=clamp(v,.25,3);if(cl.keys?.length)cl.keys=cl.keys.map(q=>({...q,t:+(q.t*old/cl.speed).toFixed(4)}))}else if(k==='fadeIn'||k==='fadeOut')cl[k]=clamp(v,0,Math.min(3,clipDuration(cl)/2));else{cl[k]=v;if(k==='zoom')delete cl.keys}}// an explicit zoom replaces punch-ins and keyframed zoom
    for(const [k,v] of Object.entries(ad)){const lim={brightness:[50,150],contrast:[50,150],saturation:[0,200]}[k];if(lim)cl[k]=clamp((cl[k]??100)+v,...lim)}
    if(s.warmthAdd!=null)cl.warmth=clamp((cl.warmth||0)+s.warmthAdd,-100,100);if(s.speedMul){const old=cl.speed||1;cl.speed=+clamp(old*s.speedMul,.25,3).toFixed(2)}if(s.zoomMul)cl.zoom=+clamp((cl.zoom||1)*s.zoomMul,1,3).toFixed(2);if(s.volumeAdd!=null)cl.volume=+clamp((cl.volume??1)+s.volumeAdd,0,1).toFixed(2);
    const max=clipMaxOut(cl),sp=cl.speed||1;if(s.trimStart){const d=Math.min(s.trimStart*sp,cl.out-cl.in-.2);cl.in+=d;cl.keys=shiftKeys(cl.keys,d/sp)}if(s.trimEnd)cl.out=Math.max(cl.in+.2,cl.out-s.trimEnd*sp);if(s.keepFirst)cl.out=Math.min(cl.out,cl.in+Math.max(.2,s.keepFirst*sp));if(s.keepLast){const ni=Math.max(cl.in,cl.out-Math.max(.2,s.keepLast*sp));cl.keys=shiftKeys(cl.keys,(ni-cl.in)/sp);cl.in=ni}cl.out=Math.min(cl.out,max)}
@@ -1661,7 +1661,7 @@ async function sendPrompt(message,direct=null){
     // A footage step that can't run (e.g. a clip isn't transcribed) must not hide what was already applied.
     try{const r=await window.ReplotreCloud.direct({operations:server.map(({summary,...o})=>o)});facts=r.facts||(r.changed?'':r.message||'');if(r.changed){done.push(...server);undo=null}}
     catch(e){if(!done.length)throw e;skipped={what:server.map(o=>o.summary||opLabel(o)?.[1]).filter(Boolean).join(', ')||'one step',why:e.message||'it couldn’t run'}}}
-   const asked=(plan.operations||[]).length,text=(plan.message||'Done.').trim()+(facts?` ${facts}`:'')+(skipped?` Skipped: ${skipped.what.replace(/\.$/,'')}. ${skipped.why}`:'')+creditNote();
+   const asked=(plan.operations||[]).length,lead=given?.reviewed?`Applied ${asked} step${asked===1?'':'s'} of your plan.`:(plan.message||'Done.').trim(),text=lead+(facts?` ${facts}`:'')+(skipped?` Skipped: ${skipped.what.replace(/\.$/,'')}. ${skipped.why}`:'')+creditNote();
    state.messages.push(done.length?{role:'agent',text:`${text}${/undo/i.test(text)?'':' Say “undo” to go back.'}`,ops:done,...(undo||{}),suggest:plan.suggestions?.length?plan.suggestions:undefined}
     :asked&&facts?{role:'agent',text:facts+creditNote(),info:true}
     :asked?{role:'agent',text:'I couldn’t apply that to this timeline. Try selecting the clip or text you mean.',error:true}
@@ -1669,7 +1669,7 @@ async function sendPrompt(message,direct=null){
    if(plan.style)state.messages.at(-1).style=plan.style;
    if(plan.credits?.big&&!given)state.messages.at(-1).cost={n:plan.credits.charged,s:plan.credits.seconds};
    state.lastDirectorPrompt=prompt;return true};
-  if(direct?.reviewed){await runAI(direct.reviewed.att||[],direct.reviewed.plan);return}
+  if(direct?.reviewed){await runAI(direct.reviewed.att||[],{...direct.reviewed.plan,reviewed:true});return}
   // Attachments: Claude looks at them and places them; without AI they go where the wording says (start/here/end).
   // A clear "add/put/insert this …" always places the file, even if the plan only matched its style.
   if(direct?.attach){const att=direct.attach;if(cloud&&await runAI(att)){const last=state.messages.at(-1);if(PLACE_INTENT.test(prompt)&&!REFERENCE_INTENT.test(prompt)&&!last?.review&&!last?.ops?.some(o=>o.type==='insert_media')&&!last?.error)await placeAttachments(prompt,att,true)}else await placeAttachments(prompt,att);return}
