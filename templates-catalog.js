@@ -142,7 +142,10 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
  for(let i=0;i<W.length;i++){const w=cleanW(W[i].w),t=W[i].t;if(t<S.action.minAt||t>D-2.2)continue;const kind=S.action.player.test(w)?'player':S.action.search.test(w)?'search':null;if(!kind)continue;
   const a=Math.max(0,t-.15),b=Math.min(D-.4,a+S.action.dur);if(b-a<1.6||!free(a,b))continue;
   // label: the words the speaker says from the action word (e.g. "Watching Videos"); the strongest of them is emphasised
-  const nxt=W[i+1]&&!/[.,!?;:]$/.test(W[i].w)?cleanW(W[i+1].w):'',label=[String(W[i].w).replace(/[.,!?;:]+$/,'')];if(nxt&&nxt.length>=3&&!STOP.has(nxt)&&!S.action.search.test(nxt))label.push(String(W[i+1].w).replace(/[.,!?;:]+$/,''));
+  // the action word plus what it acts on: up to two small linking words, then the first content word ("search by brand")
+  const label=[String(W[i].w).replace(/[.,!?;:]+$/,'')];if(!/[.,!?;:]$/.test(W[i].w))for(let k=i+1,links=0;k<W.length&&k<=i+3;k++){const c=cleanW(W[k].w),raw=String(W[k].w).replace(/[.,!?;:]+$/,'');if(!c||S.action.search.test(c)&&label.length>1)break;
+   if(STOP.has(c)||c.length<3){if(++links>2)break;label.push(raw);if(/[.,!?;:]$/.test(W[k].w))break;continue}label.push(raw);break}
+  while(label.length>1&&STOP.has(cleanW(label.at(-1))))label.pop();
   const strong=label.filter(x=>cleanW(x).length>=4&&!STOP.has(cleanW(x))).at(-1)||label.at(-1);
   // a following "looking for/searching for" phrase becomes the second beat (the strip)
   let sub='';for(let k=i+label.length;k<W.length&&W[k].t<b-.8;k++){if(S.action.search.test(cleanW(W[k].w))){sub=phraseAround(W,k,4).join(' ');break}}
