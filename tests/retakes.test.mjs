@@ -85,3 +85,9 @@ test('a quoted punch-in zooms only the clip that says it',()=>{
  const r=applyOperations(p,[{type:'punch_in',lines:['you do not need a big following']}],a);
  assert.equal(r.notes.punches,1);assert.ok(!r.data.clips[0].keys?.length,'the first clip is untouched');assert.ok(r.data.clips[1].keys.length>1);
 });
+test('a silence pass that cuts nothing keeps every clip and text id',()=>{
+ const a=new Map([['m1',{analyzedAt:1,hasAudio:true,duration:12,silences:[]}]]);
+ const p={...project(),texts:[{id:'t1',kind:'caption',text:'Hi there',start:1,duration:1,position:'bottom',color:'#ffffff',fontSize:30,fontWeight:800}]};
+ const r=applyOperations(p,[{type:'remove_silence'}],a);
+ assert.equal(r.data.clips[0].id,'c1');assert.equal(r.data.texts[0].id,'t1');
+});

@@ -10,8 +10,9 @@ export const operationTypes=['set_aspect','add_text','set_text_color','set_text_
 /** Retimes text through trim, ripple edits and speed changes using source intervals. */
 function replaceTimeline(project,pieces){
  let cursor=0;const maps=pieces.map(piece=>{const map={oldStart:piece.oldStart,oldEnd:piece.oldEnd,start:cursor,length:duration(piece.clip)};cursor+=map.length;return map});
- const texts=[];
- for(const text of project.texts)for(const map of maps){const a=Math.max(text.start,map.oldStart),b=Math.min(text.start+text.duration,map.oldEnd);if(b-a<.025)continue;const ratio=map.length/(map.oldEnd-map.oldStart);const length=(b-a)*ratio;if(length<.1)continue;texts.push({...text,id:uuid(),start:map.start+(a-map.oldStart)*ratio,duration:length})}
+ // a text keeps its id on its first piece (selection and undo stay stable); only extra pieces get new ids
+ const texts=[],seen=new Set();
+ for(const text of project.texts)for(const map of maps){const a=Math.max(text.start,map.oldStart),b=Math.min(text.start+text.duration,map.oldEnd);if(b-a<.025)continue;const ratio=map.length/(map.oldEnd-map.oldStart);const length=(b-a)*ratio;if(length<.1)continue;texts.push({...text,id:seen.has(text.id)?uuid():(seen.add(text.id),text.id),start:map.start+(a-map.oldStart)*ratio,duration:length})}
  project.clips=pieces.map(p=>p.clip);project.texts=texts;
 }
 function timelinePieces(project,transform){let cursor=0;return project.clips.flatMap((clip,i)=>{const start=cursor;cursor+=duration(clip);return transform(clip,start,cursor,i)})}
@@ -64,7 +65,7 @@ export function applyOperations(input,operations,analyses=new Map(),context={}){
      if(!info.hasAudio)return [{clip,oldStart:a,oldEnd:b}];let cursor=clip.in;const ranges=[];
      for(const s of info.silences||[]){if(s.end<=clip.in||s.start>=clip.out)continue;const end=Math.min(clip.out,Math.max(cursor,s.start+.08));if((end-cursor)/clip.speed>=.1)ranges.push([cursor,end]);cursor=Math.max(cursor,Math.min(clip.out,s.end-.08))}
      if((clip.out-cursor)/clip.speed>=.1)ranges.push([cursor,clip.out]);
-     return ranges.map(([start,end])=>({clip:{...clip,id:uuid(),in:start,out:end},oldStart:a+(start-clip.in)/clip.speed,oldEnd:a+(end-clip.in)/clip.speed}));
+     return ranges.map(([start,end],i)=>({clip:{...clip,id:i?uuid():clip.id,in:start,out:end},oldStart:a+(start-clip.in)/clip.speed,oldEnd:a+(end-clip.in)/clip.speed}));
     });
     if(!pieces.length)err(422,'Only silence was found. The timeline was kept intact.');replaceTimeline(p,pieces);break;
    }
@@ -93,7 +94,7 @@ export function applyOperations(input,operations,analyses=new Map(),context={}){
      const r=findRetakes(words.filter(w=>w.end>clip.in&&w.start<clip.out)),cuts=r.ranges.map(([x,y])=>[Math.max(clip.in,x),Math.min(clip.out,y)]).filter(([x,y])=>y-x>=.1);if(!cuts.length)return keep;
      const sp=clip.speed||1,ranges=[];let cur=clip.in;for(const [x,y] of cuts){if(x-cur>=.1*sp)ranges.push([cur,x]);cur=Math.max(cur,y)}if(clip.out-cur>=.1*sp)ranges.push([cur,clip.out]);
      if(!ranges.length)return keep;count+=cuts.length;seconds+=cuts.reduce((t,[x,y])=>t+(y-x)/sp,0);
-     return ranges.map(([x,y])=>({clip:{...clip,id:uuid(),in:x,out:y,keys:undefined},oldStart:a+(x-clip.in)/sp,oldEnd:a+(y-clip.in)/sp}))});
+     return ranges.map(([x,y],i)=>({clip:{...clip,id:i?uuid():clip.id,in:x,out:y,keys:undefined},oldStart:a+(x-clip.in)/sp,oldEnd:a+(y-clip.in)/sp}))});
     if(missing&&!count)err(409,'Transcribe every video clip first so I can find the retakes.');
     notes.retakes={count,seconds:Math.round(seconds*10)/10};if(count){for(const pc of pieces)if(pc.clip.keys===undefined)delete pc.clip.keys;replaceTimeline(p,pieces)}break;
    }
