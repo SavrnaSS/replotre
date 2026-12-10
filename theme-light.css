@@ -1057,6 +1057,12 @@ html[data-theme="light"],:root[data-theme="light"] body{background:var(--bg);col
 :root[data-theme="light"][data-theme="light"] .tl-v3 .tl-sel-name{background:#7a654c;color:#7a4a1c}
 :root[data-theme="light"][data-theme="light"] .tl-v3 .tl-ctx .timeline-tool.tl-act{color:#cfcbc6}
 :root[data-theme="light"][data-theme="light"] .track-empty{color:#5b5957}
+:root[data-theme="light"] body.is-dragging-style .preview-section,:root[data-theme="light"] body.is-dragging-style .timeline-section,:root[data-theme="light"] body.is-dragging-style .tpl-inuse,:root[data-theme="light"] body.is-dragging-style .tpl-active{outline:1.5px dashed #905b2366}
+:root[data-theme="light"] body.is-dragging-style .is-style-drop{outline:2px solid #905c1e !important;background-color:#905b230a}
+:root[data-theme="light"] .tpl-drop-hint{background:#f6f1edf2;border:1px solid #905b2366;box-shadow:0 10px 30px #28201629;color:#1e1c1a}
+:root[data-theme="light"] .tpl-drop-hint span{color:#85613a}
+:root[data-theme="light"][data-theme="light"] .tpl-drop-hint{background:#171614f2;border-color:#80633f;color:#efebe6;box-shadow:0 10px 30px #2820160b}
+:root[data-theme="light"][data-theme="light"] .tpl-drop-hint span{color:#8a5a2b}
 /* ---- cloud.css ---- */
 :root[data-theme="light"] .cloud-account-btn{border:1px solid #e5e1dc;background:#f3eeea;color:#1e1d1b}
 :root[data-theme="light"] .cloud-account-btn:hover{background:#eae5e0;border-color:#b7b3ae}

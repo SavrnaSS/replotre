@@ -451,7 +451,7 @@ function capChip(d,withLabel=true){const a=/^#[0-9a-f]{6}$/i.test(d.style?.accen
  return `<span class="tpl-cap" title="${esc(designLabel(d))} captions · ${esc(k.long)}"><i style="--a:${a};--ai:${dark?'#111':'#fff'}">${k.tag}</i>${withLabel?`<span>${esc(designLabel(d))}</span>`:''}</span>`}
 function designLabel(d){return CAP_DESIGNS[d?.design]?.label||'Captions'}
 function cardMarkup(d,big=false){const current=E()?.template?.get?.()?.id===d.id;
- return `<article class="tpl-card${big?' tpl-card-big':''}${current?' is-current':''}" data-tpl="${esc(d.id)}" data-ratio="${esc(d.ratio)}">
+ return `<article class="tpl-card${big?' tpl-card-big':''}${current?' is-current':''}" data-tpl="${esc(d.id)}" data-ratio="${esc(d.ratio)}" draggable="true" title="Tap to apply, or drag onto the video to swap styles">
  <div class="tpl-thumb tpl-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" aria-hidden="true"></canvas>
   <button class="tpl-open" type="button" data-tpl-action="detail" data-id="${esc(d.id)}" aria-label="Preview ${esc(d.name)}: ${esc(d.desc)}"></button>
   <div class="tpl-badges" aria-hidden="true"><span class="tpl-ratio" title="${ratioWord(d.ratio)} ${esc(d.ratio)}">${esc(d.ratio)}</span>${d.needsSubject?`<span class="tpl-depth" title="Type goes behind the person">${ico('layers')}<b>Depth</b></span>`:''}</div>
@@ -702,6 +702,35 @@ async function claudeRun(mode,brief){if(!claudeReady())return E().notify(claudeH
  fxCaptions(mode==='create'?'New style':cur?.name||'Captions',{ai:true,accent:mode==='create'?undefined:cur?.style?.accent});FX()?.set('plan',mode==='create'?'AI designing captions':'AI refining captions',.3);
  try{await Cloud().saveNow?.();const pid=Cloud().project().id;const r=await Cloud().api(`/api/projects/${pid}/template`,{method:'POST',body:{mode,templateId:mode==='apply'?cur?.id:null,brief,engine:'claude'}});commit(r.template,mode==='create'?`AI designed “${r.template.name}”`:`AI refined ${r.template.name}`,r)}
  catch(e){FX()?.cancel();E().notify(e.message||'AI could not finish this request')}finally{ui.busy=null;rerender()}}
+/* ---------- Drag a style onto the video to swap it ----------
+   Smart swap: your captions keep their words and timing (including any you fixed by hand), only the look changes,
+   instantly and without AI credits. Your own colour grading is kept unless it was the old style's grade.
+   With no captions yet, dropping works like tapping: the style is applied and your speech is captioned. */
+function currentWords(t){const out=[];for(const e of t?.elements||[])if(e.type==='captions'&&Array.isArray(e.words))for(const [w,st,d] of e.words)out.push({w,t:st,d});return out.sort((a,b)=>a.t-b.t)}
+function swapInstance(id){const d=Catalog.get(id),cur=E().template.get(),words=currentWords(cur);if(!d||!words.length)return null;
+ const inst=Catalog.build(id,{...timelineCtx(),words});if(!inst)return null; return inst}
+function gradeIsTemplate(cur){const g=cur?.grade||{brightness:100,contrast:100,saturation:100,warmth:0};const clips=E().snapshot?.()?.clips||[];return clips.every(c=>(c.brightness??100)===g.brightness&&(c.contrast??100)===g.contrast&&(c.saturation??100)===g.saturation&&(c.warmth??0)===g.warmth)}
+function swapStyle(id){const d=Catalog.get(id),cur=E().template.get();if(!d)return;
+ if(cur?.id===id){E().notify(`${d.name} is already your caption style`);return}
+ const inst=swapInstance(id);if(!inst){applyTemplate(id);return}
+ const keepGrade=!!cur&&!gradeIsTemplate(cur);
+ E().template.set(Catalog.sanitize(inst),`Swapped to ${d.name} · kept your ${currentWords(inst).length} words${keepGrade?' and colour':''}`,{keepGrade});ui.selected=null;templateRevision++;closeDetail?.();closeGallery();
+ rerender();refreshGallery?.();window.dispatchEvent(new CustomEvent('replotre:edit-captions'))}
+{let dragId=null,over=null,tried=null;
+ const zones='.preview-section,.timeline-section,.tpl-inuse,.tpl-active';
+ const hint=()=>{let h=document.querySelector('.tpl-drop-hint');if(!h){h=document.createElement('div');h.className='tpl-drop-hint';h.setAttribute('aria-hidden','true');document.querySelector('.preview-section')?.appendChild(h)}return h};
+ const clear=()=>{document.body.classList.remove('is-dragging-style');document.querySelector('.tpl-gallery')?.classList.remove('is-drag-hidden');document.querySelectorAll('.is-style-drop').forEach(z=>z.classList.remove('is-style-drop'));if(tried){E().template.preview(null);tried=null}over=null;const h=document.querySelector('.tpl-drop-hint');if(h)h.classList.remove('is-on')};
+ document.addEventListener('dragstart',e=>{const card=e.target.closest?.('.tpl-card[data-tpl]');if(!card||card.closest('.tpl-detail'))return;dragId=card.dataset.tpl;e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('application/x-replotre-style',dragId);e.dataTransfer.setData('text/plain',Catalog.get(dragId)?.name||dragId);
+  const th=card.querySelector('.tpl-thumb');if(th)e.dataTransfer.setDragImage(th,th.clientWidth/2,th.clientHeight/2);document.body.classList.add('is-dragging-style');document.querySelector('.tpl-gallery')?.classList.add('is-drag-hidden')});
+ document.addEventListener('dragover',e=>{if(!dragId)return;const z=e.target.closest?.(zones);if(!z){if(over){over.classList.remove('is-style-drop');over=null;if(tried){E().template.preview(null);tried=null}hint().classList.remove('is-on')}return}
+  e.preventDefault();e.dataTransfer.dropEffect='copy';if(over!==z){over?.classList.remove('is-style-drop');over=z;z.classList.add('is-style-drop')}
+  const d=Catalog.get(dragId),cur=E().template.get(),h=hint(),has=currentWords(cur).length;
+  h.innerHTML=`<b>${cur?.id===dragId?`${esc(d.name)} is already in use`:`Drop to ${has?'swap to':'apply'} ${esc(d.name)}`}</b><span>${cur?.id===dragId?'Pick another style':has?'Keeps your words and timing · no AI credits':'Captions your speech in this style'}</span>`;h.classList.add('is-on');
+  // try it on: the preview shows the new look under your cursor before you let go
+  if(has&&tried!==dragId&&cur?.id!==dragId){const inst=swapInstance(dragId);if(inst){E().template.preview(Catalog.sanitize(inst));tried=dragId}}});
+ document.addEventListener('drop',e=>{if(!dragId)return;const z=e.target.closest?.(zones);const id=dragId;dragId=null;if(!z){clear();return}e.preventDefault();tried=null;clear();swapStyle(id)});
+ document.addEventListener('dragend',()=>{dragId=null;clear()});
+}
 function commit(instance,label,res){if(!instance)return;const clean=Catalog.sanitize(instance);if(!clean)return;
  const tune=ui.pendingTune;ui.pendingTune=null;if(tune&&tune.id===clean.id){if(tune.accent)clean.style.accent=tune.accent;if(tune.font){clean.style.font=tune.font;for(const e of clean.elements)if(e.type==='captions')e.font=tune.font}}E().template.set(clean,label);ui.selected=null;templateRevision++;
  if(clean.needsSubject&&Seg.status==='idle')loadSegmenter();
