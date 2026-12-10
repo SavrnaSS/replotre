@@ -78,3 +78,10 @@ test('a word that straddles a cut is captioned once, and a word limit is strict'
  assert.equal(all.filter(x=>x==='have').length,1,'"have" appears once');
  assert.ok(caps.every(c=>c.text.split(/\s+/).length<=2),caps.map(c=>c.text).join(' | '));
 });
+test('a quoted punch-in zooms only the clip that says it',()=>{
+ const w=say('I only have followers.|You do not need a big following.|The link is in my bio.');
+ const a=new Map([['m1',{analyzedAt:1,hasAudio:true,duration:12,transcript:{words:w,segments:[],coverage:[[0,12]]}}]]);
+ const cut=w[3].end+.5,p={...project(),clips:[{...clip,id:'c1',out:cut},{...clip,id:'c2',in:cut}]};
+ const r=applyOperations(p,[{type:'punch_in',lines:['you do not need a big following']}],a);
+ assert.equal(r.notes.punches,1);assert.ok(!r.data.clips[0].keys?.length,'the first clip is untouched');assert.ok(r.data.clips[1].keys.length>1);
+});

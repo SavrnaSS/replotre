@@ -1687,7 +1687,10 @@ async function sendPrompt(message,direct=null){
    // Claude writes its message before the footage steps run; if a step found nothing, don't let the message claim it did.
    const CONTRA=[[/no quiet gaps/i,/\b(pauses?|silen\w*|gaps?|dead air)\b/i],[/didn.t find any retakes/i,/\b(retakes?|repeat\w*|restarts?)\b/i],[/couldn.t find those lines to punch/i,/\bpunch/i]];
    const EMPTY={remove_silence:/no quiet gaps/i,remove_retakes:/didn.t find any retakes/i,punch_in:/couldn.t find those lines to punch/i};
-   for(let k=done.length-1;k>=0;k--){const re=EMPTY[done[k].type];if(re&&re.test(facts)&&done.length>1)done.splice(k,1)}
+   const emptyStep=o=>EMPTY[o.type]?.test(facts);
+   // Every step found nothing: say so plainly, with no "edit applied" card and no empty undo step.
+   if(done.length&&done.every(emptyStep)){done.length=0;if(seq0!=null&&state.history.length&&state.history.at(-1)===snapshot()){state.history.pop();state.historyLabels?.pop();state.histSeq=seq0;updateHistoryButtons()}undo=null}
+   for(let k=done.length-1;k>=0;k--){if(emptyStep(done[k])&&done.length>1)done.splice(k,1)}
    const claimWrong=t=>CONTRA.some(([f,c])=>f.test(facts)&&c.test(t)),ran=done.filter(o=>!server.includes(o)).map(o=>(o.summary||opLabel(o)?.[1]||'').replace(/\.$/,'')).filter(Boolean);
    let said=(plan.message||'Done.').trim();if(!given?.reviewed&&claimWrong(said))said=ran.length?ran.join('. ')+'.':'';
    const asked=(plan.operations||[]).length,lead=given?.reviewed?`Applied ${asked} step${asked===1?'':'s'} of your plan.`:said,text=(lead+(facts?` ${facts}`:'')).trim()+(skipped?` Skipped: ${skipped.what.replace(/\.$/,'')}. ${skipped.why}`:'')+creditNote();

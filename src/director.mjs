@@ -100,10 +100,13 @@ export function applyOperations(input,operations,analyses=new Map(),context={}){
    case 'punch_in':{
     // Quick zoom-ins on the lines that matter: Claude quotes them, or the strongest lines are picked from the transcript.
     const zoom=op.zoom==null?1.15:number(op.zoom,1.05,1.5,'punch-in zoom'),lines=(Array.isArray(op.lines)?op.lines:[]).filter(l=>typeof l==='string'&&l.trim()).slice(0,8);let added=0,transcribed=false;
+    // Fall back to the strongest lines only when none of Claude's quotes can be found anywhere: a quote found in one clip must not add zooms to the others.
+    const clipWords=clip=>(analyses.get(clip.mediaId)?.transcript?.words||[]).filter(w=>w.end>clip.in&&w.start<clip.out);
+    const quoted=lines.length&&p.clips.some(clip=>clip.kind==='video'&&lines.some(l=>findLine(clipWords(clip),l)));
     for(const clip of p.clips){if(clip.kind!=='video'||(Array.isArray(clip.keys)&&clip.keys.length))continue;const words=analyses.get(clip.mediaId)?.transcript?.words;if(!words?.length)continue;transcribed=true;
      const inClip=words.filter(w=>w.end>clip.in&&w.start<clip.out),sp=clip.speed||1,len=duration(clip),base=clip.zoom??1,pan={panX:clip.panX??0,panY:clip.panY??0},z=Math.min(3,+(base*zoom).toFixed(4));
      // Claude's quotes first; if none can be found in what was actually said, pick the strongest lines instead of doing nothing.
-     let spans=lines.length?lines.map(l=>findLine(inClip,l)).filter(Boolean):[];if(!spans.length)spans=keyLines(inClip);
+     let spans=quoted?lines.map(l=>findLine(inClip,l)).filter(Boolean):keyLines(inClip);if(!spans.length)continue;
      const keys=[{t:0,zoom:base,...pan}];
      for(const [x,y] of spans.sort((m,n)=>m[0]-n[0])){if(keys.length>26)break;const s0=(Math.max(clip.in,x)-clip.in)/sp,e0=Math.min(len,(Math.min(clip.out,y)-clip.in)/sp+.25);if(e0-s0<.6)continue;
       // a line that starts the clip (the hook) opens already punched in
