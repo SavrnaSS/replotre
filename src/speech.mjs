@@ -85,7 +85,7 @@ export function punctuateWords(words,segments){
 }
 /** Caption phrasing: break at sentence ends and natural pauses, keep lines short enough to read at a glance,
  *  and never strand a single word at the end of a sentence. */
-export function phraseWords(words,{maxWords=4,maxChars=26,pause=.42,minDur=.55}={}){
+export function phraseWords(words,{maxWords=4,maxChars=26,pause=.42,minDur=.55,strict=false}={}){
  const groups=[];let g=[];
  const len=a=>a.map(w=>w.word.trim()).join(' ').length,ends=w=>/[.!?…]["”')\]]*$/.test(w.word.trim()),soft=w=>/[,;:–—]["”')\]]*$/.test(w.word.trim());
  for(let i=0;i<words.length;i++){const w=words[i],prev=g.at(-1);
@@ -97,6 +97,6 @@ export function phraseWords(words,{maxWords=4,maxChars=26,pause=.42,minDur=.55}=
  if(g.length)groups.push(g);
  // a lone word after a sentence break or pause joins its neighbour when that still reads as one line
  for(let i=groups.length-1;i>0;i--){const a=groups[i-1],b=groups[i];
-  if(b.length===1&&!ends(a.at(-1))&&b[0].start-a.at(-1).end<=pause&&a.length<maxWords+1&&len([...a,...b])<=maxChars+6){a.push(...b);groups.splice(i,1)}}
+  if(b.length===1&&!ends(a.at(-1))&&b[0].start-a.at(-1).end<=pause&&(strict?a.length<maxWords:a.length<maxWords+1)&&len([...a,...b])<=maxChars+(strict?0:6)){a.push(...b);groups.splice(i,1)}}
  return groups.filter(x=>x.length).map(x=>({start:x[0].start,end:Math.max(x.at(-1).end,x[0].start+minDur),text:x.map(w=>w.word.trim()).join(' ').replace(/\s+([,.!?;:…])/g,'$1')}));
 }

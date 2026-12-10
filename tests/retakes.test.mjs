@@ -67,3 +67,14 @@ test('a punch-in on the opening line starts the clip zoomed in',()=>{
  const r=applyOperations(project(),[{type:'punch_in',lines:['stop scrolling right now','post every single day']}],a);const k=r.data.clips[0].keys;
  assert.equal(r.notes.punches,2);assert.equal(k[0].t,0);assert.ok(k[0].zoom>1.1);for(let i=1;i<k.length;i++)assert.ok(k[i].t>k[i-1].t);
 });
+
+import {captionsForTimeline} from '../src/director.mjs';
+test('a word that straddles a cut is captioned once, and a word limit is strict',()=>{
+ const w=[['I',.1,.48],['only',.48,.78],['have',.78,1.22],['followers',1.22,2.28],['and',2.28,2.54],["I'm",2.54,2.88],['earning',2.88,3.3],['as',3.3,4.38],['a',4.38,4.66],['creator',4.66,4.68],['in',4.66,4.9],['India.',4.9,5.24]].map(([word,start,end])=>({word,start,end}));
+ const a=new Map([['m1',{analyzedAt:1,hasAudio:true,duration:6,transcript:{words:w,segments:[{text:"I only have followers and I'm earning as a creator in India.",start:.1,end:5.24}],coverage:[[0,6]]}}]]);
+ const base={id:'c',mediaId:'m1',kind:'video',name:'v',speed:1};
+ const p={projectName:'x',aspect:'9:16',clips:[{...base,id:'c1',in:0,out:.84},{...base,id:'c2',in:.84,out:6}],texts:[],music:null,script:''};
+ const caps=captionsForTimeline(p,a,'bold',2),all=caps.map(c=>c.text).join(' ').split(/\s+/);
+ assert.equal(all.filter(x=>x==='have').length,1,'"have" appears once');
+ assert.ok(caps.every(c=>c.text.split(/\s+/).length<=2),caps.map(c=>c.text).join(' | '));
+});

@@ -17,15 +17,16 @@ function replaceTimeline(project,pieces){
 function timelinePieces(project,transform){let cursor=0;return project.clips.flatMap((clip,i)=>{const start=cursor;cursor+=duration(clip);return transform(clip,start,cursor,i)})}
 
 export function captionsForTimeline(project,analyses,style='bold',words=null){
- const per=Number.isInteger(words)&&words>=1&&words<=6?{maxWords:words,maxChars:words*9+4}:undefined;
+ const per=Number.isInteger(words)&&words>=1&&words<=6?{maxWords:words,maxChars:words*9+4,strict:true}:undefined;
  let cursor=0;const captions=[];let missing=false;
  for(const clip of project.clips){const transcript=analyses.get(clip.mediaId)?.transcript,start=cursor;cursor+=duration(clip);
   if(clip.kind!=='video'||analyses.get(clip.mediaId)?.hasAudio===false)continue;
   if(!transcript){missing=true;continue}
   // a clip from a part of the source that hasn't been transcribed yet needs (cheap, incremental) transcription first
   if(!covers(transcriptCoverage(transcript,analyses.get(clip.mediaId)?.duration??clip.out),clip.in,clip.out)){missing=true;continue}
-  const inClip=w=>w.end>clip.in&&w.start<clip.out,sp=clip.speed||1;
-  const phrases=transcript.words?.length?phraseWords(punctuateWords(transcript.words.filter(inClip),(transcript.segments||[]).filter(inClip)),per):(transcript.segments||[]).filter(inClip).map(s=>({start:s.start,end:s.end,text:s.text}));
+  // a word that straddles a cut belongs to the clip holding its midpoint, so it is captioned once, not on both sides
+  const inClip=w=>{const m=(w.start+w.end)/2;return m>=clip.in&&m<clip.out},sp=clip.speed||1;
+  const phrases=transcript.words?.length?phraseWords(punctuateWords(transcript.words.filter(inClip),(transcript.segments||[]).filter(g=>g.end>clip.in&&g.start<clip.out)),per):(transcript.segments||[]).filter(inClip).map(s=>({start:s.start,end:s.end,text:s.text}));
   phrases.forEach((ph,i)=>{const a=Math.max(clip.in,ph.start),next=phrases[i+1]?.start??Infinity,b=Math.min(clip.out,next,Math.max(ph.end+.2,a+.55));if((b-a)/sp<.1)return;
    captions.push({id:uuid(),kind:'caption',text:ph.text.slice(0,500),start:start+(a-clip.in)/sp,duration:(b-a)/sp,position:'bottom',color:'#ffffff',fontSize:style==='minimal'?23:30,fontWeight:style==='minimal'?500:800,source:'transcript'})});
  }
