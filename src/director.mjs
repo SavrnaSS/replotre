@@ -104,7 +104,10 @@ export function applyOperations(input,operations,analyses=new Map(),context={}){
      // Claude's quotes first; if none can be found in what was actually said, pick the strongest lines instead of doing nothing.
      let spans=lines.length?lines.map(l=>findLine(inClip,l)).filter(Boolean):[];if(!spans.length)spans=keyLines(inClip);
      const keys=[{t:0,zoom:base,...pan}];
-     for(const [x,y] of spans.sort((m,n)=>m[0]-n[0])){if(keys.length>26)break;const s0=(Math.max(clip.in,x)-clip.in)/sp,e0=Math.min(len,(Math.min(clip.out,y)-clip.in)/sp+.25);if(e0-s0<.6||s0<keys.at(-1).t+.15)continue;
+     for(const [x,y] of spans.sort((m,n)=>m[0]-n[0])){if(keys.length>26)break;const s0=(Math.max(clip.in,x)-clip.in)/sp,e0=Math.min(len,(Math.min(clip.out,y)-clip.in)/sp+.25);if(e0-s0<.6)continue;
+      // a line that starts the clip (the hook) opens already punched in
+      if(s0<.15&&keys.length===1){keys[0].zoom=z;keys.push({t:+Math.max(.24,e0-.12).toFixed(3),zoom:z,...pan},{t:+e0.toFixed(3),zoom:base,...pan});added++;continue}
+      if(s0<keys.at(-1).t+.15)continue;
       keys.push({t:+s0.toFixed(3),zoom:base,...pan},{t:+(s0+.12).toFixed(3),zoom:z,...pan},{t:+Math.max(s0+.24,e0-.12).toFixed(3),zoom:z,...pan},{t:+e0.toFixed(3),zoom:base,...pan});added++}
      if(keys.length>1){if(keys[1].t<=0)keys.shift();clip.keys=keys}}
     if(!transcribed)err(409,'Transcribe your clips first so I can find the key lines.');

@@ -61,3 +61,9 @@ import {bigEditCredits} from '../src/credits.mjs';
 test('big edits cost 55-60 credits, rising with the wait',()=>{
  assert.equal(bigEditCredits(3),55);assert.equal(bigEditCredits(8),55);assert.equal(bigEditCredits(19),58);assert.equal(bigEditCredits(30),60);assert.equal(bigEditCredits(90),60);assert.equal(bigEditCredits(NaN),60);
 });
+
+test('a punch-in on the opening line starts the clip zoomed in',()=>{
+ const w=say('Stop scrolling right now!|Here is the plan.|Post every single day.');const a=new Map([['m1',{analyzedAt:1,hasAudio:true,duration:12,transcript:{words:w,segments:[],coverage:[[0,12]]}}]]);
+ const r=applyOperations(project(),[{type:'punch_in',lines:['stop scrolling right now','post every single day']}],a);const k=r.data.clips[0].keys;
+ assert.equal(r.notes.punches,2);assert.equal(k[0].t,0);assert.ok(k[0].zoom>1.1);for(let i=1;i<k.length;i++)assert.ok(k[i].t>k[i-1].t);
+});
