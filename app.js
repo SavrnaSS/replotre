@@ -1607,6 +1607,9 @@ function sendWithAttachments(prompt,att){const keep=att.map(a=>({name:a.name,kin
  return sendPrompt(prompt,{attach:att,userAtt:keep})}
 // Plan first: plans waiting for the editor's OK (kept in memory only; a reload asks again).
 const pendingPlans=new Map();
+// Step summaries are written past tense ("Added captions"); in a plan that hasn't run they read as to-dos ("Add captions").
+const PLAN_VERB={added:'Add',removed:'Remove',trimmed:'Trim',applied:'Apply',cut:'Cut',set:'Set',changed:'Change',moved:'Move',placed:'Place',put:'Put',styled:'Style',made:'Make',tightened:'Tighten',sped:'Speed',slowed:'Slow',punched:'Punch',matched:'Match',graded:'Grade',warmed:'Warm',cooled:'Cool',brightened:'Brighten',darkened:'Darken',boosted:'Boost',muted:'Mute',lowered:'Lower',raised:'Raise',increased:'Increase',reduced:'Reduce',zoomed:'Zoom',cropped:'Crop',split:'Split',deleted:'Delete',duplicated:'Duplicate',inserted:'Insert',synced:'Sync',faded:'Fade',ended:'End',kept:'Keep',shortened:'Shorten',rewrote:'Rewrite',rewritten:'Rewrite',replaced:'Replace',renamed:'Rename',recoloured:'Recolour',recolored:'Recolor',restyled:'Restyle',resized:'Resize',enlarged:'Enlarge',centered:'Center',centred:'Centre',adjusted:'Adjust',softened:'Soften',sharpened:'Sharpen',saved:'Save',transcribed:'Transcribe',captioned:'Caption',highlighted:'Highlight',built:'Build',created:'Create',swapped:'Swap',flipped:'Flip',rotated:'Rotate',turned:'Turn'};
+const planLabel=t=>String(t||'').replace(/^(\w+)/,w=>{const v=PLAN_VERB[w.toLowerCase()];return v?(w[0]===w[0].toLowerCase()?v.toLowerCase():v):w});
 const PLAN_ASK=/\b(?:show|give|tell|send)\s+me\s+(?:the\s+|your\s+|an?\s+)?(?:edit(?:ing)?\s+)?plan\b|\bplan (?:it |this )?(?:out )?first\b|\bbefore (?:you )?(?:apply|render|edit|change|do|cut)\w*\b|\bwhat would you (?:do|change)\b|\b(?:let me|i want to|i'?ll) (?:review|approve|check) (?:it|the plan|first)\b/i;
 const reviewFirst=(prompt,plan)=>{const n=(plan?.operations||[]).filter(o=>o?.type!=='save_style').length;if(!n)return false;if(PLAN_ASK.test(prompt))return true;let auto=null;try{auto=localStorage.getItem('replotre_plan_first')}catch{}return n>=4&&auto!=='off'};
 function planAction(kind,id,i){const m=state.messages.find(x=>x.review?.id===id),r=m?.review,pend=pendingPlans.get(id);if(!r||r.status!=='pending')return;
@@ -1650,7 +1653,7 @@ async function sendPrompt(message,direct=null){
    if(plan.credits?.limit!=null)state.credits={used:plan.credits.used,limit:plan.credits.limit,at:Date.now()};
    if(plan.style)state.myStyle=plan.style;
    // Plan first: big plans (or "show me the plan") wait for the editor's OK; nothing is uploaded or changed yet.
-   if(!given&&reviewFirst(prompt,plan)){const id=uid('plan');pendingPlans.set(id,{plan,att,prompt});const items=plan.operations.map(o=>opLabel(o));
+   if(!given&&reviewFirst(prompt,plan)){const id=uid('plan');pendingPlans.set(id,{plan,att,prompt});const items=plan.operations.map(o=>{const [icon,label]=opLabel(o);return [icon,planLabel(label)]});
     state.messages.push({role:'agent',text:`Here’s my plan for “${prompt.length>60?prompt.slice(0,58)+'…':prompt}”. Untick anything you don’t want, then apply.`,review:{id,items,picks:items.map(()=>true),status:'pending'},...(plan.credits?.big?{cost:{n:plan.credits.charged,s:plan.credits.seconds}}:{})});state.lastDirectorPrompt=prompt;return true}
    if(att.length){try{await materializeAttachments(plan.operations,att)}catch(e){state.messages.push({role:'agent',text:e.message||'Couldn’t add the attachment to your video.',error:true});return true}}
    const {local,server}=aiPlanToOps(plan),done=[];let undo=null,skipped=null;
