@@ -1661,14 +1661,22 @@ async function sendPrompt(message,direct=null){
    if(!given&&reviewFirst(prompt,plan)){const id=uid('plan');pendingPlans.set(id,{plan,att,prompt,at:Date.now()});savePlans();const items=plan.operations.map(o=>{const [icon,label]=opLabel(o);return [icon,planLabel(label)]});
     state.messages.push({role:'agent',text:`Here’s my plan for “${prompt.length>60?prompt.slice(0,58)+'…':prompt}”. Untick anything you don’t want, then apply.`,review:{id,items,picks:items.map(()=>true),status:'pending'},...(plan.credits?.big?{cost:{n:plan.credits.charged,s:plan.credits.seconds}}:{})});state.lastDirectorPrompt=prompt;return true}
    if(att.length){try{await materializeAttachments(plan.operations,att)}catch(e){state.messages.push({role:'agent',text:e.message||'Couldn’t add the attachment to your video.',error:true});return true}}
-   const {local,server}=aiPlanToOps(plan),done=[];let undo=null,skipped=null;
-   if(local.length){setStatus('Applying to your timeline…');checkpoint(prompt.length>48?prompt.slice(0,46)+'…':prompt);const pre=takeOverride();createdIds=[];const n=executeOps(local)||pre;const made=createdIds;createdIds=null;
-    if(n){state.playhead=clamp(state.playhead,0,totalDuration());queueSave();refreshAll();syncMedia(true);done.push(...local);undo={undoLen:state.history.length,undoSeq:state.histSeq,created:made};state.lastTouched=local.some(o=>/text/.test(o.type))?'text':'clip'}
-    else{state.history.pop();state.historyLabels?.pop();state.histSeq--;updateHistoryButtons()}}
+   const {local:allLocal,server}=aiPlanToOps(plan),done=[];let undo=null,skipped=null;
+   // A length target ("cut it to 25s") runs after footage steps, so silence/retake cuts happen first and the fit trims only what's left.
+   const late=server.length?allLocal.filter(o=>o.type==='fit_total'):[],local=allLocal.filter(o=>!late.includes(o));
+   const label=prompt.length>48?prompt.slice(0,46)+'…':prompt;let seq0=null,made=[];
+   const runLocal=ops=>{if(!ops.length)return;setStatus('Applying to your timeline…');checkpoint(label);seq0??=state.histSeq-1;const pre=takeOverride();createdIds=[];const n=executeOps(ops)||pre;made.push(...createdIds);createdIds=null;
+    if(n){state.playhead=clamp(state.playhead,0,totalDuration());queueSave();refreshAll();syncMedia(true);done.push(...ops);state.lastTouched=ops.some(o=>/text/.test(o.type))?'text':'clip'}
+    else{state.history.pop();state.historyLabels?.pop();state.histSeq--;if(seq0===state.histSeq)seq0=null;updateHistoryButtons()}};
+   runLocal(local);
    let facts='';if(server.length){setStatus(server.some(o=>['remove_retakes','punch_in','cut_outro','auto_captions'].includes(o.type))?'Reading what you said…':'Analyzing your footage…');const I=window.ReplotreIntelligence;await (I?.prepareOps?I.prepareOps(server):I?.preparePrompt?.(prompt));setStatus('Applying to your timeline…');
     // A footage step that can't run (e.g. a clip isn't transcribed) must not hide what was already applied.
-    try{const r=await window.ReplotreCloud.direct({operations:server.map(({summary,...o})=>o)});facts=r.facts||(r.changed?'':r.message||'');if(r.changed){done.push(...server);undo=null}}
+    try{const seqBefore=state.histSeq;const r=await window.ReplotreCloud.direct({operations:server.map(({summary,...o})=>o)});facts=r.facts||(r.changed?'':r.message||'');if(r.changed){done.push(...server);seq0??=seqBefore}}
     catch(e){if(!done.length)throw e;skipped={what:server.map(o=>o.summary||opLabel(o)?.[1]).filter(Boolean).join(', ')||'one step',why:e.message||'it couldn’t run'}}}
+   runLocal(late);
+   // One request is one undo step: fold the extra checkpoints (local part, server load, late fit) into the first.
+   if(seq0!=null&&state.histSeq>seq0+1){const extra=state.histSeq-seq0-1;state.history.splice(-extra,extra);state.historyLabels?.splice(-extra,extra);if(state.historyLabels?.length)state.historyLabels[state.historyLabels.length-1]=label;state.histSeq=seq0+1;updateHistoryButtons()}
+   if(seq0!=null&&done.length)undo={undoLen:state.history.length,undoSeq:state.histSeq,created:made};
    const asked=(plan.operations||[]).length,lead=given?.reviewed?`Applied ${asked} step${asked===1?'':'s'} of your plan.`:(plan.message||'Done.').trim(),text=lead+(facts?` ${facts}`:'')+(skipped?` Skipped: ${skipped.what.replace(/\.$/,'')}. ${skipped.why}`:'')+creditNote();
    state.messages.push(done.length?{role:'agent',text:`${text}${/undo/i.test(text)?'':' Say “undo” to go back.'}`,ops:done,...(undo||{}),suggest:plan.suggestions?.length?plan.suggestions:undefined}
     :asked&&facts?{role:'agent',text:facts+creditNote(),info:true}
