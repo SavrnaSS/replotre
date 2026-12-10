@@ -79,3 +79,12 @@ test('director context describes a caption style so Claude can restyle it',()=>{
  assert.equal(d.name,'Lime Pop');assert.equal(d.words,2);assert.equal(d.position,.5);assert.equal(d.align,'left');assert.equal(d.size,1.2);
  assert.equal(d.highlightColor,'#c6f432');assert.ok(d.styles.some(s=>s.name==='Crimson Pop'&&s.look));
 });
+
+test('director context lists theme scenes so the Director can move or hide them',()=>{
+ const themed={...project,template:{id:'lavender-editorial',name:'Lavender Editorial',theme:{id:'lavender-editorial',version:1},style:{},
+  elements:[{type:'captions',start:0,duration:8,off:true,words:[['Search',1,.3]]},{type:'scene',kind:'intro',start:0,duration:.55,items:[]},{type:'scene',kind:'search',start:3.8,duration:3.6,text:'Search by brand',items:[],off:true}]}};
+ const c=directorContext(themed,new Map());
+ assert.equal(c.captionDesign.visible,false);
+ assert.deepEqual(c.themeScenes.map(s=>[s.index,s.name,s.start,s.text,s.visible]),[[0,'opening sweep',0,null,true],[1,'search card',3.8,'Search by brand',false]]);
+ assert.deepEqual(directorContext(project,new Map()).themeScenes,[]);
+});
