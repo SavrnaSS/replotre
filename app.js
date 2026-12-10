@@ -2178,7 +2178,7 @@ let textMoveJustEnded=false;
 {const overlay=$('#previewOverlay'),box=$('#textSelect'),guides=$('#textGuides');let drag=null,frame=null,lastE=null,suppressClick=false;
  const SNAP=.018;
  const apply=()=>{frame=null;if(!drag||!lastE)return;const t=state.texts.find(x=>x.id===drag.id);if(!t)return;const p=frameToCanvas(lastE),w=canvas.width,h=canvas.height;
-  if(!drag.moved){if(Math.hypot(lastE.clientX-drag.x0,lastE.clientY-drag.y0)<3)return;drag.moved=true;checkpoint();document.body.classList.add('is-text-dragging');if(state.rightTab!=='properties'&&innerWidth>980){state.rightTab='properties';renderRightPanel()}}
+  if(!drag.moved){if(Math.hypot(lastE.clientX-drag.x0,lastE.clientY-drag.y0)<3)return;drag.moved=true;checkpoint();document.body.classList.add('is-text-dragging');if(state.rightTab!=='properties'&&(innerWidth>980||$('#rightPanel').classList.contains('is-open'))){state.rightTab='properties';renderRightPanel()}}
   if(drag.mode==='move'){const bb=textBox(t,w,h),hw=Math.min(.5,bb.width/2/w),hh=Math.min(.5,bb.height/2/h);let nx=clamp((drag.cx+(p.x-drag.px))/w,hw,1-hw),ny=clamp((drag.cy+(p.y-drag.py))/h,hh,1-hh);const sv=Math.abs(nx-.5)<SNAP,sh=Math.abs(ny-.5)<SNAP;if(sv)nx=.5;if(sh)ny=.5;
    t.x=+nx.toFixed(4);t.y=+ny.toFixed(4);guides.classList.toggle('show-v',sv);guides.classList.toggle('show-h',sh);
    // Captions move together (they're one track); hold Alt to move just this one.
@@ -2194,7 +2194,7 @@ let textMoveJustEnded=false;
  let tdrag=null;
  const tmove=e=>{if(!tdrag)return;if(!tdrag.moved){if(Math.hypot(e.clientX-tdrag.cx,e.clientY-tdrag.cy)<3)return;tdrag.moved=true;checkpoint('Move captions');document.body.classList.add('is-text-dragging');
    // show this style's caption settings while you move it
-   if(state.rightTab!=='properties'&&innerWidth>980){state.rightTab='properties';renderRightPanel()}}
+   if(state.rightTab!=='properties'&&(innerWidth>980||$('#rightPanel').classList.contains('is-open'))){state.rightTab='properties';renderRightPanel()}}
   const p=frameToCanvas(e),h=canvas.height,w=canvas.width;let ny=clamp(tdrag.grab+(p.y-tdrag.y0)/h,.08,.92);const snap=[.5,.15,.29,.7,.83].find(v=>Math.abs(ny-v)<.016);if(snap!=null)ny=snap;
   let nx=clamp(tdrag.grabX+(p.x-tdrag.x0)/w,.15,.85);const sv=Math.abs(nx-.5)<.02;if(sv)nx=.5;
   const dy=ny-tdrag.grab,dx=nx-tdrag.grabX;for(const [x,y0,x0] of tdrag.ys){x.y=+clamp(y0+dy,.06,.94).toFixed(4);const xx=+clamp(x0+dx,.15,.85).toFixed(4);if(Math.abs(xx-.5)<1e-3)delete x.x;else x.x=xx}guides.classList.toggle('show-h',snap===.5);guides.classList.toggle('show-v',sv);
