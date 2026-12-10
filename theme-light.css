@@ -1097,6 +1097,14 @@ html[data-theme="light"],:root[data-theme="light"] body{background:var(--bg);col
 :root[data-theme="light"][data-theme="light"] .cap-inline textarea{background:#fffdfb09;border-color:#fffdfb14;color:#f6f2ed}
 :root[data-theme="light"][data-theme="light"] .cap-inline textarea:focus{background:#171614}
 :root[data-theme="light"][data-theme="light"] .cap-inline textarea::selection{color:#f6f2ed}
+:root[data-theme="light"] .toast{background:#f2eee9f0}
+:root[data-theme="light"] .toast.has-action .toast-btn{border:1px solid #905b2366;background:#905b231f;color:#876036}
+:root[data-theme="light"] .toast.has-action .toast-btn:hover{background:#905b2338}
+@media (max-width:700px){
+:root[data-theme="light"] .toast{box-shadow:0 8px 24px #28201626}
+}
+:root[data-theme="light"][data-theme="light"] .toast{background:#171614f5}
+:root[data-theme="light"][data-theme="light"] .toast.has-action .toast-btn{color:#9a5f2a;background:#905b2326;border-color:#905b2380}
 /* ---- cloud.css ---- */
 :root[data-theme="light"] .cloud-account-btn{border:1px solid #e5e1dc;background:#f3eeea;color:#1e1d1b}
 :root[data-theme="light"] .cloud-account-btn:hover{background:#eae5e0;border-color:#b7b3ae}

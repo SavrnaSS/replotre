@@ -2291,3 +2291,25 @@ body.is-cap-editing #previewOverlay .po-bar {opacity:0;pointer-events:none;}
 :root[data-theme="light"] .cap-inline textarea {background:rgba(0,0,0,.035);border-color:rgba(0,0,0,.08);color:#1d1b18;}
 :root[data-theme="light"] .cap-inline textarea:focus {background:#fff;}
 :root[data-theme="light"] .cap-inline textarea::selection {color:#1d1b18;}
+
+/* Toasts v2: compact, de-duplicated, one at a time on phones */
+.toast {gap:9px;padding:9px 14px;border-radius:12px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);background:rgba(36,38,37,.94);transition:opacity .16s,transform .16s;}
+.toast > span {min-width:0;}
+.toast.is-bump {animation:toastBump .28s cubic-bezier(.2,.9,.3,1.3);}
+@keyframes toastBump {0%{transform:scale(1)}40%{transform:scale(1.04)}100%{transform:scale(1)}}
+.toast.is-leaving {opacity:0;transform:translateY(6px);}
+.toast.has-action {padding-right:7px;}
+.toast.has-action .toast-btn {flex:none;margin-left:4px;height:28px;padding:0 12px;border-radius:8px;border:1px solid #e2ab7766;background:#e2ab771f;color:#f3c99f;font:600 12px/1 inherit;cursor:pointer;}
+.toast.has-action .toast-btn:hover {background:#e2ab7738;}
+@media (max-width:700px){
+ .toast-area {width:max-content;max-width:calc(100vw - 24px);gap:6px;}
+ .toast {padding:8px 12px;border-radius:999px;font-size:12.5px;box-shadow:0 8px 24px #0007;}
+ .toast > span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+ .toast.has-detail {align-items:center;padding:8px 14px;border-radius:14px;}
+ .toast.has-detail small {display:none;}
+ .toast.has-action {padding:5px 5px 5px 12px;}
+ .toast.has-action .toast-btn {height:30px;border-radius:999px;padding:0 14px;}
+ .toast svg {width:15px;height:15px;}
+}
+:root[data-theme="light"] .toast {background:rgba(255,255,255,.96);}
+:root[data-theme="light"] .toast.has-action .toast-btn {color:#9a5f2a;background:#e2ab7726;border-color:#e2ab7780;}

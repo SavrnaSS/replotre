@@ -108,7 +108,16 @@ const LABEL_W=78,ZOOM_MIN=.08,ZOOM_MAX=12;
 const pxPerSec=()=>32*state.zoom;
 let lastUserScroll=0;
 const timelineScrollEl=()=>$('#timelineScroll');
-function toast(message,detail){const area=$('#toastArea');while(area.children.length>=3)area.firstElementChild.remove();const node=document.createElement('div');node.className='toast'+(detail?' has-detail':'');node.innerHTML=`${ico('check-circle')}<span>${detail?`<b>${escapeHTML(message)}</b><small>${escapeHTML(detail)}</small>`:escapeHTML(message)}</span>`;$('#toastArea').append(node);setTimeout(()=>node.remove(),detail?5000:3500)}
+/* Toasts: the same message refreshes the one already showing instead of stacking a copy; phones show one at a time.
+   opts.action = {label, run} adds a button (e.g. Undo). */
+function toast(message,detail,opts={}){const area=$('#toastArea'),key=String(message),phone=innerWidth<=700,ms=opts.ms||(detail||opts.action?5000:3500);
+ let node=[...area.children].find(n=>n.dataset.key===key);
+ if(node){clearTimeout(node._t);node.classList.remove('is-bump');void node.offsetWidth;node.classList.add('is-bump');area.append(node)}
+ else{while(area.children.length>=(phone?1:3))area.firstElementChild.remove();node=document.createElement('div');node.dataset.key=key;node.setAttribute('role','status');area.append(node)}
+ node.className='toast'+(detail?' has-detail':'')+(opts.action?' has-action':'')+(node.classList.contains('is-bump')?' is-bump':'');
+ node.innerHTML=`${ico('check-circle')}<span>${detail?`<b>${escapeHTML(message)}</b><small>${escapeHTML(detail)}</small>`:escapeHTML(message)}</span>${opts.action?`<button type="button" class="toast-btn">${escapeHTML(opts.action.label)}</button>`:''}`;
+ if(opts.action)node.querySelector('.toast-btn').addEventListener('click',()=>{node.remove();opts.action.run()},{once:true});
+ node._t=setTimeout(()=>{node.classList.add('is-leaving');setTimeout(()=>node.remove(),160)},ms);return node}
 function snapshot(){return JSON.stringify({projectName:state.projectName,aspect:state.aspect,clips:state.clips,texts:state.texts,music:state.music,brandColor:state.brandColor,brandFont:state.brandFont,script:state.script,markers:state.markers||[],template:state.template||null})}
 function checkpoint(label){state.histSeq=(state.histSeq||0)+1;state.history.push(snapshot());(state.historyLabels||=[]).push(label||'Edit');if(state.history.length>35){state.history.shift();state.historyLabels.shift()}state.future=[];state.futureLabels=[];updateHistoryButtons()}
 function hydrate(obj){for(const k of ['projectName','aspect','clips','texts','music','brandColor','brandFont','script','markers'])if(k in obj)state[k]=obj[k];state.template=window.ReplotreTemplateCatalog?.sanitize(obj.template)||null;if(!Array.isArray(state.markers))state.markers=[];state.playhead=clamp(state.playhead,0,totalDuration());if(!state.clips.some(c=>c.id===state.selectedClipId))state.selectedClipId=state.clips[0]?.id||null;state.selectedTextId=null;pause();refreshAll()}
@@ -386,7 +395,7 @@ async function finishDelete({unloading=false}={}){const p=pendingDelete;if(!p)re
  if(cloudIds.length)try{await window.ReplotreCloud?.deleteAssets?.(cloudIds,{unloading})}catch(e){console.warn('[media] delete failed',e)}}
 // Leaving the page commits a pending delete (best effort), so storage is freed even without waiting for the toast.
 addEventListener('pagehide',()=>{if(pendingDelete)finishDelete({unloading:true})});
-function undoToast(message,onUndo){const area=$('#toastArea');while(area.children.length>=3)area.firstElementChild.remove();const node=document.createElement('div');node.className='toast toast-undo';node.setAttribute('role','status');
+function undoToast(message,onUndo){const area=$('#toastArea');while(area.children.length>=(innerWidth<=700?1:3))area.firstElementChild.remove();const node=document.createElement('div');node.className='toast toast-undo';node.setAttribute('role','status');
  node.innerHTML=`${ico('trash-2')}<span>${escapeHTML(message)}</span><button type="button" class="toast-btn">Undo</button><i class="toast-timer" style="animation-duration:${UNDO_MS}ms"></i>`;
  node.querySelector('button').addEventListener('click',onUndo,{once:true});area.append(node);return node}
 function unusedMedia(){return state.media.filter(m=>!mediaUsage(m.id)&&m.kind!=='demo')}
@@ -1565,11 +1574,18 @@ function applyTemplateCaptionChanges(ch){const tpl=state.template;if(!tpl?.eleme
  if(ch.font&&FONT_LABEL[ch.font]&&next.style.font!==ch.font){next.style.font=ch.font;for(const e of caps)e.font=ch.font;done.push(`${FONT_LABEL[ch.font]} font`)}
  if(done.length>n0){state.template=window.ReplotreTemplateCatalog?.sanitize(next)||next;window.ReplotreTemplates?.invalidate?.();window.ReplotreTemplates?.rerender?.();invalidatePreview()}
  return done}
+// A described look ("warm and cozy", "cleaner", "neon") picks the caption style that fits it.
+const CAPTION_MOODS=[[/\b(warm|cozy|cosy|soft|candle\w*|romantic|dreamy)\b/,'candlelit'],[/\b(golden|vintage|retro|typewriter|journal|nostalgic)\b/,'field-journal'],[/\b(neon|night|cyber\w*|glowing)\b/,'neon-pulse'],
+ [/\b(clean(?:er)?|minimal\w*|simple|simpler|calm|subtle|elegant|classy|professional)\b/,'documentary'],[/\b(punchy|aggressive|hype|hyped|energetic|intense)\b/,'motion-deck'],[/\bkaraoke\b/,'beat-keyword'],[/\b(highlighter|marker)\b/,'editorial'],
+ [/\b(chat|bubbles?|texting|imessage)\b/,'quote-card'],[/\b(cinematic|movie|film|filmic)\b/,'cinematic-wide'],[/\b(cute|playful|fun|sticker|girly)\b/,'hero-float'],[/\b(luxury|luxurious|premium|real estate|property)\b/,'property-reel']];
+function captionMood(p){if(!/\b(style|vibe|look|feel|aesthetic|mood|theme|tone|captions?|subtitles?)\b/.test(p))return null;for(const [re,id] of CAPTION_MOODS)if(re.test(p))return id;return null}
 function templateCaptionEdit(prompt){const tpl=state.template,el=tpl?.elements?.find(e=>e.type==='captions');if(!el)return false;const p=prompt.toLowerCase();
  if(!/\b(captions?|subtitles?|subs)\b/.test(p)||/\b(add|generate|from (?:my|the) (?:speech|audio|voice)|words? (?:max|per)|\d+ words?|remove|delete|clear|hide|translate|rewrite|fix|spelling|typo)\b/.test(p))return false;
  const done=[],already=[];const next=JSON.parse(JSON.stringify(tpl)),caps=next.elements.filter(e=>e.type==='captions');
  // swap to another style by name
  const named=(window.ReplotreTemplateCatalog?.TEMPLATES||[]).find(t=>t.id!==tpl.id&&new RegExp(`\\b${t.name.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,'\\s*')}\\b`).test(p.replace(/[^a-z0-9 ]/g,' ')));
+ const moodId=!named&&/\b(vibe|style|look|feel|aesthetic|mood|theme|tone)\b/.test(p)?captionMood(p):null,mood=moodId&&moodId!==tpl.id?(window.ReplotreTemplateCatalog?.TEMPLATES||[]).find(t=>t.id===moodId):null;
+ if(mood){window.ReplotreTemplates?.swapStyle?.(mood.id,{quiet:true});state.messages.push({role:'agent',text:`Swapped your captions to ${mood.name}: ${mood.desc.replace(/\.$/,'').replace(/^./,c=>c.toLowerCase())}. Every word and its timing is kept. Say “undo” to go back.`,info:true});return true}
  if(named){window.ReplotreTemplates?.swapStyle?.(named.id,{quiet:true});state.messages.push({role:'agent',text:`Swapped your captions to ${named.name}, keeping every word and its timing. Say “undo” to go back.`,info:true});return true}
  const y0=Number.isFinite(el.y)?el.y:TPL_Y[el.position]??.7;let y=null,x=null;
  if(/\btop\b/.test(p))y=.15;else if(/\b(middle|cent(?:er|re))\b/.test(p))y=.5;else if(/\bbottom\b/.test(p))y=.83;else if(/\blower third\b/.test(p))y=.7;else if(/\b(higher|move (?:them |it )?up|raise)\b/.test(p))y=Math.max(.1,y0-.1);else if(/\b(lower|move (?:them |it )?down)\b/.test(p)&&!/\blower ?case\b/.test(p))y=Math.min(.9,y0+.1);
@@ -1772,6 +1788,11 @@ async function sendPrompt(message,direct=null){
    if(plan.credits?.limit!=null)state.credits={used:plan.credits.used,limit:plan.credits.limit,at:Date.now()};
    if(plan.style)state.myStyle=plan.style;
    plan=guardCaptionPlan(plan,prompt);
+   // Claude sometimes misses the caption style and says there are no captions: answer from the studio instead.
+   if(!plan.operations?.length&&state.template?.elements?.some(e=>e.type==='captions')&&/\b(no|aren.t any|don.t (?:see|have) any|without) (?:\w+ )?captions?\b|captions? (?:yet|on (?:the|your) (?:timeline|video) yet)/i.test(plan.message||'')){
+    const mood=captionMood(prompt.toLowerCase()),d=mood&&mood!==state.template.id?(window.ReplotreTemplateCatalog?.TEMPLATES||[]).find(t=>t.id===mood):null;
+    if(d){checkpoint(prompt.length>48?prompt.slice(0,46)+'…':prompt);const sq=state.histSeq;window.ReplotreTemplates?.swapStyle?.(d.id,{quiet:true});if(state.histSeq>sq){state.history.splice(-1,1);state.historyLabels?.splice(-1,1);state.histSeq=sq;updateHistoryButtons()}queueSave();refreshAll();state.messages.push({role:'agent',text:`Swapped your captions to ${d.name}, keeping every word and its timing.${creditNote()} Say “undo” to go back.`,ops:[{type:'style_captions',summary:`Swapped to ${d.name}`}],undoLen:state.history.length,undoSeq:state.histSeq});return true}
+    plan={...plan,message:`Your captions use the ${state.template.name} style. Try “make the captions bigger”, “move them to the top”, a look like “warm and cozy”, or another style’s name.`,suggestions:['Make the captions bigger','Give the captions a warm cozy look']}}
    // Plan first: big plans (or "show me the plan") wait for the editor's OK; nothing is uploaded or changed yet.
    if(!given&&reviewFirst(prompt,plan)){const id=uid('plan');pendingPlans.set(id,{plan,att,prompt,at:Date.now()});savePlans();const items=plan.operations.map(o=>{const [icon,label]=opLabel(o);return [icon,planLabel(label)]});
     state.messages.push({role:'agent',text:`Here’s my plan for “${prompt.length>60?prompt.slice(0,58)+'…':prompt}”. Untick anything you don’t want, then apply.`,review:{id,items,picks:items.map(()=>true),status:'pending'},...(plan.credits?.big?{cost:{n:plan.credits.charged,s:plan.credits.seconds}}:{})});state.lastDirectorPrompt=prompt;return true}
@@ -2301,7 +2322,7 @@ let textMoveJustEnded=false;
   let nx=clamp(tdrag.grabX+(p.x-tdrag.x0)/w,.15,.85);const sv=Math.abs(nx-.5)<.02;if(sv)nx=.5;
   const dy=ny-tdrag.grab,dx=nx-tdrag.grabX;for(const [x,y0,x0] of tdrag.ys){x.y=+clamp(y0+dy,.06,.94).toFixed(4);const xx=+clamp(x0+dx,.15,.85).toFixed(4);if(Math.abs(xx-.5)<1e-3)delete x.x;else x.x=xx}guides.classList.toggle('show-h',snap===.5);guides.classList.toggle('show-v',sv);
   window.ReplotreTemplates?.invalidate?.();invalidatePreview();drawPreview(true)};
- const tend=()=>{if(!tdrag)return;const moved=tdrag.moved;tdrag=null;guides.className='text-guides';document.body.classList.remove('is-text-dragging');if(moved){queueSave();toast('Captions moved','Every caption in this style moved with it. Undo to put them back.');renderRightPanel()}};
+ const tend=()=>{if(!tdrag)return;const moved=tdrag.moved;tdrag=null;guides.className='text-guides';document.body.classList.remove('is-text-dragging');if(moved){queueSave();toast('Captions moved',null,{action:{label:'Undo',run:()=>undo()}});renderRightPanel()}};
  overlay.addEventListener('pointermove',tmove);overlay.addEventListener('pointerup',tend);overlay.addEventListener('pointercancel',tend);
  const move=e=>{if(!drag)return;lastE=e;if(frame===null)frame=requestAnimationFrame(apply)};
  const end=e=>{if(!drag)return;if(frame!==null){cancelAnimationFrame(frame);apply()}const moved=drag.moved;drag=null;guides.className='text-guides';document.body.classList.remove('is-text-dragging');if(moved){queueSave();renderTimeline();renderRightPanel()}};
