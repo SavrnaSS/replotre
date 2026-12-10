@@ -148,7 +148,7 @@ export function localDirector(prompt,project,context={}){
  const seconds=prompt.match(/(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s\b)/i);
  if(/\b(highlight|highlights|montage)\b/.test(s))ops.push({type:'highlights',duration:seconds?Number(seconds[1]):30});
  else if(seconds&&/(?:whole|entire|total|video|edit|timeline)/.test(s))ops.push({type:'fit_duration',duration:Number(seconds[1])});
- else if(seconds&&/(?:trim|shorten|opening|intro)/.test(s))ops.push({type:'trim_clip',duration:Number(seconds[1]),clipId:/first|opening|intro/.test(s)?first:context.selectedClipId});
+ else if(seconds&&/(?:trim|shorten|opening|intro)/.test(s)&&!/\b(card|panel|sweep|scene|chips?|path|rows?|list|title|caption|captions|text|graphic)\b/.test(s))ops.push({type:'trim_clip',duration:Number(seconds[1]),clipId:/first|opening|intro/.test(s)?first:context.selectedClipId});
  if(/\b(captions?|subtitles?)\b/.test(s)&&!removingCaptions){
   const existing=project.texts.some(t=>t.kind==='caption'),styling=existing&&/\b(style|bold|minimal|colou?r|yellow|white|pink|purple|green|blue|red|top|bottom|center|centre|move|position)\b/.test(s);
   if(styling){if(/\b(style|bold|minimal)\b/.test(s))ops.push({type:'set_caption_style',value:/minimal/.test(s)?'minimal':'bold'})}

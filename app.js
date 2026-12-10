@@ -1406,7 +1406,10 @@ function parseTextStyle(str){const s=' '+String(str||'').toLowerCase()+' ',st={}
  st.position=/\bbottom\b/.test(s)?'bottom':/\btop\b/.test(s)?'top':/\b(center|centre|middle)\b/.test(s)?'center':undefined;return st}
 const TIME_RE=/\s*(?:,\s*)?\b(?:(?:starting |start(?:ing)? )?(?:at|from)\s+(\d+(?::\d{1,2})?(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?(?:\s+(?:to|until|till|-)\s+(\d+(?::\d{1,2})?(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?)?|for\s+(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)\b)/gi;
 const toSec=v=>{if(v==null)return null;const p=String(v).split(':');return p.length===2?+p[0]*60+ +p[1]:+v};
-function pullTimes(raw){let at=null,until=null,dur=null;const text=raw.replace(TIME_RE,(m,a1,a2,d)=>{if(a1!=null){at=toSec(a1);if(a2!=null)until=toSec(a2)}if(d!=null)dur=+d;return ' '}).replace(/\s{2,}/g,' ').trim();if(at!=null&&until!=null&&until>at)dur=until-at;return {text,at,dur}}
+function pullTimes(raw){let at=null,until=null,dur=null;
+ // "for/in the first 3 seconds" → 0–3 s; "for the last 3 seconds" → the final 3 s
+ raw=raw.replace(/\s*\b(?:for|in|during|over)\s+(?:the\s+)?(first|last|final|opening)\s+(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)\b/i,(m,w,n)=>{dur=+n;at=/first|opening/i.test(w)?0:Math.max(0,totalDuration()-dur);return ' '});
+ const text=raw.replace(TIME_RE,(m,a1,a2,d)=>{if(a1!=null){at=toSec(a1);if(a2!=null)until=toSec(a2)}if(d!=null)dur=+d;return ' '}).replace(/\s{2,}/g,' ').trim();if(at!=null&&until!=null&&until>at)dur=until-at;return {text,at,dur}}
 /* ---------- Style recipes: one word → a coordinated set of edits ---------- */
 const RECIPES=[
  [/\b(cinematic|movie|filmic|film like|like a film)\b/,'Cinematic','make it landscape, matte look on all clips, subtle vignette on all clips, add crossfades between clips, fade in and out on all clips'],
@@ -1468,13 +1471,16 @@ function localPlan(prompt,depth=0){if(depth===0){const rc=recipeFor(prompt.trim(
  if(!addedText&&!cmd.done.has('textstyle')&&/\b(add|insert|put|create|write)\b/i.test(s)&&/\b(title|text|headline|overlay|hook)\b/i.test(s)){
   const after=extracted||textAfter(raw,/\b(?:saying|says|reads?|called|that says)\b/i)||textAfter(raw,/\b(?:title|headline|heading|hook|overlay|tittle|text)\b/i);
   const tSplit=after?splitStyleTail(after):{text:'',tail:''},tPrefix=raw.slice(0,Math.max(0,/\b(?:title|headline|heading|hook|overlay|tittle|text)\b/i.exec(raw)?.index??0)),tStyle=parseTextStyle(tPrefix+' '+tSplit.tail+' '+(extracted?raw.replace(extracted,''):''));
-  ops.push({type:'add_text',text:tSplit.text||after||'Create something remarkable.',start:tm.at!=null?clamp(tm.at,0,Math.max(0,totalDuration()-.3)):state.playhead,duration:Math.min(tm.dur||4,totalDuration()),kind:'title',position:tStyle.position||stylePos||undefined,color:tStyle.color||styleColor,bg:tStyle.bg,bgColor:tStyle.bgColor,fontWeight:tStyle.fontWeight,sizeMul:tStyle.sizeMul});addedText=true;
+  const tStart=tm.at!=null?clamp(tm.at,0,Math.max(0,totalDuration()-.3)):state.playhead,tDur=Math.min(tm.dur||4,totalDuration());
+  // a caption style sitting in the middle of the frame: an unplaced title goes to the top so the two never overlap
+  const capEl=state.template?.elements?.find(e=>e.type==='captions'&&!e.off&&e.words?.length&&e.start<tStart+tDur&&e.start+e.duration>tStart),capMid=capEl&&(Number.isFinite(capEl.y)?capEl.y>.3&&capEl.y<.78:['center','middle','upper'].includes(capEl.position));
+  ops.push({type:'add_text',text:tSplit.text||after||'Create something remarkable.',start:tStart,duration:tDur,kind:'title',position:tStyle.position||stylePos||(capMid?'top':undefined),color:tStyle.color||styleColor,bg:tStyle.bg,bgColor:tStyle.bgColor,fontWeight:tStyle.fontWeight,sizeMul:tStyle.sizeMul});addedText=true;
  }
  if(!addedText&&!cmd.done.has('textstyle')&&/\b(yellow|white|pink|purple|green|blue|red)\b/i.test(s)&&/\b(text|caption|title|font)\b/i.test(s)){
   const color=Object.entries({yellow:'#ffe074',white:'#ffffff',pink:'#ff9ad3',purple:'#bb9bff',green:'#a0f0b9',blue:'#89b7ff',red:'#ff8585'}).find(([k])=>new RegExp(`\\b${k}\\b`).test(lower))?.[1];if(color)ops.push({type:'set_text_color',value:color});
  }
  if(!addedText&&!cmd.done.has('textstyle')&&/\b(bottom|top|center|centre)\b/i.test(s)&&/\b(text|caption|title|move|position)\b/i.test(s)){const pos=/bottom/.test(lower)?'bottom':/top/.test(lower)?'top':'center';ops.push({type:'set_text_position',value:pos})}
- const trim=!cmd.done.has('trim')&&!cmd.done.has('range')&&!cmd.done.has('fade')&&!cmd.done.has('xfade')&&s.match(/(?:trim|cut|shorten|make)\b.{0,38}?(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s\b)/i);if(trim)ops.push({type:'trim_clip',duration:Number(trim[1]),clipId:/first|opening|intro/.test(lower)?state.clips[0]?.id:state.selectedClipId});
+ const trim=!cmd.done.has('trim')&&!cmd.done.has('range')&&!cmd.done.has('fade')&&!cmd.done.has('xfade')&&!/\b(card|panel|sweep|scene|chips?|path|rows?|list|title|heading|caption|captions|subtitles?|text|graphic|graphics|overlay|sticker|logo)\b/i.test(s)&&s.match(/(?:trim|cut|shorten|make)\b.{0,38}?(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s\b)/i);if(trim)ops.push({type:'trim_clip',duration:Number(trim[1]),clipId:/first|opening|intro/.test(lower)?state.clips[0]?.id:state.selectedClipId});
  if(!cmd.done.has('split')&&/\b(split)\b/i.test(s))ops.push({type:'split_clip',at:state.playhead});
  if(!cmd.done.has('speed')&&/\b(speed up|faster|double speed)\b/i.test(s))ops.push({type:'set_speed',value:/double/.test(lower)?2:1.5});
  if(!cmd.done.has('speed')&&/\b(slow down|slower|half speed|slow motion)\b/i.test(s))ops.push({type:'set_speed',value:.5});
