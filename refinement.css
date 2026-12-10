@@ -1137,7 +1137,6 @@ body.is-text-dragging,body.is-text-dragging * {cursor:grabbing !important;user-s
 .ruler-marker:before {content:'';position:absolute;top:2px;left:-5px;width:10px;height:12px;background:#7fc4a0;clip-path:polygon(0 0,100% 0,100% 65%,50% 100%,0 65%);}
 .ruler-marker:after {content:'';position:absolute;top:14px;bottom:0;left:-.5px;width:1px;background:#7fc4a066;}
 .timeline-tool.is-on {color:#efbd8a;background:#e2ab7714;}
-@container editor (max-width:600px) {#markerBtn{display:none}}
 
 /* ---------- Precise trimming ---------- */
 .clip-overhang {position:absolute;top:0;bottom:0;right:0;width:var(--over,0px);z-index:0;pointer-events:none;background:repeating-linear-gradient(135deg,#0000 0 5px,#00000066 5px 10px);border-left:1.5px dashed #ffffff73;}
@@ -1172,10 +1171,6 @@ body.is-text-dragging,body.is-text-dragging * {cursor:grabbing !important;user-s
 .timeline-tool.tl-act:disabled {opacity:.35;cursor:not-allowed;}
 .timeline-tool.tl-act:not(:disabled):hover {background:#ffffff0f;color:#f1ede6;}
 .timeline-tool.tl-danger:not(:disabled):hover {background:#f0a29414;color:#f0a294;}
-/* Collapse by available width: name first, then labels */
-@container editor (max-width:820px) {.tl-sel.has-selection .tl-sel-name{display:none}}
-@container editor (max-width:680px) {.timeline-tool.tl-act .tl-lbl{display:none}.timeline-tool.tl-act{padding:0;width:30px;justify-content:center}}
-@container editor (max-width:600px) {.tl-sel{border:0;background:none;padding:0}}
 
 /* ---------- Crossfade transitions on the timeline ---------- */
 .cut-btn {position:absolute;top:50%;z-index:4;display:grid;place-items:center;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:6px;border:1px solid #ffffff33;background:#1c1d1ee6;color:#c9c6bf;opacity:0;transform:scale(.8);transition:opacity .14s,transform .14s,background-color .14s,border-color .14s;cursor:pointer;}
@@ -1224,20 +1219,11 @@ body.is-text-dragging,body.is-text-dragging * {cursor:grabbing !important;user-s
 .tl-zoom-slider::-moz-range-thumb {width:12px;height:12px;border:0;border-radius:50%;background:#f6efe6;}
 .tl-zoom-slider:focus-visible {outline:none;}
 .tl-zoom-slider:focus-visible::-webkit-slider-thumb {box-shadow:0 0 0 3px #e2ab7799;}
-/* Collapse by available width (least important first) */
-@container editor (max-width:1080px) {.tl-insert .tl-lbl,.tl-toggle .tl-lbl{display:none}.tl-insert .timeline-tool.tl-act,.tl-v2 .tl-toggle{padding:0;width:30px;justify-content:center}}
-@container editor (max-width:1000px) {.tl-sel.has-selection .tl-sel-name{display:none}}
-@container editor (max-width:820px) {.tl-v2 .tl-sel .tl-lbl{display:none}.tl-v2 .tl-sel .timeline-tool.tl-act{padding:0;width:30px;justify-content:center}}
-@container editor (max-width:720px) {.tl-zoom-slider{display:none}}
-@container editor (max-width:620px) {.tl-v2 .timeline-clip-count{display:none}.tl-v2 .tl-fit{display:none}}
-@container editor (max-width:540px) {#markerBtn,.tl-zoom .zoom-value{display:none}.tl-v2{gap:6px;padding:0 10px}.tl-v2 .timeline-left,.tl-v2 .timeline-right{gap:5px}}
-@container editor (max-width:420px) {.tl-v2 .timeline-heading{display:none}.tl-title{display:none}}
 @media (hover:none) {.tl-v2 .timeline-tool{min-width:32px;min-height:30px}}
 
 .tl-title {flex:none;}
 .tl-v2 .timeline-tool.tl-fit {width:auto !important;padding:0 9px !important;}
 .tl-v2 .tl-fit .tl-lbl {display:inline !important;}
-.tl-v2 .tl-sel-name {max-width:130px;}
 
 /* ---------- Keyframes (zoom & position) ---------- */
 .kf-bar {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 4px;}
@@ -2159,3 +2145,70 @@ body.is-file-drag:has(.preview-empty.is-drag,.upload-zone.drag-over) .do-card {o
 .toast.has-detail b {font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .toast.has-detail small {font-size:11.5px;line-height:1.35;color:#b9b4ab;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
 :root[data-theme="light"] .toast.has-detail small {color:#6f6a63;}
+
+/* ---------- Timeline v3: the toolbar follows the selection and collapses by the timeline's own width ---------- */
+.timeline-section {container:tl / inline-size;}
+.tl-v3 {gap:12px;}
+.tl-v3 .timeline-left {flex:1;min-width:0;gap:12px;}
+.tl-v3 .tl-ctx {display:inline-flex;align-items:center;gap:2px;min-width:0;padding:3px;border-radius:10px;border:1px solid #232527;background:#0f1011;transition:border-color .18s,background-color .18s;}
+.tl-v3 .tl-ctx.has-selection {border-color:#e2ab7742;background:linear-gradient(180deg,#e2ab770d,#e2ab7705);}
+.tl-v3 .tl-ctx .timeline-tool,.tl-v3 .tl-ctx:not(.has-selection) .timeline-tool {opacity:1;}
+.tl-v3 .tl-ctx .timeline-tool.tl-act {height:28px;padding:0 10px 0 8px;gap:6px;font-size:11.5px;color:#c9c6bf;}
+.tl-v3 .tl-ctx .timeline-tool.tl-act .tl-lbl {display:inline;}
+.tl-v3 .tl-ctx .timeline-tool.tl-danger:not(:disabled):hover {background:#f0a29414;color:#f0a294;}
+.tl-v3 .tl-ctx:not(.has-selection) .tl-when-sel,.tl-v3 .tl-ctx.has-selection .tl-when-none {display:none;}
+.tl-v3 .tl-ctx.has-selection .tl-when-sel,.tl-v3 .tl-ctx:not(.has-selection) .tl-when-none {animation:tlIn .18s ease-out both;}
+@keyframes tlIn {from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+.tl-v3 .tl-sel-name {display:none;align-items:center;gap:6px;height:28px;max-width:180px;min-width:0;margin-right:2px;padding:0 10px 0 8px;border-radius:7px;background:#e2ab771a;font-size:11.5px;font-weight:500;color:#f3d3ae;white-space:nowrap;animation:tlIn .18s ease-out both;}
+.tl-v3 .tl-ctx.has-selection .tl-sel-name {display:inline-flex;}
+.tl-v3 .tl-sel-name svg {width:13px;height:13px;flex:none;color:#e2ab77;}
+.tl-v3 .tl-sel-name span {overflow:hidden;text-overflow:ellipsis;}
+.tl-v3 .tl-sel-name em {font-style:normal;font:500 10px/1 var(--font-mono);color:#c79d71;opacity:.8;}
+.tl-v3 .tl-toggle {width:32px !important;padding:0 !important;justify-content:center;}
+.tl-v3 .tl-toggle .tl-lbl {display:none;}
+@container tl (max-width:980px) {.tl-v3 .tl-zoom-slider{width:72px}.tl-v3 .tl-sel-name{max-width:130px}.tl-v3 .tl-sel-name em{display:none}}
+@container tl (max-width:860px) {.tl-v3 .tl-zoom-slider{display:none}.tl-v3 .timeline-clip-count{display:none}}
+@container tl (max-width:880px) {.tl-v3:has(.tl-ctx.has-selection) .tl-title{display:none}}
+@container tl (max-width:700px) {.tl-v3 .tl-ctx .timeline-tool.tl-act:not(.tl-primary) .tl-lbl{display:none}.tl-v3 .tl-ctx .timeline-tool.tl-act:not(.tl-primary){width:32px;padding:0;justify-content:center}.tl-v3 .tl-sel-name{max-width:110px}}
+@container tl (max-width:600px) {.tl-v3 .tl-ctx .timeline-tool.tl-act .tl-lbl{display:none}.tl-v3 .tl-ctx .timeline-tool.tl-act{width:32px;padding:0;justify-content:center}.tl-v3 .tl-sel-name{max-width:90px}.tl-v3 .tl-zoom .zoom-value{display:none}}
+@container tl (max-width:480px) {.tl-v3 .tl-sel-name,.tl-v3 .tl-ctx.has-selection .tl-sel-name{display:none}.tl-v3 .tl-title{display:none}.tl-v3 #markerBtn{display:none}.tl-v3 .tl-fit{display:none}}
+
+/* Ruler: quieter labels, finer ticks */
+.timeline-ruler .ruler-mark {font:500 10px/1 var(--font-mono);color:#8b8983;}
+.timeline-ruler .ruler-mark.small:before {height:5px;opacity:.7;}
+
+/* Hover time: a ghost line + time tag follows the pointer, so you see where a click will land */
+.tl-hover {position:absolute;top:0;bottom:0;left:0;width:0;z-index:7;pointer-events:none;}
+.tl-hover:before {content:'';position:absolute;top:0;bottom:0;left:-.5px;width:1px;background:#ffffff38;}
+.tl-hover span {position:absolute;top:3px;left:0;transform:translateX(-50%);padding:2px 5px;border-radius:4px;background:#2a2b2c;border:1px solid #3d3f40;font:500 9.5px/1.2 var(--font-mono);color:#ece8e1;white-space:nowrap;box-shadow:0 2px 8px #0008;}
+body.is-scrubbing .tl-hover,body.is-trimming .tl-hover {display:none;}
+@media (hover:none) {.tl-hover{display:none}}
+
+/* Playhead: a clearer grab handle */
+#playheadLine .playhead-handle {width:13px;height:17px;left:-6px;top:0;border-radius:4px 4px 7px 7px;background:#f0b981;box-shadow:0 1px 4px #000a,inset 0 -1px 0 #0003;}
+#playheadLine .playhead-handle:before {content:'';position:absolute;left:4px;right:4px;top:5px;height:5px;border-top:1px solid #6b4a2b99;border-bottom:1px solid #6b4a2b99;}
+
+/* Text track: overlapping layers stack in lanes instead of covering each other */
+.track-row.text-row {height:calc(10px + var(--lanes,1) * var(--lane-h,26px) + (var(--lanes,1) - 1) * 3px);}
+.track-row.text-row[style*="--lanes:2"],.track-row.text-row[style*="--lanes:3"] {--lane-h:21px;}
+.track-row.text-row .clip-block {top:calc(5px + var(--lane,0) * (var(--lane-h,26px) + 3px));height:var(--lane-h,26px);bottom:auto;}
+.track-row.text-row .clip-block {padding:0;}
+.track-row.text-row .clip-label,.track-area .caption-clip .clip-label {gap:4px;margin:0 7px;padding:0;font-size:10.5px;font-weight:500;}
+.track-row.text-row .caption-clip .clip-label svg {display:none;}
+.track-row.text-row .clip-block.is-tiny .clip-label {margin:0 3px;padding:0 1px;}
+.track-row.text-row .clip-block.is-tiny .clip-label svg {display:none;}
+.track-area .text-clip {background:linear-gradient(180deg,#5a4577,#46365e);border-color:#a58ad066;}
+.track-area .caption-clip:hover,.track-area .text-clip:hover {filter:brightness(1.12);}
+
+/* Clips: lift on hover; empty music track explains itself */
+.track-area .clip-block[data-clip]:hover:not(.selected) {box-shadow:0 0 0 1px #ffffff40,0 4px 12px #0006;}
+.track-row.audio-row.is-empty {height:34px;}
+.track-empty {position:absolute;left:10px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;gap:6px;font-size:10.5px;color:#6f6d68;white-space:nowrap;pointer-events:none;}
+.track-empty svg {width:11px;height:11px;}
+:root[data-theme="light"] .tl-hover span {background:#fff;border-color:#e3ddd5;color:#3a3633;box-shadow:0 2px 8px #0002;}
+:root[data-theme="light"] .tl-hover:before {background:#0000002e;}
+:root[data-theme="light"] .tl-v3 .tl-ctx {background:#f6f2ec;border-color:#e6dfd6;}
+:root[data-theme="light"] .tl-v3 .tl-ctx.has-selection {background:#fbefe2;border-color:#ecc9a3;}
+:root[data-theme="light"] .tl-v3 .tl-sel-name {background:#f3dcc2;color:#7a4a1c;}
+:root[data-theme="light"] .tl-v3 .tl-ctx .timeline-tool.tl-act {color:#4a4541;}
+:root[data-theme="light"] .track-empty {color:#9a948c;}
