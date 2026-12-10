@@ -1658,10 +1658,11 @@ async function sendPrompt(message,direct=null){
     else{state.history.pop();state.historyLabels?.pop();state.histSeq--;updateHistoryButtons()}}
    let facts='';if(server.length){setStatus(server.some(o=>['remove_retakes','punch_in','cut_outro','auto_captions'].includes(o.type))?'Reading what you said…':'Analyzing your footage…');const I=window.ReplotreIntelligence;await (I?.prepareOps?I.prepareOps(server):I?.preparePrompt?.(prompt));setStatus('Applying to your timeline…');
     // A footage step that can't run (e.g. a clip isn't transcribed) must not hide what was already applied.
-    try{const r=await window.ReplotreCloud.direct({operations:server.map(({summary,...o})=>o)});facts=r.facts||'';if(r.changed){done.push(...server);undo=null}}
+    try{const r=await window.ReplotreCloud.direct({operations:server.map(({summary,...o})=>o)});facts=r.facts||(r.changed?'':r.message||'');if(r.changed){done.push(...server);undo=null}}
     catch(e){if(!done.length)throw e;skipped={what:server.map(o=>o.summary||opLabel(o)?.[1]).filter(Boolean).join(', ')||'one step',why:e.message||'it couldn’t run'}}}
    const asked=(plan.operations||[]).length,text=(plan.message||'Done.').trim()+(facts?` ${facts}`:'')+(skipped?` Skipped: ${skipped.what.replace(/\.$/,'')}. ${skipped.why}`:'')+creditNote();
    state.messages.push(done.length?{role:'agent',text:`${text}${/undo/i.test(text)?'':' Say “undo” to go back.'}`,ops:done,...(undo||{}),suggest:plan.suggestions?.length?plan.suggestions:undefined}
+    :asked&&facts?{role:'agent',text:facts+creditNote(),info:true}
     :asked?{role:'agent',text:'I couldn’t apply that to this timeline. Try selecting the clip or text you mean.',error:true}
     :{role:'agent',text,suggest:plan.suggestions?.length?plan.suggestions:undefined,info:true});
    if(plan.style)state.messages.at(-1).style=plan.style;
