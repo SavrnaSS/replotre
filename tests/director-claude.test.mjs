@@ -70,3 +70,12 @@ test('"edit it like this" with a reference goes to Sonnet with thinking; plain p
  assert.equal(tierOf('put it at the end',{reference:true}).tier,'fast');
  assert.equal(estimateOf('match this style',{reference:true}),60);
 });
+
+test('director context describes a caption style so Claude can restyle it',()=>{
+ assert.equal(directorContext(project,new Map()).captionDesign,null);
+ const withStyle={...project,template:{id:'interview-glow',name:'Lime Pop',style:{accent:'#c6f432',ink:'#ffffff',washA:'#000000',font:'sans'},
+  elements:[{type:'captions',start:0,duration:8,position:'lower',y:.5,x:.3,scale:1.2,words:[['I',0,.4],['only',.4,.4]]}]}};
+ const d=directorContext(withStyle,new Map()).captionDesign;
+ assert.equal(d.name,'Lime Pop');assert.equal(d.words,2);assert.equal(d.position,.5);assert.equal(d.align,'left');assert.equal(d.size,1.2);
+ assert.equal(d.highlightColor,'#c6f432');assert.ok(d.styles.some(s=>s.name==='Crimson Pop'&&s.look));
+});

@@ -35,6 +35,7 @@ async function anthropic(){
 }
 
 const N=['number','null'],S=['string','null'];
+const CAPTION_STYLES=(globalThis.ReplotreTemplateCatalog?.TEMPLATES||[]).filter(t=>t.caption);
 const op=(type,props={},description='')=>({type:'object',additionalProperties:false,description,required:['type','summary',...Object.keys(props)],properties:{type:{type:'string',enum:[type]},summary:{type:'string',description:'Past-tense, under 60 characters, e.g. "Title changed to “Hello everyone”"'},...props}});
 const ids={type:'array',items:{type:'string'},description:'Exact ids from editor_data'};
 const hex={type:S,description:'#RRGGBB or null'};
@@ -64,7 +65,10 @@ const OPS=[
  op('cut_outro',{},'Cut a goodbye at the very end ("thanks for watching", "bye") so the video ends on its last strong line'),
  op('save_style',{name:{type:'string',description:'Short name, e.g. "Fast talking-head"'},rules:{type:'array',items:{type:'string'},description:'3-8 concrete rules under 40 characters, e.g. "Jump cut every 2.4s", "Captions, 3 words max"'},settings:{type:'object',additionalProperties:false,required:['pace','captionWords','captionStyle','punchIn','speed','saturation','contrast','warmth','crossfade','endOnHook'],properties:{pace:{type:S,enum:['fast','medium','slow',null]},captionWords:{type:N,description:'1-6'},captionStyle:{type:S,enum:['bold','minimal',null]},punchIn:{type:['boolean','null']},speed:{type:N,description:'0.9-1.3'},saturation:{type:N,description:'0-200'},contrast:{type:N,description:'50-150'},warmth:{type:N,description:'-100..100'},crossfade:{type:N,description:'seconds, 0 = hard cuts'},endOnHook:{type:['boolean','null']}}}},'Save or update the editor\'s personal editing style (replaces the saved one)'),
  op('highlights',{duration:{type:'number'}},'Build a highlight reel of this length'),
- op('set_caption_style',{value:{type:'string',enum:['bold','minimal']}}),
+ op('set_caption_style',{value:{type:'string',enum:['bold','minimal']}},'Bold or minimal look for caption TEXT LAYERS only (editor_data.texts); not for editor_data.captionDesign'),
+ op('style_captions',{style:{type:S,enum:[...CAPTION_STYLES.map(t=>t.name),null],description:'Swap to another caption style by name; null = keep'},position:{type:S,enum:['top','upper','center','lower','bottom',null]},align:{type:S,enum:['left','center','right',null]},
+  textColor:{type:S,description:'#rrggbb or null'},highlightColor:{type:S,description:'#rrggbb for the key-word highlight, or null'},backdropColor:{type:S,description:'#rrggbb or null'},size:{type:N,description:'Multiplier of the current size, 0.6-1.8 (1.2 = 20% bigger); null = keep'},font:{type:S,enum:['serif','sans','condensed','script','mono',null],description:'condensed is the bold display font'}},
+  'Restyle the caption style captions (editor_data.captionDesign): position, colours, size, font, or swap to another style. Only when captionDesign is not null'),
  op('insert_media',{mediaId:{type:'string',description:'An attachment mediaId'},place:{type:'string',enum:['start','end','playhead','before','after','at']},clipId:{type:S,description:'For before/after: a clip id from editor_data'},at:{type:N,description:'For at: timeline seconds; the clip there is split'},duration:{type:N,description:'Seconds on the timeline. Images: 2-5 (null = 3). Videos: null = whole file'},sourceIn:{type:N,description:'Videos: where to start inside the file, seconds; null = 0'}},'Put an attached image or video on the timeline'),
 ];
 const SCHEMA={type:'object',additionalProperties:false,required:['message','operations','suggestions'],properties:{
@@ -75,6 +79,7 @@ const SCHEMA={type:'object',additionalProperties:false,required:['message','oper
 const SYSTEM=`You are the AI Director inside Replotre, a browser video editor. The editor types a request; you turn it into concrete edits on their timeline, or answer them.
 
 How to work:
+- editor_data.captionDesign (when not null) is a caption style such as Lime Pop: animated captions drawn over the video from timed words. They are NOT text layers and do not appear in editor_data.texts, but they ARE the video's captions. For any request about how the captions look or where they sit ("move them up", "make them pop", "cleaner", "white text", "use Crimson Pop", "a minimal style"), return style_captions; pick a style from captionDesign.styles by its description when the editor describes a look rather than a name. Never say there are no captions while captionDesign is set, and never add_text a caption made of styling words.
 - Captions in editor_data.texts list only their id, words and timing plus anything that differs from editor_data.captionStyle, which is the style they otherwise share.
 - Read <editor_data>: the timeline (clips with ids, timeline start/end, look values), text layers (ids, words, timing, style), soundtrack, the current selection and playhead, recent conversation, and footage analysis (transcripts, scenes, silences, beats).
 - Resolve "it", "this", "that" to the selection first (selectedTextId, then selectedClipId), then to what the recent conversation was about.
@@ -131,7 +136,10 @@ export function directorContext(project,analyses,context={},{lean=false}={}){
   if(t.kind!=='caption'||!captionStyle)return {...base,...l};const diff={};for(const k in l)if(l[k]!==captionStyle[k])diff[k]=l[k];return {...base,...diff}});
  const used=new Set(clips.map(c=>c.mediaId).concat(project.music?.mediaId||[]));
  const footage=lean?[]:[...analyses].filter(([id])=>used.has(id)).map(([id,a])=>({mediaId:id,analyzed:!!a.analyzedAt,hasAudio:a.hasAudio,transcript:a.transcript?.segments?.length?a.transcript.segments.slice(0,80).map(s=>`[${r3(s.start)}-${r3(s.end)}] ${s.text}`).join(' ').slice(0,5000):(a.transcript?.text||'').slice(0,3000)||null,scenes:a.scenes?.length||0,silences:a.silences?.length||0,beats:a.beats?.length||0,bpm:a.bpm||null,vision:a.vision?.summary||null}));
- return {aspect:project.aspect,durationSeconds:r3(cursor),clips,captionStyle,texts,soundtrack:project.music?{mediaId:project.music.mediaId,volume:project.music.volume??1}:null,script:String(project.script||'').slice(0,2000)||null,
+ const ce=(project.template?.elements||[]).find(e=>e.type==='captions'&&Array.isArray(e.words)&&e.words.length),tst=project.template?.style||{};
+ const captionDesign=ce?{name:String(project.template.name||'Caption style').slice(0,60),words:ce.words.length,start:r3(ce.start||0),end:r3((ce.start||0)+(ce.duration||0)),position:typeof ce.y==='number'?r3(ce.y):ce.position||'lower',align:typeof ce.x==='number'?(ce.x<.45?'left':ce.x>.55?'right':'center'):'center',size:typeof ce.scale==='number'?ce.scale:1,font:tst.font||null,textColor:tst.ink||null,highlightColor:tst.accent||null,backdropColor:tst.washA||null,
+  styles:CAPTION_STYLES.map(t=>({name:t.name,look:String(t.desc||'').slice(0,110)}))}:null;
+ return {aspect:project.aspect,durationSeconds:r3(cursor),clips,captionStyle,captionDesign,texts,soundtrack:project.music?{mediaId:project.music.mediaId,volume:project.music.volume??1}:null,script:String(project.script||'').slice(0,2000)||null,
   selection:{selectedTextId:context.selectedTextId||null,selectedClipId:context.selectedClipId||null,playhead:r3(context.playhead||0)},footage};
 }
 
