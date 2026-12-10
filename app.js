@@ -1046,6 +1046,10 @@ const AI_FIRST=/\b(style[ds]?|stylish|hooks?|catchy|engaging|viral|professional(
 const AI_QUESTION=/^(?:what(?:'s|s)?|why|how|who|when|where|which|is|are|does|do|did|should|will|would it)\b|\b(?:tell me|explain|thoughts on|your opinion|feedback on|review (?:my|this|the))\b/i;
 function localUnderstands(prompt){const steps=splitSteps(prompt);for(const st of steps){const pl=localPlan(st);if(!pl.ops.length||pl.guessed)return false}return true}
 const AI_SERVER_OPS=new Set(['remove_silence','split_scenes','beat_sync','auto_captions','highlights','set_caption_style','remove_retakes','punch_in','cut_outro']);
+const CAPTION_ADD_ASK=/\b(add|generate|create|make|transcribe|new|fresh|re-?do|regenerate)\b[^.]*\b(captions?|subtitles?|subs)\b[^.]*\b(from|of|for)\b[^.]*\b(speech|audio|voice|what i say|transcript)\b|\b(text|separate|extra|second) captions?\b|\breplace\b[^.]*\bcaptions?\b/i;
+function guardCaptionPlan(plan,prompt){if(!plan||!Array.isArray(plan.operations)||!state.template?.elements?.some(e=>e.type==='captions')||CAPTION_ADD_ASK.test(prompt||''))return plan;
+ let dropped=0;const ops=[];for(const o of plan.operations){if(o?.type==='auto_captions'||o?.type==='generate_script_captions'||(o?.type==='add_text'&&o.kind==='caption')){dropped++;if(o.type==='auto_captions'&&o.style==='minimal'&&!plan.operations.some(x=>x?.type==='style_captions'))ops.push({type:'style_captions',style:'Clean Sand'});continue}ops.push(o)}
+ if(dropped){const nm=state.template.name;plan={...plan,operations:ops,captionGuard:true,message:ops.length?plan.message:`Your captions already use the ${nm} style, so I kept them instead of adding a second set on top. Try “make the captions bigger”, “move them to the top” or name another style.`}}return plan}
 function aiPlanToOps(plan){const out={local:[],server:[]},num=(v,a,b)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,a,b):null,hexOk=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
  const clipIds=a=>(Array.isArray(a)?a:[]).filter(id=>state.clips.some(c=>c.id===id)),textIds=a=>(Array.isArray(a)?a:[]).filter(id=>state.texts.some(t=>t.id===id));
  const summary=o=>String(o.summary||'').slice(0,80)||undefined,total=totalDuration();
@@ -1552,11 +1556,11 @@ function applyTemplateCaptionChanges(ch){const tpl=state.template;if(!tpl?.eleme
  if(ch.style){const d=(window.ReplotreTemplateCatalog?.TEMPLATES||[]).find(t=>t.id===ch.style||t.name.toLowerCase()===String(ch.style).toLowerCase());if(d&&d.id!==tpl.id){window.ReplotreTemplates?.swapStyle?.(d.id,{quiet:true});if(state.template?.id===d.id)done.push(`swapped to ${d.name}`)}}
  const cur=state.template,next=JSON.parse(JSON.stringify(cur)),caps=next.elements.filter(e=>e.type==='captions'),el=caps[0];let n0=done.length;
  const y0=Number.isFinite(el.y)?el.y:TPL_Y[el.position]??.7;
- if(ch.position&&TPL_POS_Y[ch.position]!=null){const y=TPL_POS_Y[ch.position];if(Math.abs(y-y0)>.005){for(const e of caps)e.y=y;done.push(`moved to the ${ch.position==='center'?'middle':ch.position}`)}}
+ if(ch.position&&TPL_POS_Y[ch.position]!=null){const y=TPL_POS_Y[ch.position];if(Math.abs(y-y0)>.005){for(const e of caps)e.y=y;done.push(`moved to the ${({center:'middle',upper:'upper third',lower:'lower third'})[ch.position]||ch.position}`)}}
  else if(Number.isFinite(ch.y)){const y=clamp(ch.y,.06,.94);for(const e of caps)e.y=y;done.push(y<y0?'moved up':'moved down')}
  if(ch.align){const x=ch.align==='left'?.32:ch.align==='right'?.68:.5;for(const e of caps){if(x===.5)delete e.x;else e.x=x}done.push(x===.5?'centred':`moved ${ch.align}`)}
- const hex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase():null,cname=v=>Object.entries(TPL_COLORS).find(([,h])=>h===v)?.[0]||v;
- for(const [k,key,lab] of [['textColor','ink','text'],['highlightColor','accent','highlight'],['backdropColor','washA','backdrop']]){const v=hex(ch[k]);if(v&&next.style[key]?.toLowerCase()!==v){next.style[key]=v;done.push(`${cname(v)} ${lab}`)}}
+ const hex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase():null;
+ for(const [k,key,lab] of [['textColor','ink','text'],['highlightColor','accent','highlight'],['backdropColor','washA','backdrop']]){const v=hex(ch[k]);if(v&&next.style[key]?.toLowerCase()!==v){next.style[key]=v;const nm=Object.entries(TPL_COLORS).find(([,h])=>h===v)?.[0];done.push(nm?`${nm} ${lab}`:`new ${lab} colour`)}}
  if(Number.isFinite(ch.size)&&Math.abs(ch.size-1)>.02){const s0=Number.isFinite(el.scale)?el.scale:1,sc=Math.min(1.8,Math.max(.6,+(s0*ch.size).toFixed(2)));if(Math.abs(sc-s0)>.01){for(const e of caps){if(Math.abs(sc-1)<.01)delete e.scale;else e.scale=sc}done.push(sc>s0?'bigger':'smaller')}}
  if(ch.font&&FONT_LABEL[ch.font]&&next.style.font!==ch.font){next.style.font=ch.font;for(const e of caps)e.font=ch.font;done.push(`${FONT_LABEL[ch.font]} font`)}
  if(done.length>n0){state.template=window.ReplotreTemplateCatalog?.sanitize(next)||next;window.ReplotreTemplates?.invalidate?.();window.ReplotreTemplates?.rerender?.();invalidatePreview()}
@@ -1767,6 +1771,7 @@ async function sendPrompt(message,direct=null){
       let plan=given;if(!given)try{plan=await window.ReplotreCloud.plan({prompt,history,attachments:att.map(a=>({mediaId:a.mediaId||a.ref,kind:a.kind,name:a.name,duration:a.duration||null,image:a.vision||null,stats:a.stats||null}))})}catch(e){if(e.status===402){state.credits={...(state.credits||{}),used:state.credits?.limit??0,at:Date.now()};throw e}if(!e.status||e.status>=499||/connection lost/i.test(e.message)){aiDown=true;if(FOOTAGE_INTENT.test(prompt)&&!CAPTION_REMOVAL.test(prompt)){await runCloud();return true}setStatus('Planning your edit…');return false}throw e}
    if(plan.credits?.limit!=null)state.credits={used:plan.credits.used,limit:plan.credits.limit,at:Date.now()};
    if(plan.style)state.myStyle=plan.style;
+   plan=guardCaptionPlan(plan,prompt);
    // Plan first: big plans (or "show me the plan") wait for the editor's OK; nothing is uploaded or changed yet.
    if(!given&&reviewFirst(prompt,plan)){const id=uid('plan');pendingPlans.set(id,{plan,att,prompt,at:Date.now()});savePlans();const items=plan.operations.map(o=>{const [icon,label]=opLabel(o);return [icon,planLabel(label)]});
     state.messages.push({role:'agent',text:`Here’s my plan for “${prompt.length>60?prompt.slice(0,58)+'…':prompt}”. Untick anything you don’t want, then apply.`,review:{id,items,picks:items.map(()=>true),status:'pending'},...(plan.credits?.big?{cost:{n:plan.credits.charged,s:plan.credits.seconds}}:{})});state.lastDirectorPrompt=prompt;return true}
@@ -1795,7 +1800,7 @@ async function sendPrompt(message,direct=null){
    if(done.length&&done.every(emptyStep)){done.length=0;if(seq0!=null&&state.history.length&&state.history.at(-1)===snapshot()){state.history.pop();state.historyLabels?.pop();state.histSeq=seq0;updateHistoryButtons()}undo=null}
    for(let k=done.length-1;k>=0;k--){if(emptyStep(done[k])&&done.length>1)done.splice(k,1)}
    const claimWrong=t=>CONTRA.some(([f,c])=>f.test(facts)&&c.test(t)),ran=done.filter(o=>!server.includes(o)).map(o=>(o.summary||opLabel(o)?.[1]||'').replace(/\.$/,'')).filter(Boolean);
-   let said=(plan.message||'Done.').trim();if(!given?.reviewed&&claimWrong(said))said=ran.length?ran.join('. ')+'.':'';
+   let said=(plan.message||'Done.').trim();if(!given?.reviewed&&(claimWrong(said)||plan.captionGuard&&plan.operations.length))said=ran.length?ran.join('. ')+'.':'';
    const asked=(plan.operations||[]).length,lead=given?.reviewed?`Applied ${asked} step${asked===1?'':'s'} of your plan.`:said,text=(lead+(facts?` ${facts}`:'')).trim()+(skipped?` Skipped: ${skipped.what.replace(/\.$/,'')}. ${skipped.why}`:'')+creditNote();
    state.messages.push(done.length?{role:'agent',text:`${text}${/undo/i.test(text)?'':' Say “undo” to go back.'}`,ops:done,...(undo||{}),suggest:plan.suggestions?.length?plan.suggestions:undefined}
     :asked&&facts?{role:'agent',text:facts+creditNote(),info:true}
