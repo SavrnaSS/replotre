@@ -141,3 +141,9 @@ test('Lavender Editorial phase 2: list card, single idea, question and closing t
  const q=d.find(e=>e.kind==='question');assert.equal(q.text,'Why do most creators fail');assert.equal(q.sub,'Because they quit too early');
  const tt=d.find(e=>e.kind==='title');assert.equal(tt.text,'Keep Going');assert.ok(tt.duration<=3.001);noOverlap(d);
 });
+
+test('hidden captions survive sanitize (Graphics only keeps the transcript without showing it)',()=>{
+ const t=Catalog.build('lavender-editorial',{duration:10,words:[{w:'hello',t:1,d:.3}]});t.elements[0].off=true;
+ const s=Catalog.sanitize(t);assert.equal(s.elements.find(e=>e.type==='captions').off,true);assert.deepEqual(Catalog.sanitize(s),s);
+ delete t.elements[0].off;assert.equal(Catalog.sanitize(t).elements[0].off,undefined);
+});

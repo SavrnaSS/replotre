@@ -45,7 +45,7 @@ const THEME_RECIPES={
 };
 
 const TEMPLATES=[
- {id:'lavender-editorial',name:'Lavender Editorial',tag:'Theme',ratio:'9:16',desc:'An editorial reel: compact white captions with violet key words, your footage shrinking into a player when you mention watching or searching, and a time line that tracks your words.',caption:'pill',design:'editorial',theme:'lavender-editorial',
+ {id:'lavender-editorial',name:'Lavender Editorial',tag:'Theme',ratio:'9:16',desc:'An editorial reel built from your own words: compact captions with violet key words, your footage moving into player and list cards, a question panel, emphasis words and a closing title, each placed only where your speech calls for it.',caption:'pill',design:'editorial',theme:'lavender-editorial',
   thumb:{bg:'linear-gradient(160deg,#7c4dff,#2a1a5e)',word:'my time',kicker:'to spend all of',font:'sans'},
   needsSubject:false,
   style:{accent:'#8b5cf6',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.18,grain:0,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
@@ -231,6 +231,7 @@ function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.i
  if(Number.isFinite(e.x))out.x=round(Math.min(.85,Math.max(.15,e.x)));
  if(Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3)out.scale=round(Math.min(1.8,Math.max(.6,e.scale)));
  if(typeof e.font==='string'&&FONTS.includes(e.font))out.font=e.font;
+ if(out.type==='captions'&&e.off===true)out.off=true;
  if(out.type==='scene'){if(!SCENE_KINDS.includes(e.kind))return null;out.kind=e.kind;out.theme=THEME_RECIPES[e.theme]?e.theme:'lavender-editorial';if(e.off===true)out.off=true;if(e.edited===true)out.edited=true}
  if(out.type==='keyword'&&out.items.length){const strong=out.items.filter(x=>{const w=String(x).toLowerCase().replace(/[^a-z0-9'’-]/g,'');return w.length>=3&&!STOP.has(w)});if(strong.length)out.items=strong}
  if(Array.isArray(e.beats))out.beats=e.beats.filter(t=>typeof t==='number'&&Number.isFinite(t)&&t>=0&&t<=3600).slice(0,200).map(round);

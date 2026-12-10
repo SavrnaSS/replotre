@@ -196,22 +196,22 @@
 @keyframes dfx-ghost{to{clip-path:inset(0 0 0 0 round 6px)}}
 
 /* sheen across the clips on the touched tracks */
-:root[data-director]:not([data-director="done"])[data-dfx-rows~="video"] .track-row:not(.text-row):not(.audio-row) .clip-block::before,
+:root[data-director]:not([data-director="done"])[data-dfx-rows~="video"] .track-row:not(.text-row):not(.audio-row):not(.scene-row) .clip-block::before,
 :root[data-director]:not([data-director="done"])[data-dfx-rows~="text"] .track-row.text-row .clip-block::before,
 :root[data-director]:not([data-director="done"])[data-dfx-rows~="audio"] .track-row.audio-row .clip-block::before{content:'';position:absolute;top:0;bottom:0;left:0;z-index:4;width:55%;pointer-events:none;background:linear-gradient(100deg,transparent 0,rgba(255,226,191,.1) 30%,rgba(255,226,191,.42) 50%,rgba(255,226,191,.1) 70%,transparent 100%);transform:translate3d(-110%,0,0);animation:dfx-sheen 1.5s cubic-bezier(.45,0,.3,1) infinite;will-change:transform}
-:root[data-director]:not([data-director="done"])[data-dfx-rows~="video"] .track-row:not(.text-row):not(.audio-row) .clip-block,
+:root[data-director]:not([data-director="done"])[data-dfx-rows~="video"] .track-row:not(.text-row):not(.audio-row):not(.scene-row) .clip-block,
 :root[data-director]:not([data-director="done"])[data-dfx-rows~="text"] .track-row.text-row .clip-block,
 :root[data-director]:not([data-director="done"])[data-dfx-rows~="audio"] .track-row.audio-row .clip-block{border-color:rgba(240,185,129,.6);box-shadow:0 0 0 1px rgba(240,185,129,.18),0 0 14px rgba(240,185,129,.12)}
 :root[data-director="analyze"] .track-area .clip-block::before{background:linear-gradient(100deg,transparent 0,rgba(143,178,211,.08) 30%,rgba(190,215,240,.3) 50%,rgba(143,178,211,.08) 70%,transparent 100%);animation-duration:1.1s}
 @keyframes dfx-sheen{0%{transform:translate3d(-110%,0,0)}100%{transform:translate3d(200%,0,0)}}
 /* transitions: the joins between clips glow */
-:root:is([data-director="plan"],[data-director="apply"])[data-dfx~="xfade"] .track-row:not(.text-row):not(.audio-row) .clip-block+.clip-block{box-shadow:-3px 0 0 0 var(--dfx-hi),-10px 0 18px -4px rgba(240,185,129,.75)}
+:root:is([data-director="plan"],[data-director="apply"])[data-dfx~="xfade"] .track-row:not(.text-row):not(.audio-row):not(.scene-row) .clip-block+.clip-block{box-shadow:-3px 0 0 0 var(--dfx-hi),-10px 0 18px -4px rgba(240,185,129,.75)}
 /* playhead charges up */
 :root[data-director]:not([data-director="done"]) .playhead-line{background:var(--dfx-hi);box-shadow:0 0 10px 1px rgba(240,185,129,.75)}
 
 /* landing: the touched tracks pulse once; new clips grow in from their start */
 :root[data-director="done"][data-dfx-landed~="text"] .track-row.text-row .clip-block,
-:root[data-director="done"][data-dfx-landed~="clip"] .track-row:not(.text-row):not(.audio-row) .clip-block,
+:root[data-director="done"][data-dfx-landed~="clip"] .track-row:not(.text-row):not(.audio-row):not(.scene-row) .clip-block,
 :root[data-director="done"][data-dfx-landed~="audio"] .track-row.audio-row .clip-block{animation:dfx-land .9s var(--dfx-ease)}
 .track-area .clip-block.dfx-new{transform-origin:0 50%;animation:dfx-born .7s var(--dfx-ease) both!important}
 @keyframes dfx-land{0%{box-shadow:0 0 0 0 rgba(240,185,129,.75),inset 0 0 0 1px rgba(255,226,191,.8)}100%{box-shadow:0 0 0 10px rgba(240,185,129,0),inset 0 0 0 1px rgba(255,226,191,0)}}

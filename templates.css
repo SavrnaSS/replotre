@@ -606,3 +606,8 @@ html[data-theme="light"] .dr-mode.is-live i{background:#2ea064;box-shadow:0 0 6p
 :root[data-theme="light"] .tpl-detail button.tpl-try-dot:focus-visible{box-shadow:0 0 0 2px #fffdfa,0 0 0 4px #b8834f}
 @media (prefers-reduced-motion:reduce){.tpl-seg-ind,.tpl-detail button.tpl-try-dot::after{transition:none}}
 .tpl-try-row{padding:4px 3px;margin:-4px -3px}
+.tpl-detail button.tpl-secondary{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:38px;padding:0 14px;border-radius:11px;background:transparent;border:1px solid #8b5cf666;color:#d9ccff;font-size:12px;font-weight:600;cursor:pointer}
+.tpl-detail button.tpl-secondary:hover:not(:disabled){background:#8b5cf61f}
+.tpl-detail button.tpl-secondary:disabled{opacity:.55}
+.tpl-detail button.tpl-secondary svg{width:13px;height:13px}
+:root[data-theme="light"] .tpl-detail button.tpl-secondary{color:#5b35d6;border-color:#8b5cf677}

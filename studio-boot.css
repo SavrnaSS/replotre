@@ -4,12 +4,12 @@
    Status that isn't known yet (local/on-device wording, clip count) stays hidden instead of showing something wrong. Loaded after theme.css. */
 :root{--rb-a:rgba(255,255,255,.035);--rb-b:rgba(255,255,255,.085)}
 :root[data-theme="light"]{--rb-a:rgba(20,18,15,.04);--rb-b:rgba(20,18,15,.09)}
-.rp-restoring :is(.pe-card,.asset-placeholder,.track-row:not(.text-row):not(.audio-row) .track-area){position:relative;background:linear-gradient(100deg,var(--rb-a) 30%,var(--rb-b) 50%,var(--rb-a) 70%) 0 0/250% 100%!important;border-color:transparent!important;box-shadow:none!important;animation:rb-shimmer 1.3s linear infinite}
+.rp-restoring :is(.pe-card,.asset-placeholder,.track-row:not(.text-row):not(.audio-row):not(.scene-row) .track-area){position:relative;background:linear-gradient(100deg,var(--rb-a) 30%,var(--rb-b) 50%,var(--rb-a) 70%) 0 0/250% 100%!important;border-color:transparent!important;box-shadow:none!important;animation:rb-shimmer 1.3s linear infinite}
 .rp-restoring :is(.pe-card,.asset-placeholder)>*,.rp-restoring .asset-placeholder{color:transparent!important}
 .rp-restoring .pe-card>*{visibility:hidden}
 .rp-restoring .pe-card{border-radius:18px}
 .rp-restoring .pe-card::after{content:'Opening your project…';position:absolute;inset:auto 0 50%;transform:translateY(50%);text-align:center;font:500 13px/1 ui-sans-serif,-apple-system,"SF Pro Text",Inter,sans-serif;letter-spacing:.01em;color:var(--muted,#a8a29a);visibility:visible}
-.rp-restoring .track-row:not(.text-row):not(.audio-row) .track-area{margin:6px 0;border-radius:8px;max-width:58%}
+.rp-restoring .track-row:not(.text-row):not(.audio-row):not(.scene-row) .track-area{margin:6px 0;border-radius:8px;max-width:58%}
 .rp-restoring .asset-placeholder{border-radius:12px}
 :is(.rp-restoring,.rp-resuming) :is(#clipCount,#engineChip,.dr-mode,.composer-hint){visibility:hidden}
 .rp-restoring :is(#previewEmpty button,.asset-panel [data-action="upload"]){pointer-events:none}

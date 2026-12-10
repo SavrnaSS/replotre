@@ -472,7 +472,7 @@ R.scene=function(c,e,lt,info){if(e.off)return;const {w,h}=info,P=THEME_PAL(e.the
 };
 const easeInOut=t=>{t=clamp(t);return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2};
 // Captions dragged sideways on the preview store their centre (x, 0–1): the whole caption shifts, in preview and export alike.
-{const draw=R.captions;R.captions=function(c,e,lt,info){if(info.template?.elements?.some(x=>x.type==='scene'&&!x.off&&CAPTION_QUIET.has(x.kind)&&info.time>=x.start+(x.kind==='emph'?0:.3)&&info.time<x.start+x.duration-(x.kind==='emph'?0:.35)))return;const dx=Number.isFinite(e.x)&&Math.abs(e.x-.5)>1e-3,sc=Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3;if(!dx&&!sc)return draw.call(this,c,e,lt,info);c.save();if(dx)c.translate((e.x-.5)*info.w,0);if(sc){const cx=info.w/2,cy=posY(e)*info.h;c.translate(cx,cy);c.scale(e.scale,e.scale);c.translate(-cx,-cy)}try{return draw.call(this,c,e,lt,info)}finally{c.restore()}}}
+{const draw=R.captions;R.captions=function(c,e,lt,info){if(e.off)return;if(info.template?.elements?.some(x=>x.type==='scene'&&!x.off&&CAPTION_QUIET.has(x.kind)&&info.time>=x.start+(x.kind==='emph'?0:.3)&&info.time<x.start+x.duration-(x.kind==='emph'?0:.35)))return;const dx=Number.isFinite(e.x)&&Math.abs(e.x-.5)>1e-3,sc=Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3;if(!dx&&!sc)return draw.call(this,c,e,lt,info);c.save();if(dx)c.translate((e.x-.5)*info.w,0);if(sc){const cx=info.w/2,cy=posY(e)*info.h;c.translate(cx,cy);c.scale(e.scale,e.scale);c.translate(-cx,-cy)}try{return draw.call(this,c,e,lt,info)}finally{c.restore()}}}
 /* ---------- Frame composition ---------- */
 const BEHIND_OK=new Set(['headline','keyword','glassCard','phoneCard']);
 function active(t,info){return t.elements.filter(e=>info.time>=e.start&&info.time<e.start+e.duration)}
@@ -620,11 +620,11 @@ function activeMarkup(t){const types=Catalog.ELEMENT_TYPES;const s=t.style;const
  </section>`}
 function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['streaks','flash'].includes(e.type);const hasItems=['steps','chips','keyword'].includes(e.type)||(e.type==='scene'&&SCENE_ITEMS.has(e.kind));
  const total=Math.max(.1,E()?.template?.context?.().duration||e.start+e.duration),a=Math.min(100,e.start/total*100),w=Math.max(2,Math.min(100-a,e.duration/total*100));
- const title=e.type==='captions'?(e.words?.length?`${e.words.length} timed words`:'Waiting for transcript'):e.type==='scene'?`${SCENE_LABEL[e.kind]||'Scene'}${e.text?` · “${e.text}”`:''}${e.off?' · hidden':''}`:(e.text||e.items.join(' · ')||ELEMENT_LABEL[e.type]);
+ const title=e.type==='captions'?(e.off?'Captions hidden':e.words?.length?`${e.words.length} timed words`:'Waiting for transcript'):e.type==='scene'?`${SCENE_LABEL[e.kind]||'Scene'}${e.text?` · “${e.text}”`:''}${e.off?' · hidden':''}`:(e.text||e.items.join(' · ')||ELEMENT_LABEL[e.type]);
  return `<li class="tpl-el${open?' is-open':''}${e.type==='captions'&&!e.words?.length?' is-empty':''}" data-el="${i}"><button class="tpl-el-row" type="button" data-tpl-action="select-element" data-index="${i}" aria-expanded="${open}"><span class="tpl-el-ico" aria-hidden="true">${ico(EL_ICON[e.type]||'layers')}</span><span class="tpl-el-main"><span class="tpl-el-text">${esc(title)}</span><span class="tpl-el-sub">${esc(ELEMENT_LABEL[e.type]||e.type)}${e.behind?' · Behind':''} · ${e.start.toFixed(1)}–${(e.start+e.duration).toFixed(1)}s</span><span class="tpl-el-span" aria-hidden="true"><i style="left:${a.toFixed(1)}%;width:${w.toFixed(1)}%"></i></span></span><span class="tpl-el-chev" aria-hidden="true">${ico('chevron-down')}</span></button>
  ${open?`<div class="tpl-el-edit">
   ${e.type==='captions'&&!e.words?.length?`<p class="tpl-el-note">Captions appear once the clip is transcribed (Insights → Transcribe) or a script is added. Then re-apply the template.</p>`:''}
-  ${e.type==='scene'?`<label class="tpl-el-check"><input type="checkbox" ${e.off?'':'checked'} data-tpl-el="show" data-index="${i}"> Show this scene</label>`:''}
+  ${e.type==='scene'||e.type==='captions'?`<label class="tpl-el-check"><input type="checkbox" ${e.off?'':'checked'} data-tpl-el="show" data-index="${i}"> ${e.type==='captions'?'Show captions':'Show this scene'}</label>`:''}
   ${hasText&&e.type!=='captions'&&!(e.type==='scene'&&!SCENE_TEXT.has(e.kind))?`<label>${e.type==='scene'&&e.kind==='list'?'Heading':e.type==='scene'&&e.kind==='title'?'Title (both layers)':'Text'}<input type="text" maxlength="160" value="${esc(e.text)}" data-tpl-el="text" data-index="${i}"></label>`:''}
   ${['headline','keyword','glassCard','phoneCard','lowerThird','quote','counter','dateStamp'].includes(e.type)||(e.type==='scene'&&SCENE_SUB.has(e.kind))?`<label>${e.type==='scene'?(e.kind==='question'?'Answer line':e.kind==='emph'?'Line above':'Follow-up line'):'Small line'}<input type="text" maxlength="90" value="${esc(e.sub)}" data-tpl-el="sub" data-index="${i}"></label>`:''}
   ${hasItems?`<label>Items <small>comma separated</small><input type="text" value="${esc(e.items.join(', '))}" data-tpl-el="items" data-index="${i}"></label>`:''}
@@ -719,7 +719,7 @@ function detailMarkup(d){const current=E()?.template?.get?.()?.id===d.id;const i
     <div class="tpl-try-fonts" role="radiogroup" aria-label="Typeface"><i class="tpl-seg-ind" aria-hidden="true"></i>${[['','Original'],...Catalog.FONTS.map(f=>[f,f==='condensed'?'Bold':f[0].toUpperCase()+f.slice(1)])].map(([f,l])=>`<button type="button" role="radio" data-tpl-action="try-font" data-value="${f}" aria-checked="${(ui.tryFont||'')===f}" tabindex="${(ui.tryFont||'')===f?0:-1}" title="${f?l:`The style's own typeface (${esc(traits(d)[2][1].split(' · ')[0])})`}"${f?` style="font-family:${esc(FONT_STACK[f])};font-weight:${f==='sans'?800:FONT_WEIGHT[f]}"`:''}>${l}</button>`).join('')}</div>
     <p class="tpl-try-note" ${ui.tryAccent||ui.tryFont?'':'hidden'}>${ico('check')}Your colour and typeface are used when you add this style.</p>
    </section>
-   <div class="tpl-detail-actions"><button class="tpl-primary" type="button" data-tpl-action="apply" data-from="detail" data-id="${esc(d.id)}" ${ui.busy?'disabled':''}>${ui.busy===d.id?'<span class="tpl-spin"></span>Fitting…':d.theme?`${ico('sparkles')} ${current?'Re-apply to my video':'Apply to my video'}`:`${ready?ico('sparkles')+' ':''}${current?'Re-apply':'Add captions'}${ready?' with AI':''}`}</button>
+   <div class="tpl-detail-actions"><button class="tpl-primary" type="button" data-tpl-action="apply" data-from="detail" data-id="${esc(d.id)}" ${ui.busy?'disabled':''}>${ui.busy===d.id?'<span class="tpl-spin"></span>Fitting…':d.theme?`${ico('sparkles')} ${current?'Re-apply to my video':'Apply to my video'}`:`${ready?ico('sparkles')+' ':''}${current?'Re-apply':'Add captions'}${ready?' with AI':''}`}</button>${d.theme?`<button class="tpl-secondary" type="button" data-tpl-action="apply-graphics" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} title="Adds the scenes and keeps the captions you have now">${ico('sparkles')} Graphics only · keep my captions</button>`:''}
    <p class="tpl-hint">${esc(d.theme?'Free: laid out from your own words, no Fuel used. Scenes appear only where your speech gives them a reason.':ready?'AI picks the key words to highlight from your transcript.':'Captions follow your speech and highlight its key words.')}<span class="tpl-keys"><kbd>←</kbd><kbd>→</kbd> browse</span></p></div>
   </div></section>`}
 function visibleIds(){const scope=document.querySelector('.tpl-gallery')||panelRoot;const cards=scope?[...scope.querySelectorAll('.tpl-card[data-tpl]:not([hidden])')].filter(c=>!c.closest('.tpl-detail')):[];const ids=cards.map(c=>c.dataset.tpl);return ids.length?ids:Catalog.TEMPLATES.map(t=>t.id)}
@@ -823,7 +823,10 @@ async function refreshFromTranscript(){const cur=E().template.get();if(!cur||cur
  try{await C.saveNow?.();const r=await C.api(`/api/projects/${C.project().id}/template`,{method:'POST',body:{mode:'apply',templateId:cur.id,engine:'local',brief:''}});
   const fresh=r.template;if(!fresh?.elements?.length)return;let next;
   if(cur.engine==='claude'){const caps=fresh.elements.filter(e=>e.type==='captions');next={...cur,elements:cur.elements.map(e=>e.type==='captions'?{...e,words:(caps.find(c=>Math.abs(c.start-e.start)<1)||caps[0])?.words||e.words}:e)}}
-  else next={...fresh,style:cur.style,grade:cur.grade,engine:cur.engine};
+  else if(Catalog.get(cur.id)?.theme)next={...mergeTheme(cur,fresh),style:cur.style,grade:cur.grade,engine:cur.engine};
+  else{const cc=cur.elements.find(e=>e.type==='captions');next={...fresh,style:cur.style,grade:cur.grade,engine:cur.engine,elements:fresh.elements.map(e=>e.type==='captions'&&cc?{...e,...['y','x','scale'].reduce((o,k)=>Number.isFinite(cc[k])?{...o,[k]:cc[k]}:o,{}),...(cc.off?{off:true}:{})}:e)};
+   // theme graphics on top of another caption style ("Graphics only"): lay the scenes out again from the same transcript
+   if(cur.theme&&Catalog.get(cur.theme.id)){try{const g=await C.api(`/api/projects/${C.project().id}/template`,{method:'POST',body:{mode:'apply',templateId:cur.theme.id,engine:'local',brief:''}});next=mergeTheme(next,g.template,{graphicsOnly:true})}catch{next={...next,elements:[...next.elements,...cur.elements.filter(e=>e.type==='scene')],theme:cur.theme}}}}
   E().template.set(Catalog.sanitize(next),'Captions synced to speech');templateRevision++;E().notify(`Captions and headlines synced to ${r.grounding?.words||'your'} spoken words`)}
  catch(e){E().notify(e.message||'Could not sync captions')}}
 function txStripMarkup(){const t=E()?.template?.get?.();if(!t)return '';
@@ -835,14 +838,27 @@ function updateTxStrip(){const el=panelRoot?.querySelector('.tpl-tx');if(!el)ret
 
 /* ---------- Actions ---------- */
 function timelineCtx(){const st=E().template.context();return st}
-async function applyTemplate(id){const d=Catalog.get(id);if(!d||ui.busy)return;const ctx=timelineCtx();if(!ctx.duration)return E().notify('Add footage to the timeline before adding captions');
+/* Re-applying a theme keeps your work: scenes you edited, moved or hid stay (fresh scenes that would collide with them are
+   dropped), and your caption position, size and look carry over. "Graphics only" adds the theme's scenes and keeps your current
+   captions as they are (or adds hidden ones when there are none, so the transcript still drives the scenes). */
+const SINGLE_SCENES=new Set(['intro','list','carry','statement','question','title']);
+function mergeTheme(cur,fresh,{graphicsOnly=false}={}){if(!fresh)return fresh;const fs=fresh.elements.filter(e=>e.type==='scene'),tid=fresh.theme?.id;
+ const keep=(cur?.elements||[]).filter(e=>e.type==='scene'&&(e.edited||e.off)&&(cur.theme?.id||'')===(tid||''));const ov=(a,b)=>a.start<b.start+b.duration&&b.start<a.start+a.duration;
+ const scenes=[...keep,...fs.filter(f=>!keep.some(k=>k.kind===f.kind&&(ov(k,f)||SINGLE_SCENES.has(f.kind))||(!k.off&&k.kind!=='intro'&&f.kind!=='intro'&&ov(k,f))))].sort((a,b)=>a.start-b.start);
+ const curCaps=(cur?.elements||[]).filter(e=>e.type==='captions');
+ if(graphicsOnly){if(curCaps.length)return {...cur,elements:[...cur.elements.filter(e=>e.type!=='scene'),...scenes],theme:fresh.theme};
+  return {...fresh,elements:[...fresh.elements.filter(e=>e.type==='captions').map(e=>({...e,off:true})),...scenes]}}
+ const sameTheme=cur&&cur.id===fresh.id,cc=curCaps[0];
+ const caps=fresh.elements.filter(e=>e.type==='captions').map(e=>{if(!cc)return e;const o={...e};for(const k of ['y','x','scale'])if(Number.isFinite(cc[k]))o[k]=cc[k];if(cc.off)o.off=true;if(sameTheme)for(const k of ['position','font','size','textColor','highlightColor','backdropColor','emphasis'])if(cc[k]!==undefined)o[k]=cc[k];return o});
+ return {...fresh,...(sameTheme?{style:cur.style,grade:cur.grade}:{}),elements:[...caps,...scenes]}}
+async function applyTemplate(id,{graphicsOnly=false}={}){const d=Catalog.get(id);if(!d||ui.busy)return;const ctx=timelineCtx();if(!ctx.duration)return E().notify('Add footage to the timeline before adding captions');
  const cloud=Cloud()?.isConnected?.();
  const ai=!!(cloud&&ui.claudeOn&&claudeReady()&&!d.theme);fxCaptions(d.name,{ai,accent:d.style?.accent});FX()?.set('plan',d.theme?'Laying out your edit':ai?'AI fitting captions':'Styling captions',.22);
  if(cloud){ui.busy=id;rerender();refreshGallery();try{await Cloud().saveNow?.();const pid=Cloud().project().id;const r=await Cloud().api(`/api/projects/${pid}/template`,{method:'POST',body:{mode:'apply',templateId:id,engine:!d.theme&&ui.claudeOn&&claudeReady()?'claude':'local',brief:''}});
-   commit(r.template,`Applied ${d.name}${r.engine==='claude'?' with AI':''}`,r);}
-  catch(e){E().notify(e.message||'Captions could not be added');if(e.status!==401&&e.status!==429){commit(Catalog.build(id,ctx),`Applied ${d.name} (local layout)`)}else FX()?.cancel()}
+   const cur=E().template.get();commit(d.theme?mergeTheme(cur,r.template,{graphicsOnly}):r.template,graphicsOnly?`Added ${d.name} graphics`:`Applied ${d.name}${r.engine==='claude'?' with AI':''}`,r);}
+  catch(e){E().notify(e.message||'Captions could not be added');if(e.status!==401&&e.status!==429){commit(d.theme?mergeTheme(E().template.get(),Catalog.build(id,ctx),{graphicsOnly}):Catalog.build(id,ctx),`Applied ${d.name} (local layout)`)}else FX()?.cancel()}
   finally{ui.busy=null;rerender();refreshGallery()}return}
- commit(Catalog.build(id,ctx),`Applied ${d.name}`)}
+ commit(d.theme?mergeTheme(E().template.get(),Catalog.build(id,ctx),{graphicsOnly}):Catalog.build(id,ctx),graphicsOnly?`Added ${d.name} graphics`:`Applied ${d.name}`)}
 async function claudeRun(mode,brief){if(!claudeReady())return E().notify(claudeHint());const cur=E().template.get();ui.busy=mode==='create'?'custom':cur?.id;rerender();
  fxCaptions(mode==='create'?'New style':cur?.name||'Captions',{ai:true,accent:mode==='create'?undefined:cur?.style?.accent});FX()?.set('plan',mode==='create'?'AI designing captions':'AI refining captions',.3);
  try{await Cloud().saveNow?.();const pid=Cloud().project().id;const r=await Cloud().api(`/api/projects/${pid}/template`,{method:'POST',body:{mode,templateId:mode==='apply'?cur?.id:null,brief,engine:'claude'}});commit(r.template,mode==='create'?`AI designed “${r.template.name}”`:`AI refined ${r.template.name}`,r)}
@@ -898,6 +914,7 @@ let liveRaf=0;function refreshLive(){if(liveRaf)return;liveRaf=requestAnimationF
 function onClick(ev){const a=ev.target.closest('[data-tpl-action]');if(!a)return;const act=a.dataset.tplAction,idx=Number(a.dataset.index);
  if(a.tagName==='SELECT'||a.type==='checkbox')return;
  switch(act){
+  case 'apply-graphics':ev.stopPropagation();applyTemplate(a.dataset.id,{graphicsOnly:true});break;
   case 'apply':ev.stopPropagation();ui.pendingTune=a.dataset.from==='detail'&&(ui.tryAccent||ui.tryFont)?{id:a.dataset.id,accent:ui.tryAccent,font:ui.tryFont}:null;applyTemplate(a.dataset.id);break;
   case 'try-accent':ui.tryAccent=a.dataset.value===Catalog.get(document.querySelector('.tpl-detail')?.dataset.id)?.style.accent.toLowerCase()?null:a.dataset.value;refreshTry();pulseSwatch();break;
   case 'try-font':ui.tryFont=a.dataset.value||null;refreshTry();pulseSwatch();break;
@@ -1000,8 +1017,11 @@ function mountSwatches(root){if(!root)return;SW.still=matchMedia('(prefers-reduc
  root.querySelectorAll('canvas.mt-cap[data-tpl]').forEach((cv,k)=>{if(SW.items.has(cv))return;const sp=swatchSpec(cv.dataset.tpl,cv.dataset.detail?'detail':!!cv.dataset.live);if(!sp)return;
   const it={cv,sp,state:SW.still?-1:0,visible:false,t0:performance.now()/1000-k*.37};SW.items.set(cv,it);SW.io.observe(cv);SW.ro.observe(cv);sizeSwatch(it)});
  if(!SW.timer&&SW.items.size)SW.timer=setInterval(tickSwatches,100)}
-window.ReplotreTemplates={swapStyle,captionLines:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];t.elements.forEach((e,ei)=>{if(e.type!=='captions'||!e.words?.length)return;for(const g of captionGroups(e)){const i0=e.words.indexOf(g.words[0]);if(i0>=0)out.push({ei,i0,n:g.words.length,start:g.start,end:g.end,text:g.words.map(w=>w[0]).join(' ')})}});return out.sort((a,b)=>a.start-b.start)},
- captionPhraseAt(time){let best=null,bd=1e9;for(const l of this.captionLines()){const d=time<l.start?l.start-time:time>l.end?time-l.end:0;if(d<bd){bd=d;best=l}}return best&&bd<1.2?best:null},captionPhrases:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];for(const e of t.elements||[])if(e.type==='captions')for(const g of captionGroups(e))out.push({start:g.start,end:Math.max(g.end,g.start+.2),text:g.words.map(w=>w[0]).join(' ')});return out.sort((a,b)=>a.start-b.start)},designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},renderActive,openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
+window.ReplotreTemplates={swapStyle,captionLines:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];t.elements.forEach((e,ei)=>{if(e.type!=='captions'||e.off||!e.words?.length)return;for(const g of captionGroups(e)){const i0=e.words.indexOf(g.words[0]);if(i0>=0)out.push({ei,i0,n:g.words.length,start:g.start,end:g.end,text:g.words.map(w=>w[0]).join(' ')})}});return out.sort((a,b)=>a.start-b.start)},
+ // theme scenes for the timeline's G1 row, and opening one of them in Properties
+ sceneBlocks(){const t=E()?.template?.get?.();return (t?.elements||[]).map((e,i)=>({e,i})).filter(x=>x.e.type==='scene').map(({e,i})=>({i,id:e.id,kind:e.kind,label:SCENE_LABEL[e.kind]||'Scene',text:e.text||'',start:e.start,end:e.start+e.duration,off:!!e.off,edited:!!e.edited}))},
+ selectElement(i){const e=E().template.get()?.elements[i];if(!e)return;ui.selected=e.id;ui.open.elements=true;rerender();window.dispatchEvent(new CustomEvent('replotre:edit-captions'))},
+ captionPhraseAt(time){let best=null,bd=1e9;for(const l of this.captionLines()){const d=time<l.start?l.start-time:time>l.end?time-l.end:0;if(d<bd){bd=d;best=l}}return best&&bd<1.2?best:null},captionPhrases:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];for(const e of t.elements||[])if(e.type==='captions'&&!e.off)for(const g of captionGroups(e))out.push({start:g.start,end:Math.max(g.end,g.start+.2),text:g.words.map(w=>w[0]).join(' ')});return out.sort((a,b)=>a.start-b.start)},designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},renderActive,openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
  workspace:()=>({filter:ui.filter,query:ui.query,view:ui.view}),
  restoreWorkspace:settings=>{const s=window.ReplotreWorkspaceState?.sanitize({templates:settings}).templates;if(s){ui.filter=s.filter;ui.query=s.query;ui.view=s.view}},
  invalidate:()=>{templateRevision++},rerender,_paintPreview:paintPreview,_previewInstance:previewInstance};
