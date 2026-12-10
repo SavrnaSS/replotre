@@ -1096,6 +1096,10 @@ function aiPlanToOps(plan){const out={local:[],server:[]},num=(v,a,b)=>typeof v=
   switch(o.type){
    case 'set_aspect':if(ratioDims[o.value])out.local.push({type:'set_aspect',value:o.value,summary:sum});break;
    case 'style_captions':{const x={type:'style_captions',summary:sum};for(const k of ['style','position','align','textColor','highlightColor','backdropColor','font'])if(typeof o[k]==='string'&&o[k])x[k]=o[k];const z=num(o.size,.6,1.8);if(z!=null)x.size=z;if(typeof o.visible==='boolean')x.visible=o.visible;out.local.push(x);break}
+   case 'add_scene':{const th=state.template?.theme?.id;const kinds=['hero','list','statement','question','title','emph','rows','path','player','search','line'];if(!th||!kinds.includes(o.kind)||!total)break;
+    const st=num(o.start,0,Math.max(0,total-.5))??state.playhead,du=num(o.duration,.8,Math.max(.8,total-st))??({hero:2.6,list:4.5,statement:3,question:3.5,title:3,emph:1.3,rows:2,path:1.8,player:3.6,search:3.6,line:1.5}[o.kind]);
+    const items=Array.isArray(o.items)?o.items.map(v=>String(v).trim().slice(0,40)).filter(Boolean).slice(0,6):[];
+    out.local.push({type:'add_scene',kind:o.kind,start:st,duration:Math.min(du,total-st),text:typeof o.text==='string'?o.text.trim().slice(0,160):'',sub:typeof o.sub==='string'?o.sub.trim().slice(0,90):'',items,summary:sum});break}
    case 'edit_scene':{const sc=(state.template?.elements||[]).filter(e=>e.type==='scene');const i=Number.isInteger(o.scene)?o.scene:-1;if(!sc[i]||!total)break;const x={type:'edit_scene',scene:i,summary:sum};
     const st=num(o.start,0,Math.max(0,total-.3));if(st!=null)x.start=st;const du=num(o.duration,.3,total);if(du!=null)x.duration=du;for(const k of ['text','sub'])if(typeof o[k]==='string')x[k]=o[k].trim().slice(0,k==='text'?160:90);
     if(Array.isArray(o.items))x.items=o.items.map(v=>String(v).trim().slice(0,40)).filter(Boolean).slice(0,8);if(typeof o.show==='boolean')x.show=o.show;out.local.push(x);break}
@@ -1148,6 +1152,11 @@ function executeOps(ops){let count=0,lastIns=null;for(const op of ops){try{if(!o
  case 'clip_duplicate':{let n=0;for(const id of [...(op.ids||[])].reverse()){const i=state.clips.findIndex(cl=>cl.id===id);if(i<0)continue;const cp=JSON.parse(JSON.stringify(state.clips[i]));cp.id=uid('clip');cp.name=`${state.clips[i].name} copy`;state.clips.splice(i+1,0,cp);state.selectedClipId=cp.id;n++}if(n)count++;break}
  case 'clip_move':{const i=state.clips.findIndex(cl=>cl.id===op.id);if(i<0||state.clips.length<2)break;const [cl]=state.clips.splice(i,1);if(op.to==='start')state.clips.unshift(cl);else state.clips.push(cl);state.selectedClipId=cl.id;count++;break}
  case 'style_captions':{const d=applyTemplateCaptionChanges(op);if(d.length){count++;op.summary=`${state.template?.name||'Captions'}: ${d.join(', ')}`}break}
+   case 'add_scene':{const tpl=state.template;if(!tpl?.theme)break;const next=JSON.parse(JSON.stringify(tpl)),n=op.items?.length||0;
+    const el={id:uid('el'),type:'scene',kind:op.kind,theme:tpl.theme.id,start:op.start,duration:op.duration,text:op.text||'',sub:op.sub||'',items:op.items||[],emphasis:[],edited:true};
+    if(op.kind==='list'&&n)el.beats=op.items.map((_,i)=>+(.6+i*Math.max(.35,(op.duration-1.2)/Math.max(1,n))).toFixed(3));
+    if(op.kind==='emph'&&op.text)el.emphasis=[op.text.toLowerCase()];if(op.kind==='hero'){el.behind=true;el.text=String(op.text||'').toUpperCase().split(/\s+/).slice(0,2).join(' ')}
+    next.elements.push(el);state.template=window.ReplotreTemplateCatalog?.sanitize(next)||next;window.ReplotreTemplates?.invalidate?.();window.ReplotreTemplates?.rerender?.();count++;break}
    case 'edit_scene':{const next=JSON.parse(JSON.stringify(state.template||{elements:[]})),sc=next.elements.filter(e=>e.type==='scene'),e=sc[op.scene];if(!e)break;const D=totalDuration();
     if(op.start!=null)e.start=Math.min(op.start,Math.max(0,D-.3));if(op.duration!=null)e.duration=op.duration;e.duration=Math.max(.3,Math.min(e.duration,D-e.start));
     for(const k of ['text','sub','items'])if(op[k]!=null)e[k]=op[k];if(op.show===true)delete e.off;if(op.show===false)e.off=true;e.edited=true;
@@ -1625,7 +1634,9 @@ const CAPTION_MOODS=[[/\b(warm|cozy|cosy|soft|candle\w*|romantic|dreamy)\b/,'can
  [/\b(chat|bubbles?|texting|imessage)\b/,'quote-card'],[/\b(cinematic|movie|film|filmic)\b/,'cinematic-wide'],[/\b(cute|playful|fun|sticker|girly)\b/,'hero-float'],[/\b(luxury|luxurious|premium|real estate|property)\b/,'property-reel']];
 function captionMood(p){if(!/\b(style|vibe|look|feel|aesthetic|mood|theme|tone|captions?|subtitles?)\b/.test(p))return null;for(const [re,id] of CAPTION_MOODS)if(re.test(p))return id;return null}
 function templateCaptionEdit(prompt){const tpl=state.template,el=tpl?.elements?.find(e=>e.type==='captions');if(!el)return false;const p=prompt.toLowerCase();
- if(!/\b(captions?|subtitles?|subs)\b/.test(p)||/\b(add|generate|from (?:my|the) (?:speech|audio|voice)|words? (?:max|per)|\d+ words?|remove|delete|clear|hide|translate|rewrite|fix|spelling|typo)\b/.test(p))return false;
+ // naming a caption style ("switch to Crimson Pop") is a caption request even without the word captions
+ const styleNamed=(window.ReplotreTemplateCatalog?.TEMPLATES||[]).some(t=>t.id!==tpl.id&&new RegExp(`\\b${t.name.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,'\\s*')}\\b`).test(p.replace(/[^a-z0-9 ]/g,' ')));
+ if(!(/\b(captions?|subtitles?|subs)\b/.test(p)||styleNamed)||/\b(add|generate|from (?:my|the) (?:speech|audio|voice)|words? (?:max|per)|\d+ words?|remove|delete|clear|hide|translate|rewrite|fix|spelling|typo)\b/.test(p))return false;
  const done=[],already=[];const next=JSON.parse(JSON.stringify(tpl)),caps=next.elements.filter(e=>e.type==='captions');
  // swap to another style by name
  const named=(window.ReplotreTemplateCatalog?.TEMPLATES||[]).find(t=>t.id!==tpl.id&&new RegExp(`\\b${t.name.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,'\\s*')}\\b`).test(p.replace(/[^a-z0-9 ]/g,' ')));
@@ -1889,7 +1900,7 @@ async function sendPrompt(message,direct=null){
   if(direct?.ops){setStatus(direct.status||'Analyzing your footage…');await window.ReplotreIntelligence?.preparePrompt?.(prompt);setStatus('Applying to your timeline…');
    const r=await window.ReplotreCloud.direct({operations:direct.ops});const n=state.texts.filter(t=>t.kind==='caption').length;
    state.messages.push(r.changed?{role:'agent',text:direct.done?direct.done(n):r.message,ops:direct.ops.map(o=>({...o,summary:direct.label}))}:{role:'agent',text:r.message||'Nothing changed.',info:true});return}
-  {const st=splitSteps(prompt),capOnly=x=>/\b(captions?|subtitles?|subs)\b/i.test(x)||/^(?:and |then |also )?(?:make |turn |put |move |set |change )?(?:them|they|it)\b/i.test(x.trim())&&!/\b(cut|trim|music|silence|zoom|speed|title|clip|video|footage)\b/i.test(x);
+  {const st=splitSteps(prompt),styleName=x=>(window.ReplotreTemplateCatalog?.TEMPLATES||[]).some(t=>new RegExp(`\\b${t.name.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,'\\s*')}\\b`).test(x.toLowerCase().replace(/[^a-z0-9 ]/g,' '))),capOnly=x=>/\b(captions?|subtitles?|subs)\b/i.test(x)||styleName(x)&&!!state.template||/^(?:and |but |then |also )?(?:keep|leave)\b.{0,20}\b(scenes?|cards?|graphics|theme)\b/i.test(x.trim())||/^(?:and |then |also )?(?:make |turn |put |move |set |change )?(?:them|they|it)\b/i.test(x.trim())&&!/\b(cut|trim|music|silence|zoom|speed|title|clip|video|footage)\b/i.test(x);
    if(!fu&&(st.length===1||st.every(capOnly))&&templateCaptionEdit(prompt))return}
   // hidden theme/style captions: "show the captions (again)", "bring the captions back", "turn captions on"
   {const cap=state.template?.elements?.find(e=>e.type==='captions');if(!fu&&cap?.off&&/\b(show|bring|turn|switch|unhide|enable|restore|put)\b/i.test(prompt)&&/\b(captions?|subtitles?)\b/i.test(prompt)&&!/\b(hide|remove|delete|off)\b/i.test(prompt.replace(/\b(turn|switch)\s+(?:them\s+|the\s+captions\s+)?on\b/i,''))&&splitSteps(prompt).length===1){

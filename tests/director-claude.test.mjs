@@ -84,7 +84,13 @@ test('director context lists theme scenes so the Director can move or hide them'
  const themed={...project,template:{id:'lavender-editorial',name:'Lavender Editorial',theme:{id:'lavender-editorial',version:1},style:{},
   elements:[{type:'captions',start:0,duration:8,off:true,words:[['Search',1,.3]]},{type:'scene',kind:'intro',start:0,duration:.55,items:[]},{type:'scene',kind:'search',start:3.8,duration:3.6,text:'Search by brand',items:[],off:true}]}};
  const c=directorContext(themed,new Map());
- assert.equal(c.captionDesign.visible,false);
+ assert.equal(c.captionDesign.visible,false);assert.equal(c.theme,'lavender-editorial');assert.equal(directorContext(project,new Map()).theme,null);
  assert.deepEqual(c.themeScenes.map(s=>[s.index,s.name,s.start,s.text,s.visible]),[[0,'opening sweep',0,null,true],[1,'search card',3.8,'Search by brand',false]]);
  assert.deepEqual(directorContext(project,new Map()).themeScenes,[]);
+});
+
+test('a list of items is one request: it stays on the fast tier',async()=>{
+ const {directorTier}=await import('../src/director-claude.mjs');
+ assert.equal(directorTier('add a list card with three points: brands, gigs, payouts').tier,'fast');
+ assert.equal(directorTier('cut the first 2 seconds, add a title, then add music').tier,'smart');
 });

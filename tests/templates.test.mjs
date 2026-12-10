@@ -147,3 +147,12 @@ test('hidden captions survive sanitize (Graphics only keeps the transcript witho
  const s=Catalog.sanitize(t);assert.equal(s.elements.find(e=>e.type==='captions').off,true);assert.deepEqual(Catalog.sanitize(s),s);
  delete t.elements[0].off;assert.equal(Catalog.sanitize(t).elements[0].off,undefined);
 });
+
+test('Lavender Editorial hero word: the name the speaker introduces, once, behind them',()=>{
+ const scenes=(text,step=.36)=>{const W=text.split(' ').map((w,i)=>({w,t:+(.3+i*step).toFixed(2),d:step*.85}));return Catalog.build('lavender-editorial',{duration:W.at(-1).t+1,words:W}).elements.filter(e=>e.type==='scene')};
+ const a=scenes('I recently explored this platform called Relancer jisme creators ko opportunities milegi and you can explore the gigs');
+ const h=a.find(e=>e.kind==='hero');assert.equal(h.text,'RELANCER');assert.equal(h.behind,true);assert.equal(a.filter(e=>e.kind==='hero').length,1);
+ assert.equal(scenes('Aaj main ek app ke baare mein bataungi jiska naam hai Notion. Ye sab organize karta hai.').find(e=>e.kind==='hero')?.text,'NOTION');
+ assert.ok(!scenes('There are three things that grew my channel. First, post every single day. Second, reply to every comment.').some(e=>e.kind==='hero'),'no name, no hero');
+ const s=Catalog.sanitize(Catalog.build('lavender-editorial',{duration:12,words:'this tool called Notion changed my life'.split(' ').map((w,i)=>({w,t:1+i*.4,d:.3}))}));assert.equal(s.elements.find(e=>e.kind==='hero').behind,true);
+});

@@ -7,7 +7,7 @@
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
 const ELEMENT_TYPES=['captions','scene'];
 // Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
-const SCENE_KINDS=['intro','player','search','line','list','statement','emph','rows','question','path','title','carry'];
+const SCENE_KINDS=['intro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -40,6 +40,8 @@ const THEME_RECIPES={
    emph:{verb:/^(skip|stop|start|quit|grow|build|post|learn|save|earn|win|fix|avoid|double|triple|scale|launch|ship|focus|ruko|seekho|bachao|kamao|shuru)$/i,dur:1.3},
    rows:{noun:/^(mistakes|errors|problems|myths|tips|hacks|tricks|lessons|reasons|ideas|galtiyan|galtiyaan|problems|tarike)$/i,dur:1.9},
    path:{cue:/^(distribution|delivery|deliver|shipping|ship|journey|reach|funnel|pipeline|flow|sales|products?|customers?|audience|traffic)$/i,dur:1.8},
+   // hero word: a name the speaker introduces ("a platform called Relancer", "iska naam X hai"), huge and behind them
+   hero:{cue:/^(called|named|introducing|introduce|meet|presenting|naam|brand|app|tool|platform|website|channel)$/i,skip:/^(is|hai|ka|ki|ke|the|a|an|my|our|this|it|its|it's|ye|yeh|h)$/i,dur:2.6},
    title:{lead:/^(welcome|this|that|thats|that's|it's|its|is|called|to|of|into|was|so|and|do|ye|yeh|hai|ko|ka|ki|bas)$/i,window:5.5}
   }}
 };
@@ -162,6 +164,11 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
  const GAP=.9,room=(a,b)=>busy.every(([x,y],k)=>k===0?a>=y:b+GAP<=x||a>=y+GAP),isContent=w=>{const c=cleanW(w);return c.length>=3&&!STOP.has(c)};
  const raw=w=>String(w||'').replace(/[.,!?;:]+$/,''),ends=w=>/[.,!?;:]$/.test(w||''),cap1=x=>x?x.charAt(0).toUpperCase()+x.slice(1):x;
  const itemAt=(k,max=4)=>{const out=[];for(let j=k;j<W.length&&out.length<max;j++){const c=cleanW(W[j].w);if(!out.length&&(STOP.has(c)||c.length<2))continue;if(S.list.ordinal.test(c)&&out.length)break;out.push(raw(W[j].w));if(ends(W[j].w))break}while(out.length>1&&STOP.has(cleanW(out.at(-1))))out.pop();return out.join(' ')};
+ // ---- hero word behind the speaker: the name they introduce; one per video ----
+ {const NAMEY=w=>{const r=raw(w);return r.length>=4&&/^[A-Z][a-z0-9]+[A-Za-z0-9]*$/.test(r)&&!STOP.has(cleanW(w))&&!S.action.player.test(cleanW(w))&&!S.action.search.test(cleanW(w))};
+  let hi=-1;for(let i=0;i<W.length-1&&hi<0;i++){if(!S.hero.cue.test(cleanW(W[i].w))||ends(W[i].w))continue;for(let k=i+1;k<=i+3&&k<W.length;k++){const c=cleanW(W[k].w);if(S.hero.skip.test(c))continue;if(c.length>=3&&!STOP.has(c)&&(NAMEY(W[k].w)||/^(called|named|naam|introducing|meet|presenting)$/.test(cleanW(W[i].w))))hi=k;break}}
+  if(hi<0)for(let i=1;i<W.length;i++)if(!ends(W[i-1].w)&&NAMEY(W[i].w)&&W[i].t>S.intro.dur+.3){hi=i;break}
+  if(hi>=0){const a=Math.max(S.intro.dur+.1,W[hi].t-.2),b=Math.min(D-.2,a+S.hero.dur);if(b-a>=1.4&&room(a,b)){out.push(el('scene',a,b-a,{kind:'hero',theme:id,text:raw(W[hi].w).toUpperCase(),behind:true}));busy.push([a,b])}}}
  let items=[];
  // ordinal lists: "first … second … third …" (2+ in order, within 40 s)
  {const marks=[];for(let i=0;i<W.length;i++){const c=cleanW(W[i].w);if(S.list.ordinal.test(c)&&!(c==='first'&&/^(the|my|your|a)$/.test(cleanW(W[i-1]?.w))))marks.push(i)}

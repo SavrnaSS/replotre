@@ -382,6 +382,21 @@ function coverFrame(t,D,card,w,h,IN=.45,OUT=.55){const full={x:0,y:0,w,h},L=(A,B
 function paperBg(c,P,w,h,a,dark){if(a<=0)return;c.save();c.globalAlpha=a;c.fillStyle=dark?P.charcoal:P.paper;c.fillRect(0,0,w,h);c.globalAlpha=a*(dark?.22:.55);c.fillStyle=dark?P.violet:P.lilac;c.beginPath();c.ellipse(w*1.02,h*.02,w*.42,h*.16,0,0,7);c.fill();c.globalAlpha=a*(dark?.14:.35);c.beginPath();c.ellipse(-w*.05,h*1.0,w*.4,h*.14,0,0,7);c.fill();c.restore()}
 function presenterCard(c,info,f,w){if(f.rect.h<2)return;c.save();c.shadowColor='rgba(40,20,90,.28)';c.shadowBlur=w*.05;c.shadowOffsetY=w*.015;c.fillStyle='#fff';rr(c,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad);c.fill();c.restore();drawPresenter(c,info,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad)}
 function drawScene2(c,e,t,info,P){const {w,h}=info,D=e.duration;
+ if(e.kind==='hero'){// one huge word behind the speaker: letters rise in as outlines, then a fill sweeps across
+  const word=String(e.text||'').toUpperCase().trim();if(!word)return;const out=clamp((D-t)/.32);if(out<=0)return;const behind=!!info.behindPass;
+  let fs=w*.3;c.save();c.font=font('sans',fs,{weight:900});fs=Math.min(fs*(w*(behind?1.04:.9))/Math.max(1,c.measureText(word).width),h*(behind?.2:.11));c.font=font('sans',fs,{weight:900});
+  const chars=[...word],ws=chars.map(ch=>c.measureText(ch).width),track=-fs*.02,total=ws.reduce((n,x)=>n+x,0)+track*(chars.length-1);
+  const cy=behind&&info.headY!=null?clamp(info.headY+fs*.5,h*.12+fs*.5,h*.42):behind?h*.24:h*.08+fs*.55,x0=w/2-total/2,sc=1+(1-out)*.05;
+  c.globalAlpha*=out*(behind?1:.92);c.translate(w/2,cy);c.scale(sc,sc);c.translate(-w/2,-cy);c.textBaseline='middle';c.textAlign='left';c.lineJoin='round';
+  const wipe=ease(clamp((t-.3)/.55)),pos=[];let x=x0;for(let i=0;i<chars.length;i++){pos.push(x);x+=ws[i]+track}
+  // outline pass, staggered rise
+  c.lineWidth=Math.max(1.5,fs*.03);c.strokeStyle='rgba(255,255,255,.95)';c.shadowColor='rgba(40,20,90,.35)';c.shadowBlur=fs*.06;
+  chars.forEach((ch,i)=>{const k=ease(clamp((t-i*.035)/.4));if(k<=0)return;c.save();c.globalAlpha*=k;c.strokeText(ch,pos[i],cy+(1-k)*fs*.35);c.restore()});c.shadowBlur=0;
+  // fill sweeps in from the left: white into lilac, with a violet edge
+  if(wipe>0){c.save();c.beginPath();c.rect(x0-fs*.1,cy-fs,(total+fs*.2)*wipe,fs*2);c.clip();const g=c.createLinearGradient(0,cy-fs*.5,0,cy+fs*.5);g.addColorStop(0,'#ffffff');g.addColorStop(1,P.lilac);c.fillStyle=g;
+   chars.forEach((ch,i)=>{const k=ease(clamp((t-i*.035)/.4));c.fillText(ch,pos[i],cy+(1-k)*fs*.35)});c.restore();
+   if(wipe<1){const ex=x0-fs*.1+(total+fs*.2)*wipe;const eg=c.createLinearGradient(ex-fs*.25,0,ex,0);eg.addColorStop(0,'rgba(139,92,246,0)');eg.addColorStop(1,P.violet);c.fillStyle=eg;c.globalAlpha*=.55;c.fillRect(ex-fs*.25,cy-fs*.55,fs*.25,fs*1.1)}}
+  c.restore();return}
  if(e.kind==='list'){// footage on top, the list card below; each row arrives when it is said
   const f=coverFrame(t,D,{x:w*.07,y:h*.08,w:w*.86,h:h*.28},w,h);paperBg(c,P,w,h,f.paper);presenterCard(c,info,f,w);if(f.a<=0)return;
   const items=e.items.slice(0,6),bx=w*.07,by=h*.4,bw=w*.86,rowH=Math.min(h*.085,h*.44/Math.max(3,items.length+1)),bh=rowH*(items.length+1)+h*.03;
@@ -517,7 +532,8 @@ function depthMode(e,head,info){const key=`${templateRevision}:${e.id}:${String(
 function drawUnder(c,info){
  const t=info.template;if(!t)return;const s=t.style,{w,h}=info,els=active(t,info);
  const needsDepth=t.needsSubject||els.some(e=>e.behind);
- if(needsDepth&&Seg.status==='idle')loadSegmenter();
+ // a theme with a hero word: warm up the person cutout before its moment so the word is behind them from the first frame
+ if((needsDepth||t.elements.some(e=>e.kind==='hero'&&!e.off))&&Seg.status==='idle')loadSegmenter();
  const mask=needsDepth&&info.src&&info.geom?segment(info.src,info.srcKey,info.playing):null;
  const depth=!!mask;
  c.save();c.globalAlpha=clamp(1-(info.fade||0));
@@ -525,10 +541,10 @@ function drawUnder(c,info){
  drawLeak(c,s,w,h,info.time);drawFlicker(c,s,w,h,info.time);
  const cut=depth?subjectCutout(info,mask):null;
  // Occlusion-aware depth: text behind the person only stays behind while it can still be read.
- const big=depth?els.filter(e=>e.behind&&(e.type==='headline'||e.type==='keyword')):[],head=big.length?headY(cut,info):null;
+ const big=depth?els.filter(e=>e.behind&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero')):[],head=big.length?headY(cut,info):null;
  const mode=e=>head?depthMode(e,head,info):null;
- const behind=depth?els.filter(e=>e.behind&&BEHIND_OK.has(e.type)&&((e.type!=='headline'&&e.type!=='keyword')||(head?mode(e)==='behind':!tooHidden(e,cut,info)))):[];
- for(const e of behind){info.headY=head&&(e.type==='headline'||e.type==='keyword')?head.y:null;R[e.type]?.(c,e,info.time-e.start,info)}info.headY=null;
+ const behind=depth?els.filter(e=>e.behind&&(BEHIND_OK.has(e.type)||e.type==='scene'&&e.kind==='hero'&&!e.off)&&((e.type!=='headline'&&e.type!=='keyword')||(head?mode(e)==='behind':!tooHidden(e,cut,info)))):[];
+ for(const e of behind){info.headY=head&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero')?head.y:null;info.behindPass=true;R[e.type]?.(c,e,info.time-e.start,info)}info.headY=null;info.behindPass=false;
  if(depth&&(behind.length||s.backdrop>.01)){c.save();c.globalAlpha=clamp(1-(info.fade||0));c.drawImage(cut,0,0);c.restore()}
  drawVignette(c,s,w,h);
  for(const e of els)if(!behind.includes(e)&&e.type!=='flash'){info.faceSafeY=head&&e.behind&&mode(e)==='front'?h*.6:null;R[e.type]?.(c,e,info.time-e.start,info)}info.faceSafeY=null;
@@ -669,8 +685,8 @@ function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role
 
 /* ---------- Detail sheet: big preview, what's inside, apply ---------- */
 const VARIANT_LABEL={pill:'Key-word highlight',pillword:'Word-by-word highlight',box:'Box',karaoke:'Karaoke',minimal:'Minimal',outline:'Outline'};
-const SCENE_LABEL={intro:'Opening sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
-const SCENE_TEXT=new Set(['player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question']),SCENE_ITEMS=new Set(['list','carry','rows']);
+const SCENE_LABEL={hero:'Hero word',intro:'Opening sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
+const SCENE_TEXT=new Set(['hero','player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question']),SCENE_ITEMS=new Set(['list','carry','rows']);
 const ELEMENT_LABEL={scene:'Scene',headline:'Kinetic headline',keyword:'Beat keyword',glassCard:'Frosted card',phoneCard:'Phone card',captions:'Captions',steps:'Progress steps',counter:'Counter',chips:'Tag chips',streaks:'Light streaks',lowerThird:'Lower third',cta:'Call to action',badge:'Badge',flash:'Beat flash',quote:'Pull quote',dateStamp:'Date stamp'};
 const EL_ICON={scene:'sparkles',headline:'type',keyword:'zap',glassCard:'layout',phoneCard:'monitor-play',captions:'captions',steps:'sliders-horizontal',counter:'grid',chips:'link',streaks:'sparkles',lowerThird:'overlay',cta:'mouse-pointer-2',badge:'plus',flash:'zap',quote:'pencil',dateStamp:'film'};
 /* Detail sheet: plain-language traits of the design, and a live "Try it" (your words, colour, typeface on the swatch). */
