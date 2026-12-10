@@ -2181,7 +2181,7 @@ let textMoveJustEnded=false;
   else{const d=Math.hypot(p.x-drag.bcx,p.y-drag.bcy);t.fontSize=Math.round(clamp(drag.size*d/Math.max(8,drag.dist),12,100));if(t.kind==='caption'&&!lastE.altKey)for(const o of state.texts)if(o.kind==='caption')o.fontSize=t.fontSize}
   invalidatePreview();drawPreview(true);updateTextSelection()};
  const start=(e,t,mode)=>{const b=textBox(t,canvas.width,canvas.height),p=frameToCanvas(e);drag={id:t.id,mode,x0:e.clientX,y0:e.clientY,px:p.x,py:p.y,cx:b.cx,cy:b.cy,bcx:b.cx,bcy:b.cy,size:t.fontSize||42,dist:Math.hypot(p.x-b.cx,p.y-b.cy),moved:false};lastE=e;(mode==='move'?overlay:box).setPointerCapture(e.pointerId)};
- overlay.addEventListener('pointerdown',e=>{if(e.button!==0||state.serverBusy||state.exporting||e.target.closest('.po-bar'))return;if(state.playing)return;const t=hitText(e);
+ overlay.addEventListener('pointerdown',e=>{if(e.button!==0||state.serverBusy||state.exporting||e.target.closest('.po-track,.po-time,.po-icon,.po-bar button'))return;if(state.playing)return;const t=hitText(e);
   if(!t){const el=templateCaptionHit(e);if(!el)return;e.preventDefault();suppressClick=true;const p=frameToCanvas(e);tdrag={y0:p.y,ys:state.template.elements.filter(x=>x.type==='captions').map(x=>[x,tplY(x)]),grab:tplY(el),moved:false,cx:e.clientX,cy:e.clientY};overlay.setPointerCapture(e.pointerId);return}
   e.preventDefault();suppressClick=true;if(state.selectedTextId!==t.id)selectTextLayer(t,{reveal:false});start(e,t,'move')},true);
  box.addEventListener('pointerdown',e=>{const handle=e.target.closest('[data-handle="scale"]');if(!handle||e.button!==0)return;const t=selectedText();if(!t)return;e.preventDefault();e.stopPropagation();suppressClick=true;start(e,t,'scale')});
