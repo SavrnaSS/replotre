@@ -1677,7 +1677,13 @@ async function sendPrompt(message,direct=null){
    // One request is one undo step: fold the extra checkpoints (local part, server load, late fit) into the first.
    if(seq0!=null&&state.histSeq>seq0+1){const extra=state.histSeq-seq0-1;state.history.splice(-extra,extra);state.historyLabels?.splice(-extra,extra);if(state.historyLabels?.length)state.historyLabels[state.historyLabels.length-1]=label;state.histSeq=seq0+1;updateHistoryButtons()}
    if(seq0!=null&&done.length)undo={undoLen:state.history.length,undoSeq:state.histSeq,created:made};
-   const asked=(plan.operations||[]).length,lead=given?.reviewed?`Applied ${asked} step${asked===1?'':'s'} of your plan.`:(plan.message||'Done.').trim(),text=lead+(facts?` ${facts}`:'')+(skipped?` Skipped: ${skipped.what.replace(/\.$/,'')}. ${skipped.why}`:'')+creditNote();
+   // Claude writes its message before the footage steps run; if a step found nothing, don't let the message claim it did.
+   const CONTRA=[[/no quiet gaps/i,/\b(pauses?|silen\w*|gaps?|dead air)\b/i],[/didn.t find any retakes/i,/\b(retakes?|repeat\w*|restarts?)\b/i],[/couldn.t find those lines to punch/i,/\bpunch/i]];
+   const EMPTY={remove_silence:/no quiet gaps/i,remove_retakes:/didn.t find any retakes/i,punch_in:/couldn.t find those lines to punch/i};
+   for(let k=done.length-1;k>=0;k--){const re=EMPTY[done[k].type];if(re&&re.test(facts)&&done.length>1)done.splice(k,1)}
+   const claimWrong=t=>CONTRA.some(([f,c])=>f.test(facts)&&c.test(t)),ran=done.filter(o=>!server.includes(o)).map(o=>(o.summary||opLabel(o)?.[1]||'').replace(/\.$/,'')).filter(Boolean);
+   let said=(plan.message||'Done.').trim();if(!given?.reviewed&&claimWrong(said))said=ran.length?ran.join('. ')+'.':'';
+   const asked=(plan.operations||[]).length,lead=given?.reviewed?`Applied ${asked} step${asked===1?'':'s'} of your plan.`:said,text=(lead+(facts?` ${facts}`:'')).trim()+(skipped?` Skipped: ${skipped.what.replace(/\.$/,'')}. ${skipped.why}`:'')+creditNote();
    state.messages.push(done.length?{role:'agent',text:`${text}${/undo/i.test(text)?'':' Say “undo” to go back.'}`,ops:done,...(undo||{}),suggest:plan.suggestions?.length?plan.suggestions:undefined}
     :asked&&facts?{role:'agent',text:facts+creditNote(),info:true}
     :asked?{role:'agent',text:'I couldn’t apply that to this timeline. Try selecting the clip or text you mean.',error:true}
