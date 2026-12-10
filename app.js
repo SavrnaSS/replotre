@@ -1352,6 +1352,7 @@ function localPlan(prompt,depth=0){if(depth===0){const rc=recipeFor(prompt.trim(
  if(/\b(captions?|subtitles?)\b/i.test(s)&&!removing&&!cmd.done.has('textstyle')){
   const typoKeys=norm.fixes.filter(([,b])=>/^(caption|subtitle)/.test(b)).map(([w])=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')),capRe=new RegExp(`\\b(?:captions?|subtitles?|subs|cc${typoKeys.length?'|'+typoKeys.join('|'):''})\\b`,'i');
   let words=extracted||textAfter(raw,capRe);
+  if(!extracted&&words&&/^(?:(?:much |a (?:bit|little) |slightly |more |and |the |to |at |in |on )*(?:bigger|larger|smaller|bold(?:er)?|thinner|italic|uppercase|lowercase|caps|yellow|white|black|red|green|blue|pink|purple|orange|gold|lime|cyan|top|bottom|cent(?:er|re)|middle|left|right|higher|lower|up|down|serif|sans|script|mono)[\s,]*)+[.!]?$/i.test(words.trim()))words=null;
   if(!extracted&&words&&/^(?:from|for|of|based on|using)\b.*\b(?:speech|audio|voice|transcript|what (?:i|we|they) (?:say|said))\b|\b(?:\d|one|two|three|four|five|six)[- ]words?\b(?: max(?:imum)?| long| each| per)?/i.test(words))words=null;
   const capSplit=words?splitStyleTail(words):null,capPrefix=raw.slice(0,Math.max(0,capRe.exec(raw)?.index??0)),capStyle=parseTextStyle(capPrefix+' '+(capSplit?.tail||'')+' '+(extracted?raw.replace(extracted,''):''));if(capSplit)words=capSplit.text||words;
   if(words){let start=state.playhead>=totalDuration()-.5?0:state.playhead;if(tm.at!=null)start=clamp(tm.at,0,Math.max(0,totalDuration()-.3));else for(let g=0;g<50;g++){const hit=state.texts.find(t=>t.kind==='caption'&&start>=t.start-.01&&start<t.start+t.duration-.05);if(!hit)break;start=t2(hit.start+hit.duration)}if(start>=totalDuration()-.3)start=state.playhead>=totalDuration()-.5?0:state.playhead; // next free caption slot, so captions follow each other instead of stacking
@@ -1488,6 +1489,29 @@ const fxApi={
    caption style both go, in one undo step. Scoped requests ("captions after 0:10", "this caption") use the normal planner. */
 const CAPTION_REMOVAL=/\b(?:remove|delete|hide|clear|drop|erase|get rid of|turn off|switch off|take (?:off|away|out)|no more|disable|without)\b(?:(?!\b(?:and|add|then|plus|also|but|generate|create|make|put)\b)[^.?!,;]){0,28}?\b(?:captions?|subtitles?|subs|cc)\b|\b(?:captions?|subtitles?)\s+(?:off|gone|away)\b|\bno\s+(?:captions?|subtitles?)\b/i;
 const CAPTION_SCOPE=/\d|\b(?:first|last|second|third|this|that|selected|between|after|before|from|until|except|only|yellow|white|pink|purple|green|blue|red|top|bottom|center|centre|word|words|line)\b/i;
+/* Style captions (Lime Pop etc.) are one design, not text layers: position, colour, size, font and style swaps are
+   applied here instantly, as one undo step, with no AI call. Returns true when it handled the request. */
+const TPL_COLORS={yellow:'#ffe074',white:'#ffffff',black:'#111111',red:'#ff4d4d',green:'#4ade80',lime:'#c6f432',blue:'#4c8dff',pink:'#ff7ac8',purple:'#a78bfa',orange:'#ff9a3c',gold:'#f5c542',cyan:'#22d3ee',teal:'#2dd4bf'};
+function templateCaptionEdit(prompt){const tpl=state.template,el=tpl?.elements?.find(e=>e.type==='captions');if(!el)return false;const p=prompt.toLowerCase();
+ if(!/\b(captions?|subtitles?|subs)\b/.test(p)||/\b(add|generate|from (?:my|the) (?:speech|audio|voice)|words? (?:max|per)|\d+ words?|remove|delete|clear|hide|translate|rewrite|fix|spelling|typo)\b/.test(p))return false;
+ const done=[];const next=JSON.parse(JSON.stringify(tpl)),caps=next.elements.filter(e=>e.type==='captions');
+ // swap to another style by name
+ const named=(window.ReplotreTemplateCatalog?.TEMPLATES||[]).find(t=>t.id!==tpl.id&&new RegExp(`\\b${t.name.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,'\\s*')}\\b`).test(p.replace(/[^a-z0-9 ]/g,' ')));
+ if(named){window.ReplotreTemplates?.swapStyle?.(named.id,{quiet:true});state.messages.push({role:'agent',text:`Swapped your captions to ${named.name}, keeping every word and its timing. Say “undo” to go back.`,info:true});return true}
+ const y0=Number.isFinite(el.y)?el.y:TPL_Y[el.position]??.7;let y=null,x=null;
+ if(/\btop\b/.test(p))y=.15;else if(/\b(middle|cent(?:er|re))\b/.test(p))y=.5;else if(/\bbottom\b/.test(p))y=.83;else if(/\blower third\b/.test(p))y=.7;else if(/\b(higher|move (?:them |it )?up|raise)\b/.test(p))y=Math.max(.1,y0-.1);else if(/\b(lower|move (?:them |it )?down)\b/.test(p)&&!/\blower ?case\b/.test(p))y=Math.min(.9,y0+.1);
+ if(/\bleft\b/.test(p))x=.32;else if(/\bright\b/.test(p)&&!/\bright now\b/.test(p))x=.68;else if(/\b(middle|cent(?:er|re))\b/.test(p)&&y==null)x=.5;
+ if(y!=null){for(const e of caps)e.y=y;done.push(y===.15?'moved to the top':y===.5?'moved to the middle':y===.83?'moved to the bottom':y<y0?'moved up':'moved down')}
+ if(x!=null){for(const e of caps){if(x===.5)delete e.x;else e.x=x}done.push(x===.5?'centred':x<.5?'moved left':'moved right')}
+ const col=Object.keys(TPL_COLORS).find(k=>new RegExp(`\\b${k}\\b`).test(p));
+ if(col){const key=/\b(highlight|accent|key ?words?|pop)\b/.test(p)?'accent':/\b(background|backdrop|box)\b/.test(p)?'washA':'ink';next.style[key]=TPL_COLORS[col];done.push(`${col} ${key==='accent'?'highlight':key==='washA'?'backdrop':'text'}`)}
+ const s0=Number.isFinite(el.scale)?el.scale:1,big=/\b(bigger|larger|huge|increase (?:the )?size|scale up)\b/.test(p),small=/\b(smaller|tiny|decrease (?:the )?size|scale down)\b/.test(p),much=/\b(much|a lot|way)\b/.test(p)?1.35:/\b(a (?:bit|little)|slightly)\b/.test(p)?1.1:1.2;
+ if(big||small){const sc=Math.min(1.8,Math.max(.6,+(big?s0*much:s0/much).toFixed(2)));for(const e of caps){if(Math.abs(sc-1)<.01)delete e.scale;else e.scale=sc}done.push(big?'bigger':'smaller')}
+ const font=/\bserif\b/.test(p)&&!/\bsans\b/.test(p)?'serif':/\bsans\b/.test(p)?'sans':/\b(script|handwrit\w*|cursive)\b/.test(p)?'script':/\b(mono|monospace|typewriter)\b/.test(p)?'mono':/\b(condensed|narrow)\b/.test(p)?'condensed':null;
+ if(font){next.style.font=font;for(const e of caps)e.font=font;done.push(`${font} font`)}
+ if(!done.length)return false;
+ const label=`Captions ${done.join(', ')}`;checkpoint(label);state.template=window.ReplotreTemplateCatalog?.sanitize(next)||next;window.ReplotreTemplates?.invalidate?.();queueSave();refreshAll();window.ReplotreTemplates?.rerender?.();state.lastTouched='text';
+ state.messages.push({role:'agent',text:`Updated your ${tpl.name} captions: ${done.join(', ')}. Say “undo” to go back.`,ops:[{type:'template_style',summary:`${tpl.name}: ${done.join(', ')}`}],undoLen:state.history.length,undoSeq:state.histSeq});return true}
 function removeAllCaptions(prompt){const caps=state.texts.filter(t=>t.kind==='caption'),tpl=state.template,tplCaps=!!tpl?.elements?.some(e=>e.type==='captions');
  if(!caps.length&&!tplCaps){state.messages.push({role:'agent',text:'There are no captions to remove.',info:true,suggest:state.clips.some(c=>c.kind==='video')?['Add captions from my speech']:null});return}
  const op={type:'captions_clear',texts:caps.length,template:tplCaps,summary:[caps.length?`Removed ${caps.length} caption${caps.length===1?'':'s'}`:'',tplCaps?`${caps.length?'and':'Removed'} the ${tpl.name} caption style`:''].filter(Boolean).join(' ')};
@@ -1718,6 +1742,7 @@ async function sendPrompt(message,direct=null){
   if(direct?.ops){setStatus(direct.status||'Analyzing your footage…');await window.ReplotreIntelligence?.preparePrompt?.(prompt);setStatus('Applying to your timeline…');
    const r=await window.ReplotreCloud.direct({operations:direct.ops});const n=state.texts.filter(t=>t.kind==='caption').length;
    state.messages.push(r.changed?{role:'agent',text:direct.done?direct.done(n):r.message,ops:direct.ops.map(o=>({...o,summary:direct.label}))}:{role:'agent',text:r.message||'Nothing changed.',info:true});return}
+  if(!fu&&splitSteps(prompt).length===1&&templateCaptionEdit(prompt))return;
   if(!fu&&CAPTION_REMOVAL.test(prompt)&&splitSteps(prompt).length===1&&!CAPTION_SCOPE.test(prompt.replace(/\b(?:from|in|on|off)\s+(?:the|my|this|our)?\s*(?:whole\s+)?(?:video|clip|timeline|project|reel|edit)\b/gi,''))){removeAllCaptions(prompt);return}
   const footage=FOOTAGE_INTENT.test(prompt)&&!CAPTION_REMOVAL.test(prompt);
   if(cloud&&!fu&&(footage||pronounMisfire(prompt)||AI_FIRST.test(prompt)||PLAN_ASK.test(prompt)||/\bmy (?:own )?style\b/i.test(prompt)||lengthAsk(prompt)||AI_QUESTION.test(prompt)||!localUnderstands(prompt))&&await runAI()){}else{
