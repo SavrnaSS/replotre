@@ -335,6 +335,8 @@ function captionGroups(e){let g=groupCache.get(e);if(g)return g;g=[];let cur=nul
  if(!g.length&&e.text){const words=e.text.split(/\s+/).filter(Boolean),step=e.duration/Math.max(1,words.length);for(let i=0;i<words.length;i+=4){const ws=words.slice(i,i+4).map((x,k)=>[x,e.start+(i+k)*step,step*.9]);g.push({start:ws[0][1],end:ws.at(-1)[1]+step,words:ws})}}
  groupCache.set(e,g);return g}
 
+// Captions dragged sideways on the preview store their centre (x, 0–1): the whole caption shifts, in preview and export alike.
+{const draw=R.captions;R.captions=function(c,e,lt,info){if(!Number.isFinite(e.x)||Math.abs(e.x-.5)<1e-3)return draw.call(this,c,e,lt,info);c.save();c.translate((e.x-.5)*info.w,0);try{return draw.call(this,c,e,lt,info)}finally{c.restore()}}}
 /* ---------- Frame composition ---------- */
 const BEHIND_OK=new Set(['headline','keyword','glassCard','phoneCard']);
 function active(t,info){return t.elements.filter(e=>info.time>=e.start&&info.time<e.start+e.duration)}
@@ -712,7 +714,7 @@ function currentWords(t){const out=[];for(const e of t?.elements||[])if(e.type==
 function swapInstance(id){const d=Catalog.get(id),cur=E().template.get(),words=currentWords(cur);if(!d||!words.length)return null;
  const inst=Catalog.build(id,{...timelineCtx(),words});if(!inst)return null;
  // a height you dragged the captions to carries over to the new style
- const y=cur?.elements?.find(e=>e.type==='captions'&&Number.isFinite(e.y))?.y;if(y!=null)for(const e of inst.elements)if(e.type==='captions')e.y=y; return inst}
+ const ce=cur?.elements?.find(e=>e.type==='captions');for(const e of inst.elements)if(e.type==='captions'){if(Number.isFinite(ce?.y))e.y=ce.y;if(Number.isFinite(ce?.x))e.x=ce.x} return inst}
 function gradeIsTemplate(cur){const g=cur?.grade||{brightness:100,contrast:100,saturation:100,warmth:0};const clips=E().snapshot?.()?.clips||[];return clips.every(c=>(c.brightness??100)===g.brightness&&(c.contrast??100)===g.contrast&&(c.saturation??100)===g.saturation&&(c.warmth??0)===g.warmth)}
 function swapStyle(id){const d=Catalog.get(id),cur=E().template.get();if(!d)return;
  if(cur?.id===id){E().notify(`${d.name} is already your caption style`);return}
@@ -854,7 +856,7 @@ function mountSwatches(root){if(!root)return;SW.still=matchMedia('(prefers-reduc
  root.querySelectorAll('canvas.mt-cap[data-tpl]').forEach((cv,k)=>{if(SW.items.has(cv))return;const sp=swatchSpec(cv.dataset.tpl,cv.dataset.detail?'detail':!!cv.dataset.live);if(!sp)return;
   const it={cv,sp,state:SW.still?-1:0,visible:false,t0:performance.now()/1000-k*.37};SW.items.set(cv,it);SW.io.observe(cv);SW.ro.observe(cv);sizeSwatch(it)});
  if(!SW.timer&&SW.items.size)SW.timer=setInterval(tickSwatches,100)}
-window.ReplotreTemplates={designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},renderActive,openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
+window.ReplotreTemplates={captionPhrases:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];for(const e of t.elements||[])if(e.type==='captions')for(const g of captionGroups(e))out.push({start:g.start,end:Math.max(g.end,g.start+.2),text:g.words.map(w=>w[0]).join(' ')});return out.sort((a,b)=>a.start-b.start)},designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},renderActive,openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
  workspace:()=>({filter:ui.filter,query:ui.query,view:ui.view}),
  restoreWorkspace:settings=>{const s=window.ReplotreWorkspaceState?.sanitize({templates:settings}).templates;if(s){ui.filter=s.filter;ui.query=s.query;ui.view=s.view}},
  invalidate:()=>{templateRevision++},rerender,_paintPreview:paintPreview,_previewInstance:previewInstance};

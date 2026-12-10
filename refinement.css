@@ -2226,3 +2226,12 @@ body.is-dragging-style .is-style-drop {outline:2px solid #f0b981 !important;back
 .tpl-drop-hint span {font-size:10.5px;color:#c9a37d;}
 :root[data-theme="light"] .tpl-drop-hint {background:#fffffff2;border-color:#e9c9a4;color:#2c2925;box-shadow:0 10px 30px #0002;}
 :root[data-theme="light"] .tpl-drop-hint span {color:#8a5a2b;}
+
+/* Style captions (template) on T1: tinted with the style's accent, with the style name on the first phrase */
+.track-area .tpl-cap-clip {background:linear-gradient(180deg,color-mix(in srgb,var(--acc,#e2ab77) 28%,#26282a),color-mix(in srgb,var(--acc,#e2ab77) 16%,#1e2022));border-color:color-mix(in srgb,var(--acc,#e2ab77) 55%,transparent);cursor:pointer;}
+.track-area .tpl-cap-clip:hover {filter:brightness(1.15);}
+.track-area .tpl-cap-clip .clip-label {color:#f4f1ea;}
+.tpl-cap-badge {position:relative;z-index:2;flex:none;margin-left:5px;padding:1px 5px;border-radius:4px;background:var(--acc,#e2ab77);color:#121314;font:700 8.5px/1.4 var(--font-mono);font-style:normal;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;}
+.track-area .tpl-cap-clip:has(.tpl-cap-badge) {gap:0;}
+:root[data-theme="light"] .track-area .tpl-cap-clip {background:color-mix(in srgb,var(--acc,#e2ab77) 22%,#fff);}
+:root[data-theme="light"] .track-area .tpl-cap-clip .clip-label {color:#2c2925;}
