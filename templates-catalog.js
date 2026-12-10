@@ -5,7 +5,9 @@
 (function(root){
 'use strict';
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
-const ELEMENT_TYPES=['captions'];
+const ELEMENT_TYPES=['captions','scene'];
+// Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
+const SCENE_KINDS=['intro','player','search','line'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -16,7 +18,30 @@ const str=(v,max)=>String(v??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,'
 const pick=(v,list,d)=>list.includes(v)?v:d;
 const round=n=>Math.round(n*1000)/1000;
 
+/* ---------- Themes: versioned edit recipes ----------
+   A theme is authored once as data (palette, type, caption design, scene components and the rules that place them)
+   and bound to the creator's own footage and timed words each time it is applied. Nothing from a reference video is
+   stored: every caption, label and claim comes from the project's transcript. Future themes use this same shape. */
+const THEME_RECIPES={
+ 'lavender-editorial':{version:1,
+  palette:{violet:'#8b5cf6',violetDeep:'#6d3ef0',lilac:'#c9b8ff',paper:'#fbfaff',ink:'#1d1a24',charcoal:'#17161b'},
+  type:{caption:'sans',display:'sans'},
+  captions:{design:'editorial',position:'center',maxWords:4},
+  scenes:{
+   intro:{dur:.55},
+   // a concrete action becomes a graphic: the presenter keeps moving inside a small player (watching) or a search field (searching)
+   action:{player:/^(watch(?:ing|ed)?|videos?|youtube|tutorials?|reels?|scroll(?:ing|ed)?|stream(?:ing)?|clips?|shows?|vlogs?|dekh(?:na|te|ti|ta)?|dekho)$/i,
+    search:/^(search(?:ing|ed)?|googl(?:e|ing|ed)|look(?:ing)?|find(?:ing)?|answers?|research(?:ing)?|dhundh(?:na|te|ta|ti)?|khoj(?:na)?)$/i,minAt:1.2,dur:3.6},
+   line:{cue:/^(time|hours?|minutes?|days?|weeks?|months?|years?|progress|percent|%|growth|steps?|level|waqt|samay|ghante|din|saal)$/i,dur:1.5,maxShare:.45}
+  }}
+};
+
 const TEMPLATES=[
+ {id:'lavender-editorial',name:'Lavender Editorial',tag:'Theme',ratio:'9:16',desc:'An editorial reel: compact white captions with violet key words, your footage shrinking into a player when you mention watching or searching, and a time line that tracks your words.',caption:'pill',design:'editorial',theme:'lavender-editorial',
+  thumb:{bg:'linear-gradient(160deg,#7c4dff,#2a1a5e)',word:'my time',kicker:'to spend all of',font:'sans'},
+  needsSubject:false,
+  style:{accent:'#8b5cf6',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.18,grain:0,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
+  grade:{brightness:101,contrast:104,saturation:98,warmth:-4}},
  {id:'interview-glow',name:'Lime Pop',tag:'',ratio:'9:16',desc:'Bold white captions with a lime pill that pops onto the key word of every line.',caption:'pill',design:'pop',
   thumb:{bg:'linear-gradient(160deg,#3f5a12,#0d1206)',word:'FOLLOWERS',kicker:'I ONLY HAVE',font:'sans'},
   needsSubject:false,
@@ -106,8 +131,29 @@ function captionWords(ctx,start=0,end=ctx.duration){
 }
 const el=(type,start,duration,extra={})=>({type,start:round(Math.max(0,start)),duration:round(Math.max(.3,duration)),...extra});
 
+/* Binding a theme to a timeline: scenes are anchored to the speaker's own words, never to fixed reference times.
+   Each component is optional; nothing is placed when the transcript doesn't give it a real reason to appear. */
+const cleanW=w=>String(w||'').toLowerCase().replace(/[^\p{L}\p{N}%'’-]/gu,'');
+function phraseAround(words,i,max=3){const out=[];for(let k=i;k<words.length&&out.length<max;k++){const w=String(words[k].w).replace(/[.,!?;:]+$/,'');if(!w)break;out.push(w);if(/[.,!?;:]$/.test(words[k].w))break}return out}
+function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx.words||[],D=ctx.duration,S=R.scenes,out=[];
+ out.push(el('scene',0,Math.min(S.intro.dur,D),{kind:'intro',theme:id}));
+ // one action graphic: the first concrete "watching"/"searching" moment after the opening line
+ const busy=[[0,S.intro.dur]],free=(a,b)=>busy.every(([x,y])=>b<=x||a>=y);
+ for(let i=0;i<W.length;i++){const w=cleanW(W[i].w),t=W[i].t;if(t<S.action.minAt||t>D-2.2)continue;const kind=S.action.player.test(w)?'player':S.action.search.test(w)?'search':null;if(!kind)continue;
+  const a=Math.max(0,t-.15),b=Math.min(D-.4,a+S.action.dur);if(b-a<1.6||!free(a,b))continue;
+  // label: the words the speaker says from the action word (e.g. "Watching Videos"); the strongest of them is emphasised
+  const nxt=W[i+1]&&!/[.,!?;:]$/.test(W[i].w)?cleanW(W[i+1].w):'',label=[String(W[i].w).replace(/[.,!?;:]+$/,'')];if(nxt&&nxt.length>=3&&!STOP.has(nxt)&&!S.action.search.test(nxt))label.push(String(W[i+1].w).replace(/[.,!?;:]+$/,''));
+  const strong=label.filter(x=>cleanW(x).length>=4&&!STOP.has(cleanW(x))).at(-1)||label.at(-1);
+  // a following "looking for/searching for" phrase becomes the second beat (the strip)
+  let sub='';for(let k=i+label.length;k<W.length&&W[k].t<b-.8;k++){if(S.action.search.test(cleanW(W[k].w))){sub=phraseAround(W,k,4).join(' ');break}}
+  out.push(el('scene',a,b-a,{kind,theme:id,text:label.join(' '),emphasis:strong?[cleanW(strong)]:[],sub}));busy.push([a,b]);break}
+ // the line-and-dot cue on a time/progress/quantity word in the first part of the video
+ for(let i=0;i<W.length;i++){const w=cleanW(W[i].w),t=W[i].t;if(!S.line.cue.test(w)||t>D*S.line.maxShare||t<.4)continue;const a=Math.max(S.intro.dur,t-.9),next=Math.min(...busy.map(([x])=>x).filter(x=>x>a),D),b=Math.min(D,t+.6,next-.05);if(b-a<.8||!free(a,b))continue;
+  out.push(el('scene',a,b-a,{kind:'line',theme:id,emphasis:[w]}));busy.push([a,b]);break}
+ return out}
+
 /** Every template is one caption track over the whole timeline, styled by the template; emphasis = the clip's key words. */
-function captionTrack(tpl,ctx){const D=ctx.duration;return [el('captions',0,D,{variant:tpl.caption||'pill',...(tpl.design?{design:tpl.design}:{}),emphasis:keywordsFrom(ctx,10),position:tpl.ratio==='16:9'?'bottom':'lower',words:captionWords(ctx)})]}
+function captionTrack(tpl,ctx){const D=ctx.duration,R=tpl.theme&&THEME_RECIPES[tpl.theme];return [el('captions',0,D,{variant:tpl.caption||'pill',...(tpl.design?{design:tpl.design}:{}),emphasis:keywordsFrom(ctx,10),position:R?R.captions.position:tpl.ratio==='16:9'?'bottom':'lower',words:captionWords(ctx)})]}
 
 /* ---------- Validation ---------- */
 function sanitizeStyle(s,base){s=s&&typeof s==='object'?s:{};base=base||TEMPLATES[0].style;
@@ -117,7 +163,7 @@ function sanitizeStyle(s,base){s=s&&typeof s==='object'?s:{};base=base||TEMPLATE
   font:pick(s.font,FONTS,base.font),accentFont:pick(s.accentFont,FONTS,base.accentFont)}}
 function sanitizeGrade(g,base){g=g&&typeof g==='object'?g:{};base=base||{brightness:100,contrast:100,saturation:100,warmth:0};
  return {brightness:Math.round(num(g.brightness,60,140,base.brightness)),contrast:Math.round(num(g.contrast,60,140,base.contrast)),saturation:Math.round(num(g.saturation,0,180,base.saturation)),warmth:Math.round(num(g.warmth,-60,60,base.warmth))}}
-const DESIGNS=['pop','jump','slab','karaoke','sticker','tall','neon','single','marker','soft','type','cinema','clean','bubble'];
+const DESIGNS=['pop','jump','slab','karaoke','sticker','tall','neon','single','marker','soft','type','cinema','clean','bubble','editorial'];
 function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.includes(e.type))return null;
  const start=num(e.start,0,limit,0),duration=num(e.duration,.3,Math.max(.3,limit-start||.3),3);
  const out={id:str(e.id,60)||`tpl_${i}_${e.type}`,type:e.type,start:round(start),duration:round(duration),text:str(e.text,160),sub:str(e.sub,90),
@@ -128,6 +174,7 @@ function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.i
  if(Number.isFinite(e.x))out.x=round(Math.min(.85,Math.max(.15,e.x)));
  if(Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3)out.scale=round(Math.min(1.8,Math.max(.6,e.scale)));
  if(typeof e.font==='string'&&FONTS.includes(e.font))out.font=e.font;
+ if(out.type==='scene'){if(!SCENE_KINDS.includes(e.kind))return null;out.kind=e.kind;out.theme=THEME_RECIPES[e.theme]?e.theme:'lavender-editorial';if(e.off===true)out.off=true;if(e.edited===true)out.edited=true}
  if(out.type==='keyword'&&out.items.length){const strong=out.items.filter(x=>{const w=String(x).toLowerCase().replace(/[^a-z0-9'’-]/g,'');return w.length>=3&&!STOP.has(w)});if(strong.length)out.items=strong}
  if(Array.isArray(e.beats))out.beats=e.beats.filter(t=>typeof t==='number'&&Number.isFinite(t)&&t>=0&&t<=3600).slice(0,200).map(round);
  if(Array.isArray(e.words))out.words=e.words.filter(w=>Array.isArray(w)&&(w.length===3||w.length===4)&&typeof w[1]==='number'&&typeof w[2]==='number'&&Number.isFinite(w[1])&&Number.isFinite(w[2])).slice(0,600).map(w=>{const o=[str(w[0],40),round(Math.max(0,w[1])),round(num(w[2],.02,10,.3))];if(w[3]===1)o.push(1);return o});// a 4th value of 1 marks the last word of a line the user edited
@@ -136,15 +183,18 @@ function sanitize(t){
  if(t===null||t===undefined)return null;if(typeof t!=='object'||Array.isArray(t))return null;
  const base=TEMPLATES.find(x=>x.id===t.id);
  const elements=(Array.isArray(t.elements)?t.elements:[]).slice(0,24).map((e,i)=>sanitizeElement(e,i,3600)).filter(Boolean);
- return {id:base?base.id:'custom',name:str(t.name,60)||base?.name||'Custom look',style:sanitizeStyle(t.style,base?.style),grade:sanitizeGrade(t.grade,base?.grade),elements,
-  engine:pick(t.engine,['claude','local'],'local'),brief:str(t.brief,400),needsSubject:false}}
+ const out={id:base?base.id:'custom',name:str(t.name,60)||base?.name||'Custom look',style:sanitizeStyle(t.style,base?.style),grade:sanitizeGrade(t.grade,base?.grade),elements,
+  engine:pick(t.engine,['claude','local'],'local'),brief:str(t.brief,400),needsSubject:false};
+ // which theme recipe (and version) laid out the scene elements, so a reapply can update them in place
+ const th=t.theme&&typeof t.theme==='object'&&THEME_RECIPES[t.theme.id]?t.theme:null;if(th)out.theme={id:th.id,version:Math.round(num(th.version,1,999,1))};
+ return out}
 
 /** Lay a template out against the timeline context: {duration, title, words:[{w,t,d}], beats:[t], scenes:[t], script}. */
 function build(id,ctx){const tpl=TEMPLATES.find(x=>x.id===id);if(!tpl)return null;
  const c={duration:Math.max(1,num(ctx?.duration,1,3600,10)),title:ctx?.title||'',words:Array.isArray(ctx?.words)?ctx.words:[],beats:Array.isArray(ctx?.beats)?ctx.beats:[],scenes:Array.isArray(ctx?.scenes)?ctx.scenes:[],script:ctx?.script||''};
- const elements=captionTrack(tpl,c).filter(e=>e.start<c.duration).map(e=>({...e,duration:Math.min(e.duration,c.duration-e.start)}));
- return sanitize({id,name:tpl.name,style:tpl.style,grade:tpl.grade,elements,engine:'local',needsSubject:tpl.needsSubject})}
+ const elements=[...captionTrack(tpl,c),...(tpl.theme?bindTheme(tpl.theme,c):[])].filter(e=>e.start<c.duration).map(e=>({...e,duration:Math.min(e.duration,c.duration-e.start)}));
+ return sanitize({id,name:tpl.name,style:tpl.style,grade:tpl.grade,elements,engine:'local',needsSubject:tpl.needsSubject,...(tpl.theme?{theme:{id:tpl.theme,version:THEME_RECIPES[tpl.theme].version}}:{})})}
 
-const api={TEMPLATES,ELEMENT_TYPES,FONTS,POSITIONS,VARIANTS,DESIGNS,build,sanitize,sanitizeElement,keywordsFrom,captionWords,beatsIn,get:id=>TEMPLATES.find(t=>t.id===id)||null};
+const api={TEMPLATES,THEME_RECIPES,SCENE_KINDS,bindTheme,ELEMENT_TYPES,FONTS,POSITIONS,VARIANTS,DESIGNS,build,sanitize,sanitizeElement,keywordsFrom,captionWords,beatsIn,get:id=>TEMPLATES.find(t=>t.id===id)||null};
 root.ReplotreTemplateCatalog=api;
 })(typeof globalThis!=='undefined'?globalThis:window);

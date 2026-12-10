@@ -2313,3 +2313,7 @@ body.is-cap-editing #previewOverlay .po-bar {opacity:0;pointer-events:none;}
 }
 :root[data-theme="light"] .toast {background:rgba(255,255,255,.96);}
 :root[data-theme="light"] .toast.has-action .toast-btn {color:#9a5f2a;background:#e2ab7726;border-color:#e2ab7780;}
+.ex-scene-note {margin:0 0 12px;padding:9px 12px;border-radius:10px;border:1px solid #8b5cf655;background:#8b5cf61a;color:#d9ccff;font-size:12px;line-height:1.45;}
+:root[data-theme="light"] .ex-scene-note {color:#4b2fa6;background:#8b5cf614;}
+.tpl-el-check {display:flex!important;flex-direction:row!important;align-items:center;gap:8px;font-size:12.5px;}
+.tpl-el-check input {width:16px;height:16px;accent-color:var(--accent,#e2ab77);}

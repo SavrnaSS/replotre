@@ -15,7 +15,8 @@ const analyses=()=>new Map([['m1',{hasAudio:true,beats:[2.5,3,3.5,11,12],scenes:
 test('every catalog template builds a valid, renderable instance', ()=>{
  for(const t of Catalog.TEMPLATES){
   const inst=Catalog.build(t.id,{duration:12,title:'Hello there',words:[{w:'consistency',t:1,d:.4}],beats:[.5,1,1.5]});
-  assert.equal(inst.elements.length,1,t.id);assert.equal(inst.elements[0].type,'captions');assert.equal(inst.needsSubject,false);
+  const caps=inst.elements.filter(e=>e.type==='captions');assert.equal(caps.length,1,t.id);assert.equal(inst.elements[0].type,'captions');assert.equal(inst.needsSubject,false);
+  if(!t.theme)assert.equal(inst.elements.length,1,t.id);
   for(const e of inst.elements){assert.ok(Catalog.ELEMENT_TYPES.includes(e.type));assert.ok(e.start>=0&&e.start<12);assert.ok(e.start+e.duration<=12.001,`${t.id} ${e.type} overruns`)}
   assert.deepEqual(Catalog.sanitize(inst),inst,'sanitize is idempotent');
  }
@@ -98,4 +99,26 @@ test('MP4 caption overlay: only well-formed PNG strips that fit the frame are ac
  assert.throws(()=>parseCaptionOverlay({x:10,y:400,w:300,h:120,images:[Buffer.from('not a png at all, really not a png at all, nope nope nope nope nope').toString('base64')],segments:[]},size),/Invalid caption image/);
  assert.throws(()=>parseCaptionOverlay({x:10,y:400,w:300,h:120,images:[png(300,120)],segments:[[2,1,0]]},size),/timing/);
  assert.throws(()=>parseCaptionOverlay({x:10,y:400,w:300,h:120,images:[png(300,120)],segments:[[0,1,5]]},size),/timing/,'image index must exist');
+});
+
+const timed=(text,step=.4)=>text.split(' ').map((w,i)=>({w,t:+(.3+i*step).toFixed(2),d:step*.85}));
+test('Lavender Editorial binds its scenes to the speaker’s own words',()=>{
+ const a=Catalog.build('lavender-editorial',{duration:20,words:timed('And I know this because I used to spend all of my time watching videos looking for an answer this video will help you skip the mistakes')});
+ const sc=a.elements.filter(e=>e.type==='scene');assert.deepEqual(a.theme,{id:'lavender-editorial',version:1});
+ assert.deepEqual(sc.map(e=>e.kind).sort(),['intro','line','player']);
+ const player=sc.find(e=>e.kind==='player');assert.equal(player.text,'watching videos');assert.equal(player.sub,'looking for an answer');assert.deepEqual(player.emphasis,['videos']);
+ const line=sc.find(e=>e.kind==='line');assert.ok(line.start+line.duration<=player.start+1e-6,'scenes never overlap');
+ assert.equal(a.elements.find(e=>e.type==='captions').design,'editorial');
+ // Hinglish stays as spoken; a search verb gives the search card
+ const b=Catalog.build('lavender-editorial',{duration:20,words:timed('Main bahut time waste karta tha phir maine search kiya aur answer mil gaya')});
+ assert.equal(b.elements.find(e=>e.kind==='search')?.text,'search');
+ // no concrete action or time cue: only the opening sweep, no invented graphics
+ const c=Catalog.build('lavender-editorial',{duration:12,words:timed('The secret is consistency and nothing else matters')});
+ assert.deepEqual(c.elements.filter(e=>e.type==='scene').map(e=>e.kind),['intro']);
+ // without a transcript nothing is placed from demo content
+ const d=Catalog.build('lavender-editorial',{duration:12,words:[]});assert.equal(d.elements.find(e=>e.type==='captions').words.length,0);
+ assert.ok(!d.elements.some(e=>e.text));
+ // sanitize keeps scene fields and drops unknown kinds
+ const s=Catalog.sanitize({...a,elements:[...a.elements,{type:'scene',kind:'hack',start:0,duration:1},{...player,off:true}]});
+ assert.equal(s.elements.filter(e=>e.kind==='hack').length,0);assert.equal(s.elements.at(-1).off,true);assert.deepEqual(Catalog.sanitize(a),a);
 });

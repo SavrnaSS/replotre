@@ -1105,6 +1105,9 @@ html[data-theme="light"],:root[data-theme="light"] body{background:var(--bg);col
 }
 :root[data-theme="light"][data-theme="light"] .toast{background:#171614f5}
 :root[data-theme="light"][data-theme="light"] .toast.has-action .toast-btn{color:#9a5f2a;background:#905b2326;border-color:#905b2380}
+:root[data-theme="light"] .ex-scene-note{border:1px solid #8b5cf655;background:#8b5cf61a;color:#6d608f}
+:root[data-theme="light"][data-theme="light"] .ex-scene-note{color:#c0bfe3;background:#8b5cf614}
+:root[data-theme="light"] .tpl-el-check input{accent-color:var(--accent,#905b23)}
 /* ---- cloud.css ---- */
 :root[data-theme="light"] .cloud-account-btn{border:1px solid #e5e1dc;background:#f3eeea;color:#1e1d1b}
 :root[data-theme="light"] .cloud-account-btn:hover{background:#eae5e0;border-color:#b7b3ae}

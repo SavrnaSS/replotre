@@ -239,7 +239,8 @@ const CAP_DESIGNS={
  type:{label:'Typewriter',case:'sentence',font:'mono',weight:700,text:'shadow',hi:'underline',motion:'wipe',reveal:'letter',size:.86},
  cinema:{label:'Subtitle bar',case:'sentence',font:'sans',weight:600,text:'plain',line:'bar',hi:'text',size:.8},
  clean:{label:'Fine outline',case:'sentence',font:'sans',weight:700,text:'shadow',hi:'outline',motion:'pop',size:.92},
- bubble:{label:'Chat bubble',case:'sentence',font:'sans',weight:800,text:'dark',line:'bubble',hi:'pill',motion:'pop',size:.9}
+ bubble:{label:'Chat bubble',case:'sentence',font:'sans',weight:800,text:'dark',line:'bubble',hi:'pill',motion:'pop',size:.9},
+ editorial:{label:'Editorial',case:'none',font:'sans',weight:600,text:'shadow',hi:'text',motion:'fade',size:.72,heroBreak:true}
 };
 const BOXY=new Set(['pill','box','tag','invert','outline']);
 function designFor(e){return CAP_DESIGNS[e.design]||(e.variant==='pillword'?CAP_DESIGNS.jump:CAP_DESIGNS.pop)}
@@ -252,7 +253,30 @@ function editPulse(replay){EDIT.touched=performance.now();clearTimeout(EDIT.hold
  if(!replay||E()?.isPlaying?.()||matchMedia('(prefers-reduced-motion: reduce)').matches)return;const first=editPhase()>=1;EDIT.pulse=performance.now();
  if(first){const tick=()=>{E()?.redraw?.();if(editPhase()<1)requestAnimationFrame(tick)};requestAnimationFrame(tick)}}
 const ALT_WEIGHT={sans:900,serif:700,condensed:400,script:400,mono:700};
-function pillCaption(c,e,g,info){const D=designFor(e),{w,h}=info,s=info.template.style,emph=new Set(e.emphasis),follow=!!D.follow;
+/* Editorial captions (Lavender Editorial): compact white words that appear as they are spoken, the key word on its own
+   line, larger and in the accent colour. Natural case, so English, Hindi and Hinglish read exactly as spoken. */
+function editorialCaption(c,e,g,info){const {w,h}=info,s=info.template.style,emph=new Set(e.emphasis),t=info.time,settle=!!info.exporting||!info.playing;
+ const kind=FONT_STACK[e.font]?e.font:'sans',tidy=x=>String(x).replace(/[,;:"“”]+$/g,'').replace(/^["“]+/,'');
+ const words=g.words.map(([wd,ws,d])=>({label:tidy(wd),ws,d})).filter(x=>x.label);if(!words.length)return;
+ const pi=words.length>1?heroIndex(g.words,emph):0,unit=Math.min(w,h*.75)*.06*(info.capScale||1),big=unit*1.42;
+ const fS=sz=>font(kind,sz,{weight:600}),fB=sz=>font(kind,sz,{weight:700});
+ const L1=pi>0?words.slice(0,pi):[],L2=pi>=0?words.slice(pi):words;const lines=[L1,L2].filter(l=>l.length);
+ const maxW=w*.86,gap=unit*.28;let k=1;
+ const measure=()=>lines.map(l=>{let x=0;return l.map((it,j)=>{const hero=words.indexOf(it)===pi;c.font=hero?fB(big*k):fS(unit*k);const ww=c.measureText(it.label).width;const o={it,x,ww,hero};x+=ww+gap*k;return o})});
+ let L=measure();const widest=()=>Math.max(...L.map(l=>{const z=l.at(-1);return z.x+z.ww}));if(widest()>maxW){k=maxW/widest()*.98;L=measure()}
+ const lh=[unit*1.3*k,big*1.18*k],heights=lines.map((l,i)=>lines.length===2?lh[i]:(l.some(o=>words.indexOf(o)===pi)?lh[1]:lh[0])),total=heights.reduce((a,b)=>a+b,0);
+ let top=h*(posY(e)??.5)-total/2;top=Math.max(unit,Math.min(top,h-unit-total));
+ c.save();c.textBaseline='middle';c.textAlign='left';const endT=words.at(-1).ws+words.at(-1).d;c.globalAlpha*=1-clamp((t-endT-.05)/.12);
+ let y=top;L.forEach((l,li)=>{const lw=l.at(-1).x+l.at(-1).ww,x0=w/2-lw/2,yy=y+heights[li]/2;
+  for(const o of l){const a=settle?(t>=o.it.ws-.04?1:0):ease((t-o.it.ws+.04)/.14);if(a<=0)continue;c.save();c.globalAlpha*=a;const dy=(1-a)*unit*.35;
+   c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=unit*.4;c.shadowOffsetY=unit*.05;
+   if(o.hero){c.font=fB(big*k);const gr=c.createLinearGradient(x0+o.x,0,x0+o.x+o.ww,0);gr.addColorStop(0,s.accent);gr.addColorStop(1,mixHex(s.accent,'#ffffff',.35));c.fillStyle=gr}
+   else{c.font=fS(unit*k);c.fillStyle=s.ink||'#ffffff'}
+   c.fillText(o.it.label,x0+o.x,yy+dy);c.restore()}
+  y+=heights[li]});
+ c.restore()}
+const mixHex=(a,b,k)=>{const p=x=>[parseInt(x.slice(1,3),16),parseInt(x.slice(3,5),16),parseInt(x.slice(5,7),16)];try{const A=p(a),B=p(b);return `rgb(${A.map((v,i)=>Math.round(v+(B[i]-v)*k)).join(',')})`}catch{return a}};
+function pillCaption(c,e,g,info){if(e.design==='editorial')return editorialCaption(c,e,g,info);const D=designFor(e),{w,h}=info,s=info.template.style,emph=new Set(e.emphasis),follow=!!D.follow;
  let t=info.time;if(!info.playing&&!info.exporting){const k=editPhase();if(k<1)t=g.start-.02+(t-g.start+.02)*ease(k)}
  // The Font picker overrides the design's own typeface; the design keeps its weight/italic only with its own face.
  const kind=FONT_STACK[e.font]?e.font:(D.font||'sans'),own=kind===(D.font||'sans'),caseMode=kind==='script'&&D.case==='upper'?'sentence':D.case;
@@ -335,8 +359,54 @@ function captionGroups(e){let g=groupCache.get(e);if(g)return g;g=[];let cur=nul
  if(!g.length&&e.text){const words=e.text.split(/\s+/).filter(Boolean),step=e.duration/Math.max(1,words.length);for(let i=0;i<words.length;i+=4){const ws=words.slice(i,i+4).map((x,k)=>[x,e.start+(i+k)*step,step*.9]);g.push({start:ws[0][1],end:ws.at(-1)[1]+step,words:ws})}}
  groupCache.set(e,g);return g}
 
+/* ---------- Theme scenes (Lavender Editorial) ----------
+   Drawn from the recipe's palette, never the caption style, so changing caption colours leaves the scenes intact.
+   The presenter keeps moving inside every graphic: the live source frame is redrawn into the card each frame. */
+const THEME_PAL=id=>Catalog.THEME_RECIPES?.[id]?.palette||{violet:'#8b5cf6',violetDeep:'#6d3ef0',lilac:'#c9b8ff',paper:'#fbfaff',ink:'#1d1a24',charcoal:'#17161b'};
+const COVER_SCENES=new Set(['player','search']);
+function drawPresenter(c,info,x,y,w,h,r,focus=.4){const W=info.w,H=info.h;c.save();rr(c,x,y,w,h,r);c.clip();
+ const k=Math.max(w/W,h/H),hv=h/k/2/H,fy=Math.min(1-hv,Math.max(hv,focus));c.translate(x+w/2,y+h/2);c.scale(k,k);c.translate(-W/2,-H*fy);
+ if(info.src&&info.geom){const g=info.geom;c.filter=info.filter&&info.filter!=='none'?info.filter:'none';if(g.flip){c.translate(W,0);c.scale(-1,1)}c.drawImage(info.src,0,0,g.iw,g.ih,g.flip?W-g.x-g.dw:g.x,g.y,g.dw,g.dh)}
+ else{const bg=c.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#3b2f7a');bg.addColorStop(1,'#120f24');c.fillStyle=bg;c.fillRect(0,0,W,H);let sil=silCache.get(`${W}x${H}`);if(!sil){sil=silhouette(W,H);silCache.set(`${W}x${H}`,sil)}c.drawImage(sil,0,0)}
+ c.restore()}
+function sceneLabel(c,e,P,x,y,size,a){const words=String(e.text||'').split(/\s+/).filter(Boolean);if(!words.length)return;const em=new Set(e.emphasis||[]);
+ const parts=words.map(wd=>{const hero=em.has(wd.toLowerCase().replace(/[^\p{L}\p{N}%'’-]/gu,''));c.font=font('sans',hero?size*1.3:size,{weight:hero?700:500});return {wd,hero,ww:c.measureText(wd).width}});
+ const gap=size*.3,total=parts.reduce((n,p)=>n+p.ww,0)+gap*(parts.length-1);let cx=x-total/2;c.save();c.globalAlpha*=a;c.textBaseline='alphabetic';c.textAlign='left';
+ for(const p of parts){c.font=font('sans',p.hero?size*1.3:size,{weight:p.hero?700:500});c.fillStyle=p.hero?P.violet:P.ink;c.fillText(p.wd,cx,y+(1-a)*size*.4);cx+=p.ww+gap}c.restore()}
+R.scene=function(c,e,lt,info){if(e.off)return;const {w,h}=info,P=THEME_PAL(e.theme),D=e.duration,t=lt;
+ if(e.kind==='intro'){const p=clamp(t/D),a=1-ease(p);if(a<=0)return;c.save();c.globalAlpha=a;
+  const band=(off,wid,fill)=>{c.beginPath();const x0=w*(-.6+p*1.9)+off*w;c.moveTo(x0,0);c.lineTo(x0+wid*w,0);c.lineTo(x0+wid*w-w*.55,h);c.lineTo(x0-w*.55,h);c.closePath();c.fillStyle=fill;c.fill()};
+  const vg=c.createLinearGradient(0,0,w,h);vg.addColorStop(0,P.violetDeep);vg.addColorStop(1,P.violet);c.fillStyle=vg;c.globalAlpha=a*(1-p);c.fillRect(0,0,w,h);c.globalAlpha=a;
+  band(-.15,.9,'rgba(255,255,255,.92)');band(.62,.08,'rgba(255,255,255,.65)');c.restore();return}
+ if(e.kind==='line'){const fade=Math.min(clamp(t/.18),clamp((D-t)/.18));if(fade<=0)return;const cap=info.template.elements.find(x=>x.type==='captions'),y=h*((posY(cap)??.5)+.075),x0=w*.2,x1=w*.8,p=easeInOut(clamp((t-.15)/(D-.4))),xd=x0+(x1-x0)*p;
+  c.save();c.globalAlpha=fade;c.lineCap='round';c.lineWidth=Math.max(1.5,w*.004);c.strokeStyle='rgba(255,255,255,.55)';c.beginPath();c.moveTo(x0,y);c.lineTo(x1,y);c.stroke();
+  const gr=c.createLinearGradient(x0,0,xd,0);gr.addColorStop(0,P.violetDeep);gr.addColorStop(1,P.lilac);c.strokeStyle=gr;c.lineWidth=Math.max(2,w*.006);c.beginPath();c.moveTo(x0,y);c.lineTo(xd,y);c.stroke();
+  c.shadowColor=P.violet;c.shadowBlur=w*.03;c.fillStyle='#ffffff';c.beginPath();c.arc(xd,y,w*.017,0,7);c.fill();c.shadowBlur=0;c.lineWidth=Math.max(1,w*.003);c.strokeStyle=P.lilac;c.beginPath();c.arc(xd,y,w*.026,0,7);c.stroke();c.restore();return}
+ if(!COVER_SCENES.has(e.kind))return;
+ // player/search: full frame → card on paper → (optional) thin strip with the follow-up line → portrait from the right → full frame
+ const IN=.45,OUT=.6,hasSub=!!e.sub&&D>3,stripAt=hasSub?D-OUT-1.25:Infinity,stripEnd=stripAt+.32;
+ const card={x:w*.07,y:h*.28,w:w*.86,h:h*.4},full={x:0,y:0,w,h},strip={x:w*.07,y:h*.5-h*.006,w:w*.86,h:h*.012},portrait={x:w*.3,y:h*.2,w:w*.4,h:h*.56};
+ const lerpR=(A,B,k)=>({x:A.x+(B.x-A.x)*k,y:A.y+(B.y-A.y)*k,w:A.w+(B.w-A.w)*k,h:A.h+(B.h-A.h)*k});
+ let paper=1,rect=card,rad=w*.035,show=true;
+ if(t<IN){const k=easeInOut(t/IN);paper=k;rect=lerpR(full,card,k);rad=w*.035*k}
+ else if(t>=stripAt&&t<stripEnd){rect=lerpR(card,strip,easeInOut((t-stripAt)/(stripEnd-stripAt)));rad=Math.min(w*.035,rect.h/2)}
+ else if(t>=stripEnd&&t<D-OUT){rect=strip;rad=strip.h/2}
+ else if(t>=D-OUT){const k=(t-(D-OUT))/OUT;if(k<.5){const q=easeInOut(k/.5);rect={...portrait,x:portrait.x+(w*1.05-portrait.x)*(1-q)};rad=w*.05;show=true}else{const q=easeInOut((k-.5)/.5);rect=lerpR(portrait,full,q);rad=w*.05*(1-q);paper=1-q}}
+ c.save();c.globalAlpha=paper;c.fillStyle=P.paper;c.fillRect(0,0,w,h);
+ // soft lavender corner shapes on the paper
+ c.globalAlpha=paper*.55;c.fillStyle=P.lilac;c.beginPath();c.ellipse(w*1.02,h*.02,w*.42,h*.16,0,0,7);c.fill();c.globalAlpha=paper*.35;c.beginPath();c.ellipse(-w*.05,h*1.0,w*.4,h*.14,0,0,7);c.fill();c.restore();
+ if(show&&rect.h>1){c.save();c.shadowColor='rgba(40,20,90,.28)';c.shadowBlur=w*.05;c.shadowOffsetY=w*.015;c.fillStyle='#fff';rr(c,rect.x,rect.y,rect.w,rect.h,rad);c.fill();c.restore();
+  if(rect.h>h*.03)drawPresenter(c,info,rect.x,rect.y,rect.w,rect.h,rad);else{c.save();const gr=c.createLinearGradient(rect.x,0,rect.x+rect.w,0);gr.addColorStop(0,P.violetDeep);gr.addColorStop(1,P.lilac);c.fillStyle=gr;rr(c,rect.x,rect.y,rect.w,rect.h,rad);c.fill();c.restore()}}
+ const labelA=t<IN?0:Math.min(ease((t-IN)/.3),t<stripAt?1:1-clamp((t-stripAt)/.15));
+ if(e.kind==='search'&&labelA>0){const by=card.y-h*.085,bh=h*.058;c.save();c.globalAlpha=labelA;c.fillStyle='#fff';c.shadowColor='rgba(40,20,90,.18)';c.shadowBlur=w*.04;rr(c,card.x,by,card.w,bh,bh/2);c.fill();c.shadowBlur=0;c.lineWidth=Math.max(1,w*.003);c.strokeStyle=P.lilac;c.stroke();
+  const ix=card.x+bh*.55,iy=by+bh/2;c.strokeStyle=P.violet;c.lineWidth=Math.max(1.5,w*.005);c.beginPath();c.arc(ix,iy-bh*.04,bh*.17,0,7);c.stroke();c.beginPath();c.moveTo(ix+bh*.12,iy+bh*.09);c.lineTo(ix+bh*.25,iy+bh*.22);c.stroke();
+  const txt=String(e.text||''),n=Math.ceil(txt.length*clamp((t-IN)/Math.max(.4,txt.length*.06)));c.font=font('sans',bh*.4,{weight:500});c.fillStyle=P.ink;c.textBaseline='middle';c.textAlign='left';c.fillText(txt.slice(0,n)+((t*2|0)%2&&n<txt.length?'|':''),ix+bh*.45,iy);c.restore()}
+ else if(labelA>0)sceneLabel(c,e,P,w/2,card.y+card.h+h*.07,w*.062,labelA);
+ if(hasSub&&t>=stripAt+.18&&t<D-OUT){const a=Math.min(ease((t-stripAt-.18)/.25),clamp((D-OUT-t)/.15));sceneLabel(c,{text:e.sub,emphasis:[String(e.sub).split(/\s+/).at(-1).toLowerCase().replace(/[^\p{L}\p{N}%'’-]/gu,'')]},P,w/2,h*.5-h*.03,w*.055,a)}
+};
+const easeInOut=t=>{t=clamp(t);return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2};
 // Captions dragged sideways on the preview store their centre (x, 0–1): the whole caption shifts, in preview and export alike.
-{const draw=R.captions;R.captions=function(c,e,lt,info){const dx=Number.isFinite(e.x)&&Math.abs(e.x-.5)>1e-3,sc=Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3;if(!dx&&!sc)return draw.call(this,c,e,lt,info);c.save();if(dx)c.translate((e.x-.5)*info.w,0);if(sc){const cx=info.w/2,cy=posY(e)*info.h;c.translate(cx,cy);c.scale(e.scale,e.scale);c.translate(-cx,-cy)}try{return draw.call(this,c,e,lt,info)}finally{c.restore()}}}
+{const draw=R.captions;R.captions=function(c,e,lt,info){if(info.template?.elements?.some(x=>x.type==='scene'&&!x.off&&COVER_SCENES.has(x.kind)&&info.time>=x.start+.3&&info.time<x.start+x.duration-.35))return;const dx=Number.isFinite(e.x)&&Math.abs(e.x-.5)>1e-3,sc=Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3;if(!dx&&!sc)return draw.call(this,c,e,lt,info);c.save();if(dx)c.translate((e.x-.5)*info.w,0);if(sc){const cx=info.w/2,cy=posY(e)*info.h;c.translate(cx,cy);c.scale(e.scale,e.scale);c.translate(-cx,-cy)}try{return draw.call(this,c,e,lt,info)}finally{c.restore()}}}
 /* ---------- Frame composition ---------- */
 const BEHIND_OK=new Set(['headline','keyword','glassCard','phoneCard']);
 function active(t,info){return t.elements.filter(e=>info.time>=e.start&&info.time<e.start+e.duration)}
@@ -411,7 +481,9 @@ function silhouette(w,h,tone='#151214'){const k=document.createElement('canvas')
  c.beginPath();c.ellipse(w*.5,h*.47,w*.13,h*.085,0,0,7);c.fill();c.beginPath();c.moveTo(w*.44,h*.53);c.lineTo(w*.56,h*.53);c.lineTo(w*.58,h*.6);c.bezierCurveTo(w*.86,h*.63,w*.95,h*.72,w*.98,h);c.lineTo(w*.02,h);c.bezierCurveTo(w*.05,h*.72,w*.14,h*.63,w*.42,h*.6);c.closePath();c.fill();
  const g=c.createLinearGradient(w*.3,0,w*.75,0);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(255,220,200,.14)');c.globalCompositeOperation='source-atop';c.fillStyle=g;c.fillRect(0,0,w,h);return k}
 const silCache=new Map();
-function previewInstance(def){const t=Catalog.build(def.id,{duration:8,title:def.thumb.kicker||'',words:[],beats:[0,.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,6,6.5,7,7.5],script:'make every moment count and keep showing up'});
+// Gallery motion preview only (never applied to a project): a neutral sample line so a theme's scenes can be seen.
+const THEME_SAMPLE='I used to spend all my time watching videos looking for an answer and now I skip the guesswork'.split(' ').map((w,i)=>({w,t:+(.6+i*.4).toFixed(2),d:.34}));
+function previewInstance(def){if(def.theme)return Catalog.build(def.id,{duration:8,words:THEME_SAMPLE.filter(w=>w.t<7.8)});const t=Catalog.build(def.id,{duration:8,title:def.thumb.kicker||'',words:[],beats:[0,.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,6,6.5,7,7.5],script:'make every moment count and keep showing up'});
  for(const e of t.elements){if((e.type==='headline'||e.type==='keyword')&&def.thumb.word){if(e.type==='keyword')e.items=[def.thumb.word.toUpperCase(),'BOLD','LOUD'];else e.text=def.thumb.word}if(e.type==='phoneCard'&&def.thumb.word&&def.id==='motion-deck')e.text=def.thumb.word}
  return t}
 function paintPreview(canvas,def,time,instance){const w=canvas.width,h=canvas.height,c=canvas.getContext('2d'),t=instance||previewInstance(def);c.save();c.clearRect(0,0,w,h);
@@ -448,9 +520,9 @@ function previewMarkup(d){const poster=PREVIEW_BASE+(d.preview?.poster||`${d.id}
  return `<img class="tpl-poster" src="${esc(poster)}" alt="" loading="lazy" decoding="async" width="360" height="640"><video class="tpl-video" data-tpl-video="${esc(d.id)}" data-src="${esc(video)}" poster="${esc(poster)}" muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video><span class="tpl-preview-progress" aria-hidden="true"><i></i></span>`}
 const PT_GLYPH='<span class="tpl-pt-ring" aria-hidden="true"></span><svg class="tpl-pt-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="tpl-pt-play" d="M7.6 4.6v14.8a1.2 1.2 0 0 0 1.84 1.02l11.6-7.4a1.2 1.2 0 0 0 0-2.04L9.44 3.58A1.2 1.2 0 0 0 7.6 4.6z"/><g class="tpl-pt-pause"><rect x="5.4" y="4.4" width="5" height="15.2" rx="1.6"/><rect x="13.6" y="4.4" width="5" height="15.2" rx="1.6"/></g></svg>';
 const ratioWord=r=>r==='16:9'?'Landscape':r==='4:5'?'Portrait':r==='1:1'?'Square':'Vertical';
-const applyLabel=(d,current)=>ui.busy===d.id?'<span class="tpl-spin"></span>Fitting…':current?'Re-apply':'Use';
+const applyLabel=(d,current)=>ui.busy===d.id?'<span class="tpl-spin"></span>Fitting…':d.theme?(current?'Re-apply · 0 Fuel':'Apply · 0 Fuel'):current?'Re-apply':'Use';
 /* Caption-style chip: the highlight in the template's own colour, so every card reads as a caption style. */
-const capKind=d=>d.caption==='pillword'?{tag:'WORD',label:'Each word',long:'Highlight on each spoken word'}:{tag:'KEY',label:'Key word',long:'Key word of each line highlighted'};
+const capKind=d=>d.theme?{tag:'THEME',label:'Theme',long:'Captions plus scenes timed to your words'}:d.caption==='pillword'?{tag:'WORD',label:'Each word',long:'Highlight on each spoken word'}:{tag:'KEY',label:'Key word',long:'Key word of each line highlighted'};
 function capChip(d,withLabel=true){const a=/^#[0-9a-f]{6}$/i.test(d.style?.accent||'')?d.style.accent:'#e2ab77',n=parseInt(a.slice(1),16),dark=(.299*(n>>16&255)+.587*(n>>8&255)+.114*(n&255))>150,k=capKind(d);
  return `<span class="tpl-cap" title="${esc(designLabel(d))} captions · ${esc(k.long)}"><i style="--a:${a};--ai:${dark?'#111':'#fff'}">${k.tag}</i>${withLabel?`<span>${esc(designLabel(d))}</span>`:''}</span>`}
 function designLabel(d){return CAP_DESIGNS[d?.design]?.label||'Captions'}
@@ -472,24 +544,25 @@ function activeMarkup(t){const types=Catalog.ELEMENT_TYPES;const s=t.style;const
  const fx=`<div class="tpl-ranges">${[['backdrop','Backdrop',100],['wash','Colour wash',100],['vignette','Vignette',100],['grain','Grain',100],['glow','Glow',100],['leak','Light leak',100],['letterbox','Letterbox',20]].map(([k,l,max])=>`<label class="tpl-range"><span>${l}</span><input type="range" min="0" max="${max}" value="${Math.round(s[k]*100)}" data-tpl-style="${k}" style="--fill:${(Math.round(s[k]*100)/max*100).toFixed(1)}%"><output>${Math.round(s[k]*100)}</output></label>`).join('')}</div>
   <div class="tpl-toggles"><label class="tpl-pill-check"><input type="checkbox" data-tpl-style="flicker" ${s.flicker?'checked':''}><span>Candle flicker</span></label><label class="tpl-pill-check"><input type="checkbox" data-tpl-style="scanlines" ${s.scanlines?'checked':''}><span>Scanlines</span></label></div>`;
  const els=`<ol class="tpl-els">${t.elements.map((e,i)=>elementMarkup(e,i)).join('')}</ol>
-  ${t.elements.some(e=>e.type==='captions')?'':`<label class="tpl-add"><span>${ico('plus')} Add captions</span><select data-tpl-action="add-element" aria-label="Add element"><option value="">Choose…</option>${types.map(x=>`<option value="${x}">${x.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase())}</option>`).join('')}</select></label>`}`;
+  ${t.elements.some(e=>e.type==='captions')?'':`<label class="tpl-add"><span>${ico('plus')} Add captions</span><select data-tpl-action="add-element" aria-label="Add element"><option value="">Choose…</option>${types.filter(x=>x!=='scene').map(x=>`<option value="${x}">${x.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase())}</option>`).join('')}</select></label>`}`;
  const refit=`<div class="tpl-refit"><textarea rows="2" maxlength="400" placeholder="Optional direction, e.g. highlight product names, softer colours" data-tpl-brief="refit">${esc(t.brief||'')}</textarea><button class="tpl-claude" type="button" data-tpl-action="refit" ${claudeReady()&&t.id!=='custom'&&!ui.busy?'':'disabled'}>${ui.busy&&ui.busy===t.id?'<span class="tpl-spin"></span>Refitting…':`${ico('sparkles')} Refine with AI`}</button>${claudeReady()?'':`<p class="tpl-hint">${esc(claudeHint())}</p>`}</div>`;
  return `<section class="tpl-active" aria-label="Captions in use">
  <div class="tpl-active-head">${d?`<span class="tpl-active-thumb tpl-active-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" data-live="1" aria-hidden="true"></canvas></span>`:`<span class="tpl-active-thumb tpl-active-custom">${ico('wand-sparkles')}</span>`}
   <div class="tpl-active-title"><span class="tpl-kicker">In use · ${esc(d?designLabel(d):(CAP_DESIGNS[t.elements.find(e=>e.type==='captions')?.design]?.label||'Custom'))}${t.engine==='claude'?' · AI':''}</span><strong>${esc(t.name)}</strong>${t.needsSubject?`<span class="tpl-seg" data-seg-status="${Seg.status}" title="${esc(segLabel())}">${esc(segShort())}</span>`:''}</div>
   <button class="tpl-icon" type="button" data-tpl-action="remove" title="Remove captions" aria-label="Remove captions">${ico('trash-2')}</button></div>
- ${txStripMarkup()}${section('look','Look',look)}${section('effects','Effects',fx)}${section('elements','Captions',els)}${claudeReady()&&t.id!=='custom'?section('refit','Refine with AI',refit):''}
+ ${txStripMarkup()}${section('look','Look',look)}${section('effects','Effects',fx)}${section('elements',t.elements.some(e=>e.type==='scene')?'Captions & scenes':'Captions',els)}${claudeReady()&&t.id!=='custom'?section('refit','Refine with AI',refit):''}
  </section>`}
 function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['streaks','flash'].includes(e.type);const hasItems=['steps','chips','keyword'].includes(e.type);
  const total=Math.max(.1,E()?.template?.context?.().duration||e.start+e.duration),a=Math.min(100,e.start/total*100),w=Math.max(2,Math.min(100-a,e.duration/total*100));
- const title=e.type==='captions'?(e.words?.length?`${e.words.length} timed words`:'Waiting for transcript'):(e.text||e.items.join(' · ')||ELEMENT_LABEL[e.type]);
+ const title=e.type==='captions'?(e.words?.length?`${e.words.length} timed words`:'Waiting for transcript'):e.type==='scene'?`${SCENE_LABEL[e.kind]||'Scene'}${e.text?` · “${e.text}”`:''}${e.off?' · hidden':''}`:(e.text||e.items.join(' · ')||ELEMENT_LABEL[e.type]);
  return `<li class="tpl-el${open?' is-open':''}${e.type==='captions'&&!e.words?.length?' is-empty':''}" data-el="${i}"><button class="tpl-el-row" type="button" data-tpl-action="select-element" data-index="${i}" aria-expanded="${open}"><span class="tpl-el-ico" aria-hidden="true">${ico(EL_ICON[e.type]||'layers')}</span><span class="tpl-el-main"><span class="tpl-el-text">${esc(title)}</span><span class="tpl-el-sub">${esc(ELEMENT_LABEL[e.type]||e.type)}${e.behind?' · Behind':''} · ${e.start.toFixed(1)}–${(e.start+e.duration).toFixed(1)}s</span><span class="tpl-el-span" aria-hidden="true"><i style="left:${a.toFixed(1)}%;width:${w.toFixed(1)}%"></i></span></span><span class="tpl-el-chev" aria-hidden="true">${ico('chevron-down')}</span></button>
  ${open?`<div class="tpl-el-edit">
   ${e.type==='captions'&&!e.words?.length?`<p class="tpl-el-note">Captions appear once the clip is transcribed (Insights → Transcribe) or a script is added. Then re-apply the template.</p>`:''}
-  ${hasText&&e.type!=='captions'?`<label>Text<input type="text" maxlength="160" value="${esc(e.text)}" data-tpl-el="text" data-index="${i}"></label>`:''}
-  ${['headline','keyword','glassCard','phoneCard','lowerThird','quote','counter','dateStamp'].includes(e.type)?`<label>Small line<input type="text" maxlength="90" value="${esc(e.sub)}" data-tpl-el="sub" data-index="${i}"></label>`:''}
+  ${e.type==='scene'?`<label class="tpl-el-check"><input type="checkbox" ${e.off?'':'checked'} data-tpl-el="show" data-index="${i}"> Show this scene</label>`:''}
+  ${hasText&&e.type!=='captions'&&!(e.type==='scene'&&!['player','search'].includes(e.kind))?`<label>Text<input type="text" maxlength="160" value="${esc(e.text)}" data-tpl-el="text" data-index="${i}"></label>`:''}
+  ${['headline','keyword','glassCard','phoneCard','lowerThird','quote','counter','dateStamp'].includes(e.type)||(e.type==='scene'&&['player','search'].includes(e.kind))?`<label>${e.type==='scene'?'Follow-up line':'Small line'}<input type="text" maxlength="90" value="${esc(e.sub)}" data-tpl-el="sub" data-index="${i}"></label>`:''}
   ${hasItems?`<label>Items <small>comma separated</small><input type="text" value="${esc(e.items.join(', '))}" data-tpl-el="items" data-index="${i}"></label>`:''}
-  ${['headline','captions'].includes(e.type)?`<label>Accent words<input type="text" value="${esc(e.emphasis.join(', '))}" data-tpl-el="emphasis" data-index="${i}"></label>`:''}
+  ${['headline','captions'].includes(e.type)||(e.type==='scene'&&['player','search'].includes(e.kind))?`<label>Accent words<input type="text" value="${esc(e.emphasis.join(', '))}" data-tpl-el="emphasis" data-index="${i}"></label>`:''}
   ${e.type==='counter'?`<label>Count to<input type="number" value="${e.value}" data-tpl-el="value" data-index="${i}"></label>`:''}
   <div class="tpl-el-grid"><label>Start<input type="number" step="0.1" min="0" value="${e.start}" data-tpl-el="start" data-index="${i}"></label><label>Length<input type="number" step="0.1" min="0.3" value="${e.duration}" data-tpl-el="duration" data-index="${i}"></label>
   <label>Position<select data-tpl-el="position" data-index="${i}">${Catalog.POSITIONS.map(p=>`<option ${p===e.position?'selected':''}>${p}</option>`).join('')}</select></label>
@@ -530,8 +603,9 @@ function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role
 
 /* ---------- Detail sheet: big preview, what's inside, apply ---------- */
 const VARIANT_LABEL={pill:'Key-word highlight',pillword:'Word-by-word highlight',box:'Box',karaoke:'Karaoke',minimal:'Minimal',outline:'Outline'};
-const ELEMENT_LABEL={headline:'Kinetic headline',keyword:'Beat keyword',glassCard:'Frosted card',phoneCard:'Phone card',captions:'Captions',steps:'Progress steps',counter:'Counter',chips:'Tag chips',streaks:'Light streaks',lowerThird:'Lower third',cta:'Call to action',badge:'Badge',flash:'Beat flash',quote:'Pull quote',dateStamp:'Date stamp'};
-const EL_ICON={headline:'type',keyword:'zap',glassCard:'layout',phoneCard:'monitor-play',captions:'captions',steps:'sliders-horizontal',counter:'grid',chips:'link',streaks:'sparkles',lowerThird:'overlay',cta:'mouse-pointer-2',badge:'plus',flash:'zap',quote:'pencil',dateStamp:'film'};
+const SCENE_LABEL={intro:'Opening sweep',player:'Player card',search:'Search card',line:'Time line'};
+const ELEMENT_LABEL={scene:'Scene',headline:'Kinetic headline',keyword:'Beat keyword',glassCard:'Frosted card',phoneCard:'Phone card',captions:'Captions',steps:'Progress steps',counter:'Counter',chips:'Tag chips',streaks:'Light streaks',lowerThird:'Lower third',cta:'Call to action',badge:'Badge',flash:'Beat flash',quote:'Pull quote',dateStamp:'Date stamp'};
+const EL_ICON={scene:'sparkles',headline:'type',keyword:'zap',glassCard:'layout',phoneCard:'monitor-play',captions:'captions',steps:'sliders-horizontal',counter:'grid',chips:'link',streaks:'sparkles',lowerThird:'overlay',cta:'mouse-pointer-2',badge:'plus',flash:'zap',quote:'pencil',dateStamp:'film'};
 /* Detail sheet: plain-language traits of the design, and a live "Try it" (your words, colour, typeface on the swatch). */
 const HI_LABEL={pill:'Rounded pill',box:'Solid box',fill:'Colour fill',tag:'Tilted tag',underline:'Underline',glow:'Neon glow',invert:'Inverted box',marker:'Highlighter',text:'Coloured word',outline:'Outline'};
 function traits(d){const D=CAP_DESIGNS[d.design]||CAP_DESIGNS.pop;
@@ -578,7 +652,7 @@ function detailMarkup(d){const current=E()?.template?.get?.()?.id===d.id;const i
     <div class="tpl-try-fonts" role="radiogroup" aria-label="Typeface"><i class="tpl-seg-ind" aria-hidden="true"></i>${[['','Original'],...Catalog.FONTS.map(f=>[f,f==='condensed'?'Bold':f[0].toUpperCase()+f.slice(1)])].map(([f,l])=>`<button type="button" role="radio" data-tpl-action="try-font" data-value="${f}" aria-checked="${(ui.tryFont||'')===f}" tabindex="${(ui.tryFont||'')===f?0:-1}" title="${f?l:`The style's own typeface (${esc(traits(d)[2][1].split(' · ')[0])})`}"${f?` style="font-family:${esc(FONT_STACK[f])};font-weight:${f==='sans'?800:FONT_WEIGHT[f]}"`:''}>${l}</button>`).join('')}</div>
     <p class="tpl-try-note" ${ui.tryAccent||ui.tryFont?'':'hidden'}>${ico('check')}Your colour and typeface are used when you add this style.</p>
    </section>
-   <div class="tpl-detail-actions"><button class="tpl-primary" type="button" data-tpl-action="apply" data-from="detail" data-id="${esc(d.id)}" ${ui.busy?'disabled':''}>${ui.busy===d.id?'<span class="tpl-spin"></span>Fitting…':`${ready?ico('sparkles')+' ':''}${current?'Re-apply':'Add captions'}${ready?' with AI':''}`}</button>
+   <div class="tpl-detail-actions"><button class="tpl-primary" type="button" data-tpl-action="apply" data-from="detail" data-id="${esc(d.id)}" ${ui.busy?'disabled':''}>${ui.busy===d.id?'<span class="tpl-spin"></span>Fitting…':d.theme?`${ico('sparkles')} ${current?'Re-apply to my video':'Apply to my video'} · 0 Fuel`:`${ready?ico('sparkles')+' ':''}${current?'Re-apply':'Add captions'}${ready?' with AI':''}`}</button>
    <p class="tpl-hint">${esc(ready?'AI picks the key words to highlight from your transcript.':'Captions follow your speech and highlight its key words.')}<span class="tpl-keys"><kbd>←</kbd><kbd>→</kbd> browse</span></p></div>
   </div></section>`}
 function visibleIds(){const scope=document.querySelector('.tpl-gallery')||panelRoot;const cards=scope?[...scope.querySelectorAll('.tpl-card[data-tpl]:not([hidden])')].filter(c=>!c.closest('.tpl-detail')):[];const ids=cards.map(c=>c.dataset.tpl);return ids.length?ids:Catalog.TEMPLATES.map(t=>t.id)}
@@ -696,8 +770,8 @@ function updateTxStrip(){const el=panelRoot?.querySelector('.tpl-tx');if(!el)ret
 function timelineCtx(){const st=E().template.context();return st}
 async function applyTemplate(id){const d=Catalog.get(id);if(!d||ui.busy)return;const ctx=timelineCtx();if(!ctx.duration)return E().notify('Add footage to the timeline before adding captions');
  const cloud=Cloud()?.isConnected?.();
- const ai=!!(cloud&&ui.claudeOn&&claudeReady());fxCaptions(d.name,{ai,accent:d.style?.accent});FX()?.set('plan',ai?'AI fitting captions':'Styling captions',.22);
- if(cloud){ui.busy=id;rerender();refreshGallery();try{await Cloud().saveNow?.();const pid=Cloud().project().id;const r=await Cloud().api(`/api/projects/${pid}/template`,{method:'POST',body:{mode:'apply',templateId:id,engine:ui.claudeOn&&claudeReady()?'claude':'local',brief:''}});
+ const ai=!!(cloud&&ui.claudeOn&&claudeReady()&&!d.theme);fxCaptions(d.name,{ai,accent:d.style?.accent});FX()?.set('plan',d.theme?'Laying out your edit':ai?'AI fitting captions':'Styling captions',.22);
+ if(cloud){ui.busy=id;rerender();refreshGallery();try{await Cloud().saveNow?.();const pid=Cloud().project().id;const r=await Cloud().api(`/api/projects/${pid}/template`,{method:'POST',body:{mode:'apply',templateId:id,engine:!d.theme&&ui.claudeOn&&claudeReady()?'claude':'local',brief:''}});
    commit(r.template,`Applied ${d.name}${r.engine==='claude'?' with AI':''}`,r);}
   catch(e){E().notify(e.message||'Captions could not be added');if(e.status!==401&&e.status!==429){commit(Catalog.build(id,ctx),`Applied ${d.name} (local layout)`)}else FX()?.cancel()}
   finally{ui.busy=null;rerender();refreshGallery()}return}
@@ -714,7 +788,10 @@ function currentWords(t){const out=[];for(const e of t?.elements||[])if(e.type==
 function swapInstance(id){const d=Catalog.get(id),cur=E().template.get(),words=currentWords(cur);if(!d||!words.length)return null;
  const inst=Catalog.build(id,{...timelineCtx(),words});if(!inst)return null;
  // a height you dragged the captions to carries over to the new style
- const ce=cur?.elements?.find(e=>e.type==='captions');for(const e of inst.elements)if(e.type==='captions'){if(Number.isFinite(ce?.y))e.y=ce.y;if(Number.isFinite(ce?.x))e.x=ce.x;if(Number.isFinite(ce?.scale))e.scale=ce.scale} return inst}
+ const ce=cur?.elements?.find(e=>e.type==='captions');for(const e of inst.elements)if(e.type==='captions'){if(Number.isFinite(ce?.y))e.y=ce.y;if(Number.isFinite(ce?.x))e.x=ce.x;if(Number.isFinite(ce?.scale))e.scale=ce.scale}
+ // a theme's scenes stay when only the caption style changes (captions are styled independently of the scenes)
+ if(!d.theme&&cur?.elements?.some(e=>e.type==='scene')){inst.elements=[...inst.elements,...cur.elements.filter(e=>e.type==='scene')];if(cur.theme)inst.theme=cur.theme}
+ return inst}
 function gradeIsTemplate(cur){const g=cur?.grade||{brightness:100,contrast:100,saturation:100,warmth:0};const clips=E().snapshot?.()?.clips||[];return clips.every(c=>(c.brightness??100)===g.brightness&&(c.contrast??100)===g.contrast&&(c.saturation??100)===g.saturation&&(c.warmth??0)===g.warmth)}
 function swapStyle(id,opts={}){const d=Catalog.get(id),cur=E().template.get();if(!d)return;
  if(cur?.id===id){E().notify(`${d.name} is already your caption style`);return}
@@ -790,7 +867,7 @@ if(el.type==='color')el.parentElement?.style.setProperty('--c',el.value);
  if(el.matches('[data-tpl-action="toggle-claude"]')){ui.claudeOn=el.checked;return}
  if(el.matches('[data-tpl-action="add-element"]')){const type=el.value;if(!type)return;const ctx=timelineCtx(),now=E().template.playhead();editTemplate(t=>{const d=Math.min(4,Math.max(.5,ctx.duration-now));const base={type,start:Math.max(0,Math.min(now,ctx.duration-.5)),duration:type==='captions'||type==='streaks'?ctx.duration-now:d,text:{headline:'Your headline',keyword:'',glassCard:'A thought worth keeping',phoneCard:'Type something',lowerThird:'Your name',cta:'Learn more',badge:'+',quote:'Say the important thing.',counter:'',dateStamp:''}[type]||'',sub:'',items:type==='steps'?['Start','Build','Ship']:type==='chips'?['Idea','Draft']:type==='keyword'?['BOLD','LOUD']:[],emphasis:[],value:type==='counter'?10:0,behind:false,position:'center',variant:type==='captions'?'box':'minimal'};if(type==='keyword'||type==='flash')base.beats=Catalog.beatsIn({beats:[]},base.start,base.start+base.duration,.6);if(type==='captions')base.text=ctx.script?.slice(0,160)||'Your words appear here as captions';base.id=`tpl_${Date.now().toString(36)}`;t.elements.push(base);ui.selected=base.id},{label:`Add ${type}`,final:true});rerender();return}
  const sk=el.dataset.tplStyle;if(sk){editTemplate(t=>{let v;if(el.type==='checkbox')v=el.checked;else if(el.type==='range')v=Number(el.value)/100;else v=el.value;t.style[sk]=v;if(sk==='washA'){const n=parseInt(v.slice(1),16),f=x=>Math.round(x*.3).toString(16).padStart(2,'0');t.style.washB=`#${f(n>>16&255)}${f(n>>8&255)}${f(n&255)}`}},{label:'Template style',final});const out=el.parentElement?.querySelector('output');if(out)out.textContent=el.value;return}
- const ek=el.dataset.tplEl;if(ek){const i=Number(el.dataset.index);editTemplate(t=>{const e=t.elements[i];if(!e)return;if(ek==='items'||ek==='emphasis')e[ek]=el.value.split(',').map(x=>x.trim()).filter(Boolean);else if(ek==='behind')e.behind=el.checked;else if(['start','duration','value'].includes(ek)){const n=Number(el.value);if(Number.isFinite(n))e[ek]=n}else e[ek]=el.value;if(ek==='text'&&e.type==='keyword'&&!e.items.length)e.items=[el.value]},{label:'Edit template element',final});
+ const ek=el.dataset.tplEl;if(ek){const i=Number(el.dataset.index);editTemplate(t=>{const e=t.elements[i];if(!e)return;if(ek==='items'||ek==='emphasis')e[ek]=el.value.split(',').map(x=>x.trim()).filter(Boolean);else if(ek==='behind')e.behind=el.checked;else if(ek==='show'){if(el.checked)delete e.off;else e.off=true}else if(['start','duration','value'].includes(ek)){const n=Number(el.value);if(Number.isFinite(n))e[ek]=n}else e[ek]=el.value;if(ek==='text'&&e.type==='keyword'&&!e.items.length)e.items=[el.value];if(e.type==='scene')e.edited=true},{label:'Edit template element',final});
   if(final&&['start','duration','position','variant','behind'].includes(ek))rerender();return}}
 function onOver(ev){if(ev.pointerType==='touch')return;const card=ev.target.closest?.('.tpl-card');if(card&&card!==hoverAnim?.card)startHover(card)}
 function onOut(ev){const card=ev.target.closest?.('.tpl-card');if(card&&!card.contains(ev.relatedTarget))stopHover()}

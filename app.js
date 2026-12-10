@@ -1872,10 +1872,13 @@ function exportEstimate(){const r=exportRange(),d=Math.max(0,r.end-r.start),fmtX
  return {d,size:mb<1?`${Math.max(.1,mb).toFixed(1)} MB`:`${Math.round(mb)} MB`,time:fmtX==='mp4'?`~${fmt(Math.max(5,d*.6))} on server`:`${fmt(d)} · real time`,dims:`${Math.round(bw*k)}×${Math.round(bh*k)}`}}
 function refreshExportSummary(){const e=exportEstimate(),f=state.exportFormat||'webm',cloud=!!window.ReplotreCloud?.isConnected?.();
  const set=(id,v)=>{const el=document.querySelector(id);if(el)el.textContent=v};set('#exportDurationValue',fmt(e.d));set('#exportSizeValue',`~${e.size}`);set('#exportTimeValue',e.time);set('#exportDimsValue',`${e.dims} · 30 fps · ${f==='mp4'?'H.264 + AAC':'VP8/VP9 + Opus'}`);
+ {// theme scenes (Lavender Editorial) are drawn by the studio: WebM records exactly what Preview shows; MP4 can't carry them yet
+  const scenes=!!state.template?.elements?.some(e=>e.type==='scene'&&!e.off),box=document.querySelector('.ex-details');let n=document.querySelector('#exportSceneNote');
+  if(scenes&&f==='mp4'&&box){if(!n){n=document.createElement('p');n.id='exportSceneNote';n.className='ex-scene-note';box.before(n)}n.textContent=`MP4 includes your captions but not the ${state.template.name} scenes yet. Choose WebM to export the full edit exactly as Preview shows it.`}else n?.remove()}
  document.querySelectorAll('.ex-format').forEach(b=>{const on=b.dataset.value===f;b.classList.toggle('is-on',on);b.setAttribute('aria-checked',String(on))});
  document.querySelectorAll('.ex-res .export-option').forEach(b=>{const v=+b.dataset.value,mbps={webm:{720:4,1080:7},mp4:{720:3.5,1080:6}}[f][v],mb=mbps*e.d/8;const s=b.querySelector('.ex-size');if(s)s.textContent=`~${mb<1?Math.max(.1,mb).toFixed(1):Math.round(mb)} MB`});
  const btn=document.querySelector('#startExportBtn');if(btn&&!state.exporting){const needSignIn=f==='mp4'&&!cloud;btn.dataset.action=needSignIn?'cloud-signin':f==='mp4'?'cloud-mp4':'start-export';btn.innerHTML=`${ico(needSignIn?'cloud-upload':'download')} ${needSignIn?'Sign in to export MP4':f==='mp4'?'Export MP4':'Export WebM'}`}}
-function openExport(){if(!state.clips.length)return toast('Add footage before exporting');const cloud=!!window.ReplotreCloud?.isConnected?.();state.exportResolution=state.exportResolution||720;state.exportScope='range';state.exportFormat=state.exportFormat||(cloud?'mp4':'webm');
+function openExport(){if(!state.clips.length)return toast('Add footage before exporting');const cloud=!!window.ReplotreCloud?.isConnected?.();state.exportResolution=state.exportResolution||720;state.exportScope='range';const scenes=!!state.template?.elements?.some(e=>e.type==='scene'&&!e.off);state.exportFormat=scenes&&!state.exportFormatChosen?'webm':state.exportFormat||(cloud?'mp4':'webm');
  const first=state.clips[0],thumb=clipThumb(first),[aw,ah]=(state.aspect||'9:16').split(':').map(Number),total=totalDuration();
  const fmts=[['mp4','MP4','H.264 · plays everywhere',cloud?'Rendered on the server':'Needs sign-in'],['webm','WebM','Rendered in this browser','No account needed']];
  const res=[{v:720,title:'720p',sub:'HD · faster'},{v:1080,title:'1080p',sub:'Full HD · sharper'}];
@@ -2068,7 +2071,7 @@ function handleAction(action,el,event){const id=el.dataset.id;switch(action){cas
  case 'modal-backdrop':if(el===event.target)closeModal();break;
  case 'close-modal':closeModal();break;
  case 'export-resolution':state.exportResolution=Number(el.dataset.value);document.querySelectorAll('.ex-res .export-option').forEach(o=>o.classList.toggle('active',o.dataset.value===el.dataset.value));refreshExportSummary();break;
- case 'export-format':state.exportFormat=el.dataset.value==='mp4'?'mp4':'webm';refreshExportSummary();break;
+ case 'export-format':state.exportFormat=el.dataset.value==='mp4'?'mp4':'webm';state.exportFormatChosen=true;refreshExportSummary();break;
  case 'cloud-signin':closeModal();window.ReplotreCloud?.openAccount?.();break;
  case 'export-scope':state.exportScope=el.dataset.value;$$('.export-scope .export-option').forEach(o=>o.classList.toggle('active',o.dataset.value===el.dataset.value));refreshExportSummary();break;
  case 'start-export':startExport();break;case 'cloud-mp4':{const r=exportRange();window.ReplotreCloud?.renderMP4?.(state.exportResolution,r.ranged?{start:r.start,end:r.end}:null);break}}}
