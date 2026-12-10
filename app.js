@@ -626,6 +626,38 @@ function updateTextSelection(){const box=$('#textSelect');if(!box)return;const t
 // Selecting a layer brings the playhead inside it so edits are always visible in the viewer.
 function revealTextLayer(t){if(t&&!textVisibleAt(t,state.playhead)&&!state.playing)seek(Math.min(t.start+Math.min(.35,t.duration/2),Math.max(0,totalDuration()-.01)))}
 function selectTextLayer(t,{reveal=true}={}){if(!t)return;state.selectedTextId=t.id;state.selectedClipId=null;state.rightTab='properties';if(reveal)revealTextLayer(t);renderTimeline();renderRightPanel();if(innerWidth>700&&innerWidth<=980)setRightCollapsed?.(false);updateTextSelection()}
+/* Double-tap a caption (or any text) on the video to retype it in place. Enter saves, Esc cancels, tapping away saves.
+   Style captions: the tapped phrase's words are replaced; same word count keeps each word's timing, otherwise the
+   new words share the phrase's time evenly. One undo step either way. */
+let capEdit=null;
+function openCaptionEditor(ev){if(capEdit||state.exporting||state.serverBusy)return false;const t=hitText(ev);let target=null;
+ if(t)target={kind:'text',id:t.id,text:t.text||'',box:textBox(t,canvas.width,canvas.height),cap:t.kind==='caption'};
+ else{const el=templateCaptionHit(ev),ph=el&&window.ReplotreTemplates?.captionPhraseAt?.(state.playhead);if(ph){const e=state.template.elements[ph.ei],cy=tplY(e)*canvas.height,cx=(Number.isFinite(e.x)?e.x:.5)*canvas.width;target={kind:'tpl',ph,text:ph.text,box:{cx,cy,top:cy-canvas.height*.06,height:canvas.height*.12},cap:true,name:state.template.name}}}
+ if(!target)return false;if(state.playing)pause();
+ const f=$('#previewFrame'),r=f.getBoundingClientRect(),kx=r.width/canvas.width,ky=r.height/canvas.height,wrap=document.createElement('div');
+ wrap.className='cap-inline';const w=Math.min(r.width*.92,Math.max(170,r.width*.86));wrap.style.width=`${w}px`;wrap.style.left=`${clamp(target.box.cx*kx-w/2,r.width*.04,r.width*.96-w)}px`;
+ wrap.innerHTML=`<div class="cap-inline-head">${ico('pencil')}<span>${target.kind==='tpl'?`Edit ${escapeHTML(target.name||'caption')} line`:target.cap?'Edit caption':'Edit text'}</span></div><textarea rows="1" spellcheck="true" aria-label="Caption text"></textarea><div class="cap-inline-foot"><span><kbd>↵</kbd> save · <kbd>Esc</kbd></span><button type="button" class="cap-inline-cancel">Cancel</button><button type="button" class="cap-inline-save">Save</button></div>`;
+ f.appendChild(wrap);const ta=wrap.querySelector('textarea');ta.value=target.text;
+ const fit=()=>{ta.style.height='auto';ta.style.height=`${Math.min(ta.scrollHeight,r.height*.4)}px`};fit();
+ const h=wrap.offsetHeight,top=clamp(target.box.cy*ky-h/2,6,Math.max(6,r.height-h-6));wrap.style.top=`${top}px`;
+ capEdit={target,wrap,ta};document.body.classList.add('is-cap-editing');
+ requestAnimationFrame(()=>{ta.focus({preventScroll:true});ta.select()});
+ ta.addEventListener('input',fit);
+ ta.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();closeCaptionEditor(true)}else if(e.key==='Escape'){e.preventDefault();closeCaptionEditor(false)}});
+ wrap.addEventListener('pointerdown',e=>e.stopPropagation());wrap.addEventListener('dblclick',e=>e.stopPropagation());
+ wrap.querySelector('.cap-inline-save').addEventListener('click',()=>closeCaptionEditor(true));wrap.querySelector('.cap-inline-cancel').addEventListener('click',()=>closeCaptionEditor(false));
+ ta.addEventListener('blur',()=>setTimeout(()=>{if(capEdit?.ta===ta&&!wrap.contains(document.activeElement))closeCaptionEditor(true)},120));
+ return true}
+function closeCaptionEditor(save){const c=capEdit;if(!c)return;capEdit=null;c.wrap.remove();document.body.classList.remove('is-cap-editing');
+ const val=c.ta.value.replace(/\s+/g,' ').trim(),{target}=c;if(!save||val===target.text.replace(/\s+/g,' ').trim())return;
+ if(target.kind==='text'){const t=state.texts.find(x=>x.id===target.id);if(!t)return;if(!val){toast('Text can’t be empty: delete the layer instead');return}checkpoint(target.cap?'Edit caption':'Edit text');t.text=val.slice(0,500);queueSave();refreshAll();invalidatePreview();drawPreview();toast(target.cap?'Caption updated':'Text updated');return}
+ const ph=target.ph,next=JSON.parse(JSON.stringify(state.template)),e=next.elements[ph.ei];if(!e?.words)return;
+ const old=e.words.slice(ph.i0,ph.i0+ph.n),words=val?val.split(' '):[];let fresh;
+ if(words.length===old.length)fresh=old.map((o,i)=>[words[i],o[1],o[2]]);
+ else{const span=Math.max(.2,ph.end-ph.start),d=span/Math.max(1,words.length);fresh=words.map((w,i)=>[w,+(ph.start+i*d).toFixed(3),+(d*.94).toFixed(3)])}
+ e.words.splice(ph.i0,ph.n,...fresh);if(!e.words.length){toast('Use “Remove captions” to delete them all');return}
+ checkpoint('Edit caption line');state.template=window.ReplotreTemplateCatalog?.sanitize(next)||next;window.ReplotreTemplates?.invalidate?.();queueSave();refreshAll();window.ReplotreTemplates?.rerender?.();invalidatePreview();drawPreview();
+ toast(val?'Caption line updated':'Caption line removed')}
 function focusTextEditor(){state.rightTab='properties';if(innerWidth<=700){$('#rightPanel').classList.add('is-open');$('#assetPanel').classList.remove('is-open');setMobileNav('ai')}else if(innerWidth<=980)setRightCollapsed?.(false);renderRightPanel();const ta=$('#rightContent textarea[data-change="text-content"]');if(ta){ta.focus();ta.select()}}
 function overlayBitmap(item,w,h){
  const key=JSON.stringify([item.id,item.text,item.kind,item.position,item.x,item.y,item.color,item.bgColor,item.fontSize,item.fontWeight,item.bg,state.brandFont,w,h]);
@@ -2232,7 +2264,9 @@ let textMoveJustEnded=false;
  box.addEventListener('pointermove',move);box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
  // A press that landed on text must not also toggle playback.
  overlay.addEventListener('click',e=>{if(suppressClick){suppressClick=false;e.stopImmediatePropagation()}},true);
- overlay.addEventListener('dblclick',e=>{const t=hitText(e);if(t){e.stopImmediatePropagation();selectTextLayer(t,{reveal:false});focusTextEditor()}},true);
+ overlay.addEventListener('dblclick',e=>{if(capEdit)return;const t=hitText(e);if(t)selectTextLayer(t,{reveal:false});if(openCaptionEditor(e))e.stopImmediatePropagation()},true);
+ // touch: a quick second tap on the same caption opens the editor (dblclick is unreliable on phones)
+ {let last=null;overlay.addEventListener('pointerup',e=>{if(e.pointerType==='mouse'||capEdit)return;const now=performance.now();if(last&&now-last.t<360&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<28){last=null;if(hitText(e)||templateCaptionHit(e)){const ev={clientX:e.clientX,clientY:e.clientY};setTimeout(()=>{if(!capEdit&&!document.body.classList.contains('is-text-dragging'))openCaptionEditor(ev)},30)}}else last={t:now,x:e.clientX,y:e.clientY}},true)}
  // Hover feedback: show a move cursor over draggable text.
  overlay.addEventListener('pointermove',e=>{if(drag||state.playing||e.pointerType==='touch')return;overlay.classList.toggle('over-text',!!hitText(e)||!!templateCaptionHit(e))});
  window.addEventListener('resize',()=>requestAnimationFrame(updateTextSelection));
