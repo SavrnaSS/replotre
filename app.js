@@ -8,6 +8,7 @@ const escapeHTML = (v) => String(v??'').replace(/[&<>"']/g, c => ({'&':'&amp;','
 const clamp = (n,min,max) => Math.min(Math.max(Number(n)||0,min),max);
 const fmt = (secs) => {const s=Math.max(0,secs);const h=Math.floor(s/3600);const m=Math.floor(s%3600/60);const ss=Math.floor(s%60);return h>0?`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`:`${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`};
 const iconPaths={
+  'chevron-left':'<path d="m15 18-6-6 6-6"/>','chevron-right':'<path d="m9 18 6-6-6-6"/>',
   lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
 'folder':'<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
 'film':'<rect x="2" y="3" width="20" height="18" rx="2"/><path d="M7 3v18M17 3v18M2 8h5m-5 8h5m10-8h5m-5 8h5"/>',
@@ -630,31 +631,49 @@ function selectTextLayer(t,{reveal=true}={}){if(!t)return;state.selectedTextId=t
    Style captions: the tapped phrase's words are replaced; same word count keeps each word's timing, otherwise the
    new words share the phrase's time evenly. One undo step either way. */
 let capEdit=null;
-function openCaptionEditor(ev){if(capEdit||state.exporting||state.serverBusy)return false;const t=hitText(ev);let target=null;
- if(t)target={kind:'text',id:t.id,text:t.text||'',box:textBox(t,canvas.width,canvas.height),cap:t.kind==='caption'};
- else{const el=templateCaptionHit(ev),ph=el&&window.ReplotreTemplates?.captionPhraseAt?.(state.playhead);if(ph){const e=state.template.elements[ph.ei],cy=tplY(e)*canvas.height,cx=(Number.isFinite(e.x)?e.x:.5)*canvas.width;target={kind:'tpl',ph,text:ph.text,box:{cx,cy,top:cy-canvas.height*.06,height:canvas.height*.12},cap:true,name:state.template.name}}}
- if(!target)return false;if(state.playing)pause();
- const f=$('#previewFrame'),r=f.getBoundingClientRect(),kx=r.width/canvas.width,ky=r.height/canvas.height,wrap=document.createElement('div');
- wrap.className='cap-inline';const vw=document.documentElement.clientWidth,vh=innerHeight,w=Math.min(vw-16,Math.max(240,Math.min(420,r.width*.86)));wrap.style.width=`${w}px`;wrap.style.left=`${clamp(r.left+target.box.cx*kx-w/2,8,vw-w-8)}px`;
- wrap.innerHTML=`<div class="cap-inline-head">${ico('pencil')}<span>${target.kind==='tpl'?`Edit ${escapeHTML(target.name||'caption')} line`:target.cap?'Edit caption':'Edit text'}</span></div><textarea rows="1" spellcheck="true" aria-label="Caption text"></textarea><div class="cap-inline-foot"><span><kbd>↵</kbd> save · <kbd>Esc</kbd></span><button type="button" class="cap-inline-cancel">Cancel</button><button type="button" class="cap-inline-save">Save</button></div>`;
- document.body.appendChild(wrap);const ta=wrap.querySelector('textarea');ta.value=target.text;
- const fit=()=>{ta.style.height='auto';ta.style.height=`${Math.min(ta.scrollHeight,Math.max(120,vh*.3))}px`};fit();
- const h=wrap.offsetHeight,top=clamp(r.top+target.box.cy*ky-h/2,8,Math.max(8,vh-h-8));wrap.style.top=`${top}px`;
+const capTime=t=>{const m=Math.floor(t/60),x=t-m*60;return `${m}:${x<10?'0':''}${x.toFixed(1)}`};
+function openCaptionEditor(ev){if(capEdit||state.exporting||state.serverBusy)return false;const t=hitText(ev);
+ if(t)return openCapEditor({kind:'text',id:t.id,text:t.text||'',cap:t.kind==='caption',start:t.start,end:t.start+t.duration,box:textBox(t,canvas.width,canvas.height)});
+ const el=templateCaptionHit(ev),ph=el&&window.ReplotreTemplates?.captionPhraseAt?.(state.playhead);return ph?openCapEditor(tplTarget(ph)):false}
+function tplTarget(ph){const e=state.template.elements[ph.ei],cy=tplY(e)*canvas.height,cx=(Number.isFinite(e.x)?e.x:.5)*canvas.width;
+ const all=window.ReplotreTemplates?.captionLines?.()||[],idx=all.findIndex(l=>l.ei===ph.ei&&l.i0===ph.i0);return {kind:'tpl',ph,text:ph.text,cap:true,start:ph.start,end:ph.end,name:state.template.name,acc:state.template.style?.accent,idx,total:all.length,box:{cx,cy}}}
+function openCapEditor(target){if(state.playing)pause();
+ const f=$('#previewFrame'),r=f.getBoundingClientRect(),kx=r.width/canvas.width,ky=r.height/canvas.height,vw=document.documentElement.clientWidth,vh=innerHeight,sheet=vw<=600,wrap=document.createElement('div');
+ const nWords=s=>s.replace(/\s+/g,' ').trim().split(' ').filter(Boolean).length,n0=nWords(target.text);
+ wrap.className=`cap-inline${sheet?' is-sheet':''}`;wrap.setAttribute('role','dialog');wrap.setAttribute('aria-label','Edit caption');if(target.acc)wrap.style.setProperty('--ci-acc',target.acc);
+ const label=target.kind==='tpl'?escapeHTML(target.name||'Captions'):target.cap?'Caption':'Text';
+ wrap.innerHTML=`<div class="ci-head"><span class="ci-chip"><i></i>${label}</span><span class="ci-time">${capTime(target.start)} – ${capTime(target.end)}</span>${target.kind==='tpl'&&target.total>1?`<span class="ci-nav"><button type="button" class="ci-icon" data-ci="prev" aria-label="Previous line" ${target.idx<=0?'disabled':''}>${ico('chevron-left')}</button><em>${target.idx+1}/${target.total}</em><button type="button" class="ci-icon" data-ci="next" aria-label="Next line" ${target.idx>=target.total-1?'disabled':''}>${ico('chevron-right')}</button></span>`:''}<button type="button" class="ci-icon ci-close" data-ci="cancel" aria-label="Cancel">${ico('x')}</button></div><textarea rows="1" spellcheck="true" aria-label="Caption text"></textarea><div class="ci-foot"><span class="ci-meta"></span><button type="button" class="ci-btn ci-ghost" data-ci="cancel">Cancel</button><button type="button" class="ci-btn ci-save" data-ci="save">${ico('check')}<span>Save</span></button></div>`;
+ document.body.appendChild(wrap);const ta=wrap.querySelector('textarea'),meta=wrap.querySelector('.ci-meta');ta.value=target.text;
+ const upd=()=>{const n=nWords(ta.value),same=ta.value.replace(/\s+/g,' ').trim()===target.text.replace(/\s+/g,' ').trim();meta.className=`ci-meta${same?'':' is-dirty'}`;
+  meta.innerHTML=target.kind!=='tpl'?(same?`${n} word${n===1?'':'s'}`:`<b>Edited</b> · ${n} word${n===1?'':'s'}`):!n?'<b>Line will be removed</b>':same?`${n} word${n===1?'':'s'} · timing locked`:n===n0?`<b>Edited</b> · timing kept`:`<b>${n} words</b> · ${n>4?'shows as 2 beats':'new timing'}`;
+  wrap.querySelector('.ci-save').disabled=same};
+ const fit=()=>{ta.style.height='auto';ta.style.height=`${Math.min(ta.scrollHeight+2,Math.max(110,vh*.28))}px`};
+ // size the box first, then measure the text: a textarea measured before it has its width reports a huge height
+ if(sheet){wrap.style.left='8px';wrap.style.right='8px';fit();upd();const vv=window.visualViewport,place=()=>{const bottom=vv?Math.max(8,innerHeight-(vv.offsetTop+vv.height)+8):8;wrap.style.bottom=`${bottom}px`};place();vv?.addEventListener('resize',place);wrap._off=()=>vv?.removeEventListener('resize',place)}
+ else{const w=Math.min(vw-16,Math.max(280,Math.min(440,r.width*.9)));wrap.style.width=`${w}px`;wrap.style.left=`${clamp(r.left+target.box.cx*kx-w/2,8,vw-w-8)}px`;fit();upd();
+  const h=wrap.offsetHeight,cy=r.top+target.box.cy*ky,below=cy+26+h<vh-8,top=clamp(below&&cy>vh*.6?cy-h-26:cy-h/2,8,Math.max(8,vh-h-8));wrap.style.top=`${top}px`}
  capEdit={target,wrap,ta};document.body.classList.add('is-cap-editing');
  requestAnimationFrame(()=>{ta.focus({preventScroll:true});ta.select()});
- ta.addEventListener('input',fit);
- ta.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();closeCaptionEditor(true)}else if(e.key==='Escape'){e.preventDefault();closeCaptionEditor(false)}});
+ ta.addEventListener('input',()=>{fit();upd()});
+ ta.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();closeCaptionEditor(true)}else if(e.key==='Escape'){e.preventDefault();closeCaptionEditor(false)}
+  else if(target.kind==='tpl'&&(e.altKey||e.metaKey)&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();stepCaptionLine(e.key==='ArrowDown'?1:-1)}});
  wrap.addEventListener('pointerdown',e=>e.stopPropagation());wrap.addEventListener('dblclick',e=>e.stopPropagation());
- wrap.querySelector('.cap-inline-save').addEventListener('click',()=>closeCaptionEditor(true));wrap.querySelector('.cap-inline-cancel').addEventListener('click',()=>closeCaptionEditor(false));
- ta.addEventListener('blur',()=>setTimeout(()=>{if(capEdit?.ta===ta&&!wrap.contains(document.activeElement))closeCaptionEditor(true)},120));
+ wrap.addEventListener('click',e=>{const b=e.target.closest('[data-ci]');if(!b||b.disabled)return;const a=b.dataset.ci;if(a==='save')closeCaptionEditor(true);else if(a==='cancel')closeCaptionEditor(false);else stepCaptionLine(a==='next'?1:-1)});
+ ta.addEventListener('blur',()=>setTimeout(()=>{if(capEdit?.ta===ta&&!wrap.contains(document.activeElement))closeCaptionEditor(true)},140));
  return true}
-function closeCaptionEditor(save){const c=capEdit;if(!c)return;capEdit=null;c.wrap.remove();document.body.classList.remove('is-cap-editing');
+// save this line and open the previous/next one, so you can correct captions line after line
+function stepCaptionLine(dir){const c=capEdit;if(!c||c.target.kind!=='tpl')return;const {start,end}=c.target;closeCaptionEditor(true);
+ // pick by time, not index: a line you lengthened may now show as two beats, and the next one is after both
+ const all=window.ReplotreTemplates?.captionLines?.()||[],ph=dir>0?all.find(l=>l.start>=end-.02):all.filter(l=>l.start<start-.02).at(-1);if(!ph)return;seek(ph.start+.02);requestAnimationFrame(()=>openCapEditor(tplTarget(ph)))}
+function closeCaptionEditor(save){const c=capEdit;if(!c)return;capEdit=null;c.wrap._off?.();c.wrap.classList.add('is-closing');setTimeout(()=>c.wrap.remove(),120);document.body.classList.remove('is-cap-editing');
  const val=c.ta.value.replace(/\s+/g,' ').trim(),{target}=c;if(!save||val===target.text.replace(/\s+/g,' ').trim())return;
  if(target.kind==='text'){const t=state.texts.find(x=>x.id===target.id);if(!t)return;if(!val){toast('Text can’t be empty: delete the layer instead');return}checkpoint(target.cap?'Edit caption':'Edit text');t.text=val.slice(0,500);queueSave();refreshAll();invalidatePreview();drawPreview();toast(target.cap?'Caption updated':'Text updated');return}
  const ph=target.ph,next=JSON.parse(JSON.stringify(state.template)),e=next.elements[ph.ei];if(!e?.words)return;
  const old=e.words.slice(ph.i0,ph.i0+ph.n),words=val?val.split(' '):[];let fresh;
- if(words.length===old.length)fresh=old.map((o,i)=>[words[i],o[1],o[2]]);
+ if(words.length===old.length)fresh=old.map((o,i)=>[words[i],o[1],o[2]]);// same count: keep each word's timing
  else{const span=Math.max(.2,ph.end-ph.start),d=span/Math.max(1,words.length);fresh=words.map((w,i)=>[w,+(ph.start+i*d).toFixed(3),+(d*.94).toFixed(3)])}
+ // mark where this line ends (and where the one before it ends) so its words never merge into a neighbouring line
+ if(fresh.length){fresh.at(-1)[3]=1;const prev=e.words[ph.i0-1];if(prev)prev[3]=1}
  e.words.splice(ph.i0,ph.n,...fresh);if(!e.words.length){toast('Use “Remove captions” to delete them all');return}
  checkpoint('Edit caption line');state.template=window.ReplotreTemplateCatalog?.sanitize(next)||next;window.ReplotreTemplates?.invalidate?.();queueSave();refreshAll();window.ReplotreTemplates?.rerender?.();invalidatePreview();drawPreview();
  toast(val?'Caption line updated':'Caption line removed')}
