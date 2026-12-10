@@ -424,3 +424,5 @@ body.is-media-drag .dr-compose:not(.is-drop) .dr-box{border-style:dashed!importa
 .dr-plan:not(.is-pending) ol{display:none}
 .dr-plan:not(.is-pending) .dr-plan-head{border-bottom:0;padding-bottom:2px}
 .dr-plan.is-applied .dr-plan-head,.dr-plan.is-cancelled .dr-plan-head,.dr-plan.is-expired .dr-plan-head{color:#a9a7a0}
+.dr-meta{display:flex;align-items:center;gap:5px;margin-top:6px;font-size:10.5px;color:#8d8b85;font-variant-numeric:tabular-nums}
+.dr-meta svg{width:11px;height:11px;color:var(--dfx)}

@@ -3,7 +3,7 @@
  *  and footage-analysis edits are applied by the server's applyOperations via the director route. */
 import {err} from './core.mjs';
 import {noteClaudeStatus} from './template-ai.mjs';
-import {claudeCredits} from './credits.mjs';
+import {claudeCredits,BIG_EDIT} from './credits.mjs';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 /* Cost-aware routing. Most Director requests are one clear change or a quick question: Claude Haiku 5.5 handles
@@ -24,8 +24,8 @@ export function directorTier(prompt,{reference=false}={}){
  if(QUESTION.test(p))return {tier:'question',model:FAST_MODEL,effort:'low',thinking:null};
  return {tier:'fast',model:FAST_MODEL,effort:'low',thinking:thinkingOff(FAST_MODEL)};
 }
-export const STYLE_CREDITS=25;// a reference match never costs more than this (live runs: 16–21)
-export const directorEstimate=(prompt,o)=>{const t=directorTier(prompt,o).tier;return t==='style'?STYLE_CREDITS:t==='smart'?25:4};// credits to have available before asking
+// Credits to have available before asking: big edits (smart and style tiers) are priced 55-60 (see credits.mjs).
+export const directorEstimate=(prompt,o)=>{const t=directorTier(prompt,o).tier;return t==='style'||t==='smart'?BIG_EDIT.max:4};
 
 
 let clientPromise=null;
@@ -194,9 +194,9 @@ export async function claudeDirector({prompt,project,analyses,context,history,at
  const usable=r=>r.stop_reason!=='refusal'&&r.stop_reason!=='max_tokens'&&Array.isArray(r.parsed_output?.operations)&&(r.parsed_output.operations.length||r.parsed_output.suggestions?.length||tier.tier==='question');
  if(!response.parsed_output&&response.stop_reason!=='refusal'&&tier.thinking){tier={...tier,tier:'retry',thinking:null};const again=await ask(tier);credits+=claudeCredits(again.model||tier.model,fair(again.usage));response=again}
  if(!usable(response)&&!response.parsed_output?.prose&&tier.model!==SMART_MODEL){tier={tier:'escalated',model:SMART_MODEL,effort:'low',thinking:null};const second=await ask(tier);credits+=claudeCredits(second.model||tier.model,fair(second.usage));response=second}
- if(response.stop_reason==='refusal')return {message:'I can’t help with that one. Try describing a different edit.',operations:[],suggestions:[],engine:'claude',tier:tier.tier,credits:first.tier==='style'?Math.min(credits,STYLE_CREDITS):credits};
+ if(response.stop_reason==='refusal')return {message:'I can’t help with that one. Try describing a different edit.',operations:[],suggestions:[],engine:'claude',tier:tier.tier,credits};
  const plan=response.parsed_output;if(!plan||!Array.isArray(plan.operations))err(502,'The AI Director returned an unusable plan. Try again.');
  const ops=plan.operations.slice(0,12),moved=keepTitlesOffCaptions(ops,project);if(moved)plan.message=noteMove(String(plan.message||''),moved);
- return {message:String(plan.message||'').slice(0,600),operations:ops,suggestions:(plan.suggestions||[]).filter(s=>typeof s==='string').map(s=>s.slice(0,80)).slice(0,3),engine:'claude',model:response.model,tier:tier.tier,credits:first.tier==='style'?Math.min(credits,STYLE_CREDITS):credits,
+ return {message:String(plan.message||'').slice(0,600),operations:ops,suggestions:(plan.suggestions||[]).filter(s=>typeof s==='string').map(s=>s.slice(0,80)).slice(0,3),engine:'claude',model:response.model,tier:tier.tier,credits,
   usage:{input:response.usage?.input_tokens||0,output:response.usage?.output_tokens||0,cached:response.usage?.cache_read_input_tokens||0}};
 }

@@ -1,7 +1,8 @@
 /** AI credits: one daily allowance for everything AI, charged by what each action really costs.
- *  1 credit = $0.001 of provider cost, always rounded up, so a plan's worst case is limit × 30 × $0.001 a month
- *  (Creator 200/day → $6.00, Pro 500/day → $15.00). With a full storage bucket ($0.015/GB-month: $1.50 / $4.50)
- *  that is $7.50 / $19.50 at most, about 65% margin even on yearly prices.
+ *  1 credit = $0.001 of provider cost, always rounded up. Each plan has a normal daily allowance plus an equal bonus
+ *  allowance for big AI edits (full edits, plan first, style matching), so the worst case is 2 × limit × 30 × $0.001 a
+ *  month (Creator 2×200/day → $12.00, Pro 2×500/day → $30.00). With a full storage bucket ($0.015/GB-month: $1.50 / $4.50)
+ *  that is $13.50 / $34.50 at most: still about 41% / 37% margin on yearly prices, far more for typical use.
  *  Built-in Director edits cost nothing to run but still use 1 credit each, as one simple allowance. */
 export const CREDIT_USD=.001;
 // USD per million tokens: [input, output, cache read, cache write (5 min)]
@@ -23,3 +24,8 @@ export const claudeCredits=(model,usage)=>creditsFor(claudeCost(model,usage));
 export const transcriptionCredits=seconds=>seconds>0?creditsFor(seconds/60*.006):0;
 // Flat prices for small OpenAI calls (gpt-4.1-mini planning, six low-detail frames for visual understanding), rounded up generously.
 export const FLAT={plan:5,vision:5,edit:1};
+/* Big AI edits (full edits, plan first, style matching) are priced as a product, not by tokens: 55 credits for a quick one
+   (8s or less), rising to 60 for one that takes 30s or more, so the price tracks what the editor saw happen.
+   A big request that only answers a question (no edits, no saved style) is charged its real cost instead. */
+export const BIG_EDIT={min:55,max:60,fast:8,slow:30};
+export const bigEditCredits=seconds=>{const s=Number.isFinite(seconds)?seconds:BIG_EDIT.slow,x=Math.min(1,Math.max(0,(s-BIG_EDIT.fast)/(BIG_EDIT.slow-BIG_EDIT.fast)));return Math.round(BIG_EDIT.min+(BIG_EDIT.max-BIG_EDIT.min)*x)};

@@ -56,3 +56,8 @@ test('a saved style is cleaned to known fields and ranges',()=>{
  assert.deepEqual(s.rules,['Jump cut every 2.4s','Captions, 3 words max']);assert.equal(s.settings.captionWords,6);assert.equal(s.settings.speed,1.3);assert.equal(s.settings.evil,undefined);
  assert.equal(cleanStyle({rules:[]}),null);
 });
+
+import {bigEditCredits} from '../src/credits.mjs';
+test('big edits cost 55-60 credits, rising with the wait',()=>{
+ assert.equal(bigEditCredits(3),55);assert.equal(bigEditCredits(8),55);assert.equal(bigEditCredits(19),58);assert.equal(bigEditCredits(30),60);assert.equal(bigEditCredits(90),60);assert.equal(bigEditCredits(NaN),60);
+});
