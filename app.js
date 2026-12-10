@@ -612,6 +612,10 @@ function textBox(item,w,h){const scale=Math.min(w/540,h/700),caption=item.kind==
  const lines=wrapLines(c,item.text||' ',w*(caption?.83:.82)),lineHeight=fontSize*(caption?1.24:1.17),height=lines.length*lineHeight,width=Math.max(...lines.map(l=>c.measureText(l).width),fontSize*.6);
  const free=Number.isFinite(item.x)&&Number.isFinite(item.y),cx=free?item.x*w:w*.5,cy=free?item.y*h:item.position==='top'?h*.20:item.position==='bottom'?h*.78:h*.53,pad=(caption?14:8)*scale;
  return {cx,cy,left:cx-width/2-pad,top:cy-height/2-pad,width:width+pad*2,height:height+pad*2}}
+// Style captions on the preview: which caption element sits under the pointer right now (a band around its line).
+const TPL_Y={top:.15,upper:.29,center:.5,lower:.7,bottom:.83},tplY=e=>Number.isFinite(e?.y)?e.y:TPL_Y[e?.position]??.7;
+function templateCaptionHit(ev){const els=state.template?.elements;if(!els||!canvas)return null;const p=frameToCanvas(ev),fy=p.y/canvas.height,fx=p.x/canvas.width,t=state.playhead;if(fx<.04||fx>.96)return null;
+ for(const e of els)if(e.type==='captions'&&e.words?.length&&t>=e.start-.05&&t<e.start+e.duration+.05&&Math.abs(fy-tplY(e))<.075)return e;return null}
 const textVisibleAt=(t,time)=>time>=t.start&&time<t.start+t.duration;
 function frameToCanvas(e){const r=$('#previewFrame').getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*canvas.width,y:(e.clientY-r.top)/r.height*canvas.height,sx:canvas.width/r.width,sy:canvas.height/r.height}}
 function hitText(e){const p=frameToCanvas(e),w=canvas.width,h=canvas.height;const vis=state.texts.filter(t=>textVisibleAt(t,state.playhead));for(let i=vis.length-1;i>=0;i--){const b=textBox(vis[i],w,h);if(p.x>=b.left&&p.x<=b.left+b.width&&p.y>=b.top&&p.y<=b.top+b.height)return vis[i]}return null}
@@ -2171,13 +2175,24 @@ let textMoveJustEnded=false;
  const apply=()=>{frame=null;if(!drag||!lastE)return;const t=state.texts.find(x=>x.id===drag.id);if(!t)return;const p=frameToCanvas(lastE),w=canvas.width,h=canvas.height;
   if(!drag.moved){if(Math.hypot(lastE.clientX-drag.x0,lastE.clientY-drag.y0)<3)return;drag.moved=true;checkpoint();document.body.classList.add('is-text-dragging')}
   if(drag.mode==='move'){const bb=textBox(t,w,h),hw=Math.min(.5,bb.width/2/w),hh=Math.min(.5,bb.height/2/h);let nx=clamp((drag.cx+(p.x-drag.px))/w,hw,1-hw),ny=clamp((drag.cy+(p.y-drag.py))/h,hh,1-hh);const sv=Math.abs(nx-.5)<SNAP,sh=Math.abs(ny-.5)<SNAP;if(sv)nx=.5;if(sh)ny=.5;
-   t.x=+nx.toFixed(4);t.y=+ny.toFixed(4);guides.classList.toggle('show-v',sv);guides.classList.toggle('show-h',sh)}
-  else{const d=Math.hypot(p.x-drag.bcx,p.y-drag.bcy);t.fontSize=Math.round(clamp(drag.size*d/Math.max(8,drag.dist),12,100))}
+   t.x=+nx.toFixed(4);t.y=+ny.toFixed(4);guides.classList.toggle('show-v',sv);guides.classList.toggle('show-h',sh);
+   // Captions move together (they're one track); hold Alt to move just this one.
+   if(t.kind==='caption'&&!lastE.altKey)for(const o of state.texts)if(o.kind==='caption'&&o!==t){o.x=t.x;o.y=t.y}}
+  else{const d=Math.hypot(p.x-drag.bcx,p.y-drag.bcy);t.fontSize=Math.round(clamp(drag.size*d/Math.max(8,drag.dist),12,100));if(t.kind==='caption'&&!lastE.altKey)for(const o of state.texts)if(o.kind==='caption')o.fontSize=t.fontSize}
   invalidatePreview();drawPreview(true);updateTextSelection()};
  const start=(e,t,mode)=>{const b=textBox(t,canvas.width,canvas.height),p=frameToCanvas(e);drag={id:t.id,mode,x0:e.clientX,y0:e.clientY,px:p.x,py:p.y,cx:b.cx,cy:b.cy,bcx:b.cx,bcy:b.cy,size:t.fontSize||42,dist:Math.hypot(p.x-b.cx,p.y-b.cy),moved:false};lastE=e;(mode==='move'?overlay:box).setPointerCapture(e.pointerId)};
- overlay.addEventListener('pointerdown',e=>{if(e.button!==0||state.serverBusy||state.exporting||e.target.closest('.po-bar'))return;if(state.playing)return;const t=hitText(e);if(!t)return;
+ overlay.addEventListener('pointerdown',e=>{if(e.button!==0||state.serverBusy||state.exporting||e.target.closest('.po-bar'))return;if(state.playing)return;const t=hitText(e);
+  if(!t){const el=templateCaptionHit(e);if(!el)return;e.preventDefault();suppressClick=true;const p=frameToCanvas(e);tdrag={y0:p.y,ys:state.template.elements.filter(x=>x.type==='captions').map(x=>[x,tplY(x)]),grab:tplY(el),moved:false,cx:e.clientX,cy:e.clientY};overlay.setPointerCapture(e.pointerId);return}
   e.preventDefault();suppressClick=true;if(state.selectedTextId!==t.id)selectTextLayer(t,{reveal:false});start(e,t,'move')},true);
  box.addEventListener('pointerdown',e=>{const handle=e.target.closest('[data-handle="scale"]');if(!handle||e.button!==0)return;const t=selectedText();if(!t)return;e.preventDefault();e.stopPropagation();suppressClick=true;start(e,t,'scale')});
+ // Style captions (Lime Pop etc.) drag straight up and down on the video; they snap to the centre and the usual caption heights.
+ let tdrag=null;
+ const tmove=e=>{if(!tdrag)return;if(!tdrag.moved){if(Math.hypot(e.clientX-tdrag.cx,e.clientY-tdrag.cy)<3)return;tdrag.moved=true;checkpoint('Move captions');document.body.classList.add('is-text-dragging')}
+  const p=frameToCanvas(e),h=canvas.height;let ny=clamp(tdrag.grab+(p.y-tdrag.y0)/h,.08,.92);const snap=[.5,.15,.29,.7,.83].find(v=>Math.abs(ny-v)<.016);if(snap!=null)ny=snap;
+  const dy=ny-tdrag.grab;for(const [x,y0] of tdrag.ys)x.y=+clamp(y0+dy,.06,.94).toFixed(4);guides.classList.toggle('show-h',snap===.5);
+  window.ReplotreTemplates?.invalidate?.();invalidatePreview();drawPreview(true)};
+ const tend=()=>{if(!tdrag)return;const moved=tdrag.moved;tdrag=null;guides.className='text-guides';document.body.classList.remove('is-text-dragging');if(moved){queueSave();toast('Captions moved','Every caption in this style moved with it. Undo to put them back.');renderRightPanel()}};
+ overlay.addEventListener('pointermove',tmove);overlay.addEventListener('pointerup',tend);overlay.addEventListener('pointercancel',tend);
  const move=e=>{if(!drag)return;lastE=e;if(frame===null)frame=requestAnimationFrame(apply)};
  const end=e=>{if(!drag)return;if(frame!==null){cancelAnimationFrame(frame);apply()}const moved=drag.moved;drag=null;guides.className='text-guides';document.body.classList.remove('is-text-dragging');if(moved){queueSave();renderTimeline();renderRightPanel()}};
  overlay.addEventListener('pointermove',move);overlay.addEventListener('pointerup',end);overlay.addEventListener('pointercancel',end);
@@ -2186,7 +2201,7 @@ let textMoveJustEnded=false;
  overlay.addEventListener('click',e=>{if(suppressClick){suppressClick=false;e.stopImmediatePropagation()}},true);
  overlay.addEventListener('dblclick',e=>{const t=hitText(e);if(t){e.stopImmediatePropagation();selectTextLayer(t,{reveal:false});focusTextEditor()}},true);
  // Hover feedback: show a move cursor over draggable text.
- overlay.addEventListener('pointermove',e=>{if(drag||state.playing||e.pointerType==='touch')return;overlay.classList.toggle('over-text',!!hitText(e))});
+ overlay.addEventListener('pointermove',e=>{if(drag||state.playing||e.pointerType==='touch')return;overlay.classList.toggle('over-text',!!hitText(e)||!!templateCaptionHit(e))});
  window.addEventListener('resize',()=>requestAnimationFrame(updateTextSelection));
  // Live properties header while typing.
  document.addEventListener('input',e=>{if(e.target.dataset?.change!=='text-content')return;const n=$('#rightContent .pp-head-name');if(n)n.textContent=e.target.value.split('\n')[0]||'Untitled text';updateTextSelection()});

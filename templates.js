@@ -20,6 +20,8 @@ const FONT_STACK={
 const FONT_WEIGHT={serif:700,sans:800,condensed:400,script:400,mono:600};
 const font=(kind,size,{weight,italic}={})=>`${italic?'italic ':''}${weight??FONT_WEIGHT[kind]??700} ${Math.max(1,Math.round(size))}px ${FONT_STACK[kind]||FONT_STACK.sans}`;
 const POS_Y={top:.15,upper:.29,center:.5,lower:.7,bottom:.83};
+// A caption dragged on the preview stores its own height (y, 0–1); otherwise the named position decides.
+const posY=e=>Number.isFinite(e?.y)?e.y:POS_Y[e?.position]??POS_Y.lower;
 const rgba=(hex,a)=>{const n=parseInt(String(hex||'#ffffff').slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${clamp(a)})`};
 const supportsLetterSpacing='letterSpacing' in CanvasRenderingContext2D.prototype;
 function spaced(c,v){if(supportsLetterSpacing)c.letterSpacing=v}
@@ -105,7 +107,7 @@ const R={
   c.save();c.globalAlpha*=a;c.textBaseline='alphabetic';spaced(c,minimal?`${Math.round(w*.018)}px`:'0px');
   c.font=font(kind,h*.1);let lines=wrap(c,text,w*.84,3);const maxSize=(lines.length>1?h*.085:h*.115)*(minimal?.55:1);
   const size=fitSize(c,lines,kind,w*.86,maxSize);c.font=font(kind,size);lines=wrap(c,text,w*.88,3);
-  const lh=size*(kind==='condensed'?.98:1.08),total=lines.length*lh,cy=h*POS_Y[e.position],safe=h*(.06+info.template.style.letterbox),subH=e.sub?size*1.05:0;
+  const lh=size*(kind==='condensed'?.98:1.08),total=lines.length*lh,cy=h*posY(e),safe=h*(.06+info.template.style.letterbox),subH=e.sub?size*1.05:0;
   let top=cy-total/2+size*.8;if(info.headY!=null)top=info.headY+size*.3-(lines.length-1)*lh;// last line sits ~40% behind the head
   else if(info.faceSafeY!=null&&e.behind)top=Math.max(top,info.faceSafeY-total/2+size*.8);// close-up: in front, below the face
   top=Math.max(top,safe+subH+size*.8);top=Math.min(top,h-safe-total+size*.8);
@@ -127,7 +129,7 @@ const R={
   // Measure the real glyphs (fallback fonts differ a lot in cap height) so placement and the kicker never collide.
   const m=c.measureText(word),asc=m.actualBoundingBoxAscent||size*.38,desc=m.actualBoundingBoxDescent||size*.38,gh=asc+desc;
   const subS=e.sub?Math.max(10,size*.16):0,safe=h*(.05+s.letterbox)+(e.sub?subS*1.6:0);
-  let cy=h*POS_Y[e.position];
+  let cy=h*posY(e);
   if(info.headY!=null)cy=info.headY-gh*.6+asc;// head covers the lower ~40% of the letters
   else if(info.faceSafeY!=null&&e.behind)cy=Math.max(cy,info.faceSafeY);// close-up: in front, below the face
   cy=Math.max(cy,safe+asc*(1+.14));
@@ -135,11 +137,11 @@ const R={
   if(e.sub){c.save();c.globalAlpha*=a;c.textAlign='center';c.textBaseline='alphabetic';c.font=font('sans',subS,{weight:600});c.fillStyle=s.ink;textShadow(c,info,.6);c.fillText(e.sub,w/2,cy-asc*1.14-subS*.55);c.restore()}},
  glassCard(c,e,lt,info){const {w,h}=info,s=info.template.style,{a,p}=envelope(lt,e.duration,.6,.35);if(a<=0)return;
   const cw=w*.8,ts=w*.068;c.font=font(s.font==='condensed'?'condensed':'serif',ts);const lines=wrap(c,e.text,cw*.84,3);const ch=ts*1.25*lines.length+(e.sub?ts*1.1:0)+ts*1.4;
-  const x=(w-cw)/2,y=h*POS_Y[e.position]-ch/2+(1-p)*h*.05;c.save();c.globalAlpha*=a;glassPanel(c,info,x,y,cw,ch,w*.045);
+  const x=(w-cw)/2,y=h*posY(e)-ch/2+(1-p)*h*.05;c.save();c.globalAlpha*=a;glassPanel(c,info,x,y,cw,ch,w*.045);
   c.textAlign='center';c.textBaseline='alphabetic';let ty=y+ts*1.35;if(e.sub){c.save();spaced(c,`${Math.round(w*.006)}px`);c.font=font('sans',ts*.36,{weight:600});c.fillStyle=rgba(s.accent,.95);c.fillText(e.sub.toUpperCase(),w/2,ty-ts*.25);c.restore();ty+=ts*.85}
   c.font=font(s.font==='condensed'?'condensed':'serif',ts);c.fillStyle=s.ink;lines.forEach((l,i)=>c.fillText(l,w/2,ty+i*ts*1.25));c.restore()},
  phoneCard(c,e,lt,info){const {w,h}=info,s=info.template.style,{a,p}=envelope(lt,e.duration,.7,.35);if(a<=0)return;
-  const pw=Math.min(w*.58,h*.3),ph=Math.min(pw*1.9,h*.5),x=(w-pw)/2,y=h*POS_Y[e.position]-ph/2+(1-easeBack(lt/.8))*h*.06;
+  const pw=Math.min(w*.58,h*.3),ph=Math.min(pw*1.9,h*.5),x=(w-pw)/2,y=h*posY(e)-ph/2+(1-easeBack(lt/.8))*h*.06;
   c.save();c.globalAlpha*=a;c.translate(w/2,y+ph/2);c.scale(.94+.06*p,.94+.06*p);c.translate(-w/2,-(y+ph/2));
   glassPanel(c,info,x,y,pw,ph,pw*.13,{tint:.1,dark:e.variant==='minimal'});
   c.fillStyle='rgba(0,0,0,.55)';rr(c,x+pw*.36,y+pw*.05,pw*.28,pw*.065,pw*.04);c.fill();
@@ -163,7 +165,7 @@ const R={
   const words=g.words.map(([wd,ws,wdur])=>({wd:upper?wd.toUpperCase():wd,ws,active:t>=ws&&t<ws+Math.max(wdur,.12),spoken:t>=ws}));
   const widths=words.map(x=>{c.font=fontFor(x.wd,x.active);return c.measureText(x.wd).width});const gap=base*.28;
   const rows=[];let row=[],rw=0;words.forEach((x,i)=>{if(rw+widths[i]>w*.84&&row.length){rows.push({row,rw:rw-gap});row=[];rw=0}row.push(i);rw+=widths[i]+gap});if(row.length)rows.push({row,rw:rw-gap});
-  const lh=base*1.45,cy=h*POS_Y[e.position]-(rows.length-1)*lh/2,appear=ease((t-g.start)/.18);c.globalAlpha*=appear;
+  const lh=base*1.45,cy=h*posY(e)-(rows.length-1)*lh/2,appear=ease((t-g.start)/.18);c.globalAlpha*=appear;
   if(v==='script'){const widest=Math.max(...rows.map(r=>r.rw));c.save();c.fillStyle='rgba(20,14,16,.42)';rr(c,w/2-widest/2-base*.7,cy-lh*.62,widest+base*1.4,rows.length*lh+lh*.24,base*.5);c.fill();c.strokeStyle='rgba(255,255,255,.18)';c.stroke();c.restore()}
   rows.forEach((r,ri)=>{let x=w/2-r.rw/2;const y=cy+ri*lh;r.row.forEach(i=>{const x0=x,ww=widths[i],it=words[i],ac=emph.has(cleanWord(it.wd));c.font=fontFor(it.wd,it.active);c.textAlign='left';
     const pop=it.active?1+.08*Math.exp(-(t-it.ws)*14):1;c.save();c.translate(x0+ww/2,y);c.scale(pop,pop);c.translate(-(x0+ww/2),-y);
@@ -173,18 +175,18 @@ const R={
     c.restore();x+=ww+gap})});
   c.restore()},
  steps(c,e,lt,info){const {w,h}=info,s=info.template.style,{a,p}=envelope(lt,e.duration,.5,.35);if(a<=0)return;const items=e.items.length?e.items:['One','Two','Three'];
-  const pw=w*.86,ph=w*.3,x=(w-pw)/2,y=h*POS_Y[e.position]-ph/2+(1-p)*h*.03;c.save();c.globalAlpha*=a;glassPanel(c,info,x,y,pw,ph,w*.035,{dark:true,tint:.08});
+  const pw=w*.86,ph=w*.3,x=(w-pw)/2,y=h*posY(e)-ph/2+(1-p)*h*.03;c.save();c.globalAlpha*=a;glassPanel(c,info,x,y,pw,ph,w*.035,{dark:true,tint:.08});
   const pad=pw*.1,ly=y+ph*.48,n=items.length,prog=ease(clamp((lt-.3)/(e.duration*.75)));c.font=font('sans',w*.026,{weight:700});spaced(c,`${Math.round(w*.003)}px`);c.textAlign='left';c.fillStyle=rgba(s.ink,.7);c.fillText((e.text||'THE PLAN').toUpperCase(),x+pad*.6,y+ph*.2);spaced(c,'0px');
   c.lineWidth=Math.max(1.5,w*.004);c.strokeStyle=rgba(s.ink,.22);c.beginPath();c.moveTo(x+pad,ly);c.lineTo(x+pw-pad,ly);c.stroke();c.strokeStyle=s.ink;c.beginPath();c.moveTo(x+pad,ly);c.lineTo(x+pad+(pw-pad*2)*prog,ly);c.stroke();
   items.forEach((label,i)=>{const nx=x+pad+(pw-pad*2)*(n===1?0:i/(n-1)),reached=prog>=(n===1?0:i/(n-1))-.001,current=reached&&(i===n-1||prog<(i+1)/(n-1));
    c.fillStyle=reached?s.ink:'rgba(255,255,255,.18)';c.beginPath();c.arc(nx,ly,w*(current?.016:.011),0,7);c.fill();if(current){c.strokeStyle=rgba(s.accent,.6);c.lineWidth=2;c.beginPath();c.arc(nx,ly,w*.026,0,7);c.stroke()}
    c.textAlign=i===0?'left':i===n-1?'right':'center';c.font=font('sans',w*(current?.03:.026),{weight:current?800:500});c.fillStyle=rgba(s.ink,reached?1:.5);c.fillText(label,nx+(i===0?-w*.01:i===n-1?w*.01:0),ly+ph*.3)});
   c.restore()},
- counter(c,e,lt,info){const {w,h}=info,s=info.template.style,{a,p}=envelope(lt,e.duration,.45,.3);if(a<=0)return;const tw=w*.38,th=w*.36,x=w*.94-tw,y=h*POS_Y[e.position]-th/2+(1-p)*w*.04;
+ counter(c,e,lt,info){const {w,h}=info,s=info.template.style,{a,p}=envelope(lt,e.duration,.45,.3);if(a<=0)return;const tw=w*.38,th=w*.36,x=w*.94-tw,y=h*posY(e)-th/2+(1-p)*w*.04;
   c.save();c.globalAlpha*=a;glassPanel(c,info,x,y,tw,th,w*.03,{dark:true,tint:.06});c.textAlign='center';c.fillStyle=rgba(s.ink,.75);c.font=font('sans',w*.026,{weight:600});if(e.sub)c.fillText(e.sub,x+tw/2,y+th*.2);
   const val=Math.round((e.value||0)*ease(clamp((lt-.2)/1.1)));c.fillStyle=s.ink;c.font=font('condensed',th*.55);c.textBaseline='middle';c.fillText(`${val}${e.text||''}`,x+tw/2,y+th*.6);c.restore()},
  chips(c,e,lt,info){const {w,h}=info,s=info.template.style;const items=e.items.length?e.items:['Idea'];const out=clamp((e.duration-lt)/.3);if(out<=0)return;
-  c.save();c.font=font('sans',w*.034,{weight:700});c.textBaseline='middle';const ch=w*.075;let y=h*POS_Y[e.position]-(items.length-1)*ch*.62;
+  c.save();c.font=font('sans',w*.034,{weight:700});c.textBaseline='middle';const ch=w*.075;let y=h*posY(e)-(items.length-1)*ch*.62;
   items.forEach((it,i)=>{const t=ease((lt-i*.22)/.45);if(t<=0){y+=ch*1.25;return}const tw=c.measureText(it).width,pw=tw+ch*1.05,x=w*.06-(1-t)*w*.3;c.save();c.globalAlpha*=t*out;glassPanel(c,info,x,y-ch/2,pw,ch,ch/2,{dark:true,tint:.06,frost:false});
    c.fillStyle=s.accent;c.beginPath();c.arc(x+ch*.42,y,ch*.11,0,7);c.fill();c.fillStyle=s.ink;c.textAlign='left';c.fillText(it,x+ch*.68,y+1);c.restore();y+=ch*1.25});c.restore()},
  streaks(c,e,lt,info){const {w,h}=info,s=info.template.style,{a}=envelope(lt,e.duration,.8,.5);if(a<=0)return;const cx=w/2,cy=h*.5,t=info.time;c.save();c.globalAlpha*=a;c.globalCompositeOperation='lighter';c.lineCap='round';
@@ -192,17 +194,17 @@ const R={
    for(let i=0;i<26;i++){const f=i/26,a0=head-len*f,a1=head-len*(f+1/26);c.strokeStyle=k%2?`rgba(255,255,255,${(.5*(1-f)).toFixed(3)})`:rgba(s.accent,.85*(1-f));c.lineWidth=w*(.012-.009*f);c.beginPath();const p0=[cx+Math.cos(a0)*rx,cy+Math.sin(a0)*ry],p1=[cx+Math.cos(a1)*rx,cy+Math.sin(a1)*ry];const r=(p)=>[cx+(p[0]-cx)*Math.cos(rot)-(p[1]-cy)*Math.sin(rot),cy+(p[0]-cx)*Math.sin(rot)+(p[1]-cy)*Math.cos(rot)];const q0=r(p0),q1=r(p1);c.moveTo(q0[0],q0[1]);c.lineTo(q1[0],q1[1]);c.stroke()}}
   for(let i=0;i<34;i++){const ang=i*2.399+t*(.2+(i%5)*.05),rad=w*(.18+((i*37)%100)/100*.34),tw=.5+.5*Math.sin(t*3+i);c.fillStyle=`rgba(255,255,255,${(tw*.8).toFixed(3)})`;c.beginPath();c.arc(cx+Math.cos(ang)*rad,cy+Math.sin(ang)*rad*.55,w*.004*(1+tw),0,7);c.fill()}
   c.restore()},
- lowerThird(c,e,lt,info){const {w,h}=info,s=info.template.style,{a}=envelope(lt,e.duration,.6,.35);if(a<=0)return;const x=w*.07,y=h*POS_Y[e.position],grow=ease(lt/.35),slide=ease((lt-.15)/.5);
+ lowerThird(c,e,lt,info){const {w,h}=info,s=info.template.style,{a}=envelope(lt,e.duration,.6,.35);if(a<=0)return;const x=w*.07,y=h*posY(e),grow=ease(lt/.35),slide=ease((lt-.15)/.5);
   c.save();c.globalAlpha*=a;c.fillStyle=s.accent;c.fillRect(x,y-w*.05*grow,Math.max(2,w*.007),w*.1*grow);c.save();c.beginPath();c.rect(x+w*.012,y-w*.08,w*.9,w*.16);c.clip();
   const off=(1-slide)*-w*.5;c.textAlign='left';c.textBaseline='alphabetic';textShadow(c,info,.7);c.fillStyle=s.ink;c.font=font(s.font==='script'?'serif':s.font,w*.055);c.fillText(e.text,x+w*.03+off,y+w*.005);
   if(e.sub){spaced(c,`${Math.round(w*.005)}px`);c.font=font('sans',w*.026,{weight:600});c.fillStyle=s.accent;c.fillText(e.sub.toUpperCase(),x+w*.03+off,y+w*.045)}c.restore();c.restore()},
  cta(c,e,lt,info){const {w,h}=info,s=info.template.style,{a,p}=envelope(lt,e.duration,.5,.3);if(a<=0)return;c.save();c.globalAlpha*=a;const label=(e.text||'Learn more')+'  ›';c.font=font('sans',w*.042,{weight:800});const tw=c.measureText(label).width,bw=tw+w*.12,bh=w*.11,pulse=1+.03*Math.sin(info.time*4.2);
-  const cy=h*POS_Y[e.position];c.translate(w/2,cy+(1-easeBack(lt/.6))*w*.08);c.scale(pulse*(.8+.2*p),pulse*(.8+.2*p));c.shadowColor=rgba(s.accent,.6);c.shadowBlur=w*.05;c.fillStyle=s.accent;rr(c,-bw/2,-bh/2,bw,bh,bh/2);c.fill();c.shadowBlur=0;c.fillStyle='#111';c.textAlign='center';c.textBaseline='middle';c.fillText(label,0,1);c.restore()},
- badge(c,e,lt,info){const {w,h}=info,s=info.template.style,{a,p}=envelope(lt,e.duration,.5,.3);if(a<=0)return;const r=w*.042,x=w*.22,y=h*POS_Y[e.position]-h*.07+Math.sin(info.time*1.6)*r*.25;c.save();c.globalAlpha*=a;c.translate(x,y);c.scale(easeBack(p),easeBack(p));
+  const cy=h*posY(e);c.translate(w/2,cy+(1-easeBack(lt/.6))*w*.08);c.scale(pulse*(.8+.2*p),pulse*(.8+.2*p));c.shadowColor=rgba(s.accent,.6);c.shadowBlur=w*.05;c.fillStyle=s.accent;rr(c,-bw/2,-bh/2,bw,bh,bh/2);c.fill();c.shadowBlur=0;c.fillStyle='#111';c.textAlign='center';c.textBaseline='middle';c.fillText(label,0,1);c.restore()},
+ badge(c,e,lt,info){const {w,h}=info,s=info.template.style,{a,p}=envelope(lt,e.duration,.5,.3);if(a<=0)return;const r=w*.042,x=w*.22,y=h*posY(e)-h*.07+Math.sin(info.time*1.6)*r*.25;c.save();c.globalAlpha*=a;c.translate(x,y);c.scale(easeBack(p),easeBack(p));
   c.fillStyle=rgba(s.accent,.9);c.shadowColor=rgba(s.accent,.5);c.shadowBlur=r;c.beginPath();c.arc(0,0,r,0,7);c.fill();c.shadowBlur=0;c.fillStyle='#2a1420';c.font=font('sans',r*1.3,{weight:500});c.textAlign='center';c.textBaseline='middle';c.fillText(e.text||'+',0,r*.05);c.restore()},
  flash(c,e,lt,info){const t=info.time;let best=1e9;for(const b of e.beats||[]){const d=t-b;if(d>=0&&d<best)best=d}if(best>.2)return;c.save();c.fillStyle=`rgba(255,255,255,${((1-best/.2)*.6).toFixed(3)})`;c.fillRect(0,0,info.w,info.h);c.restore()},
  quote(c,e,lt,info){const {w,h}=info,s=info.template.style,{a,p}=envelope(lt,e.duration,.7,.4);if(a<=0)return;const cw=w*.82,ts=w*.06;c.font=font('serif',ts,{italic:true,weight:500});const lines=wrap(c,`${e.text}`,cw*.8,5);const ch=lines.length*ts*1.3+ts*3.2+(e.sub?ts:0);
-  const x=(w-cw)/2,y=h*POS_Y[e.position]-ch/2+(1-p)*h*.04;c.save();c.globalAlpha*=a;glassPanel(c,info,x,y,cw,ch,w*.04);c.fillStyle=s.accent;c.font=font('serif',ts*2.6);c.textAlign='left';c.fillText('“',x+cw*.07,y+ts*2.3);
+  const x=(w-cw)/2,y=h*posY(e)-ch/2+(1-p)*h*.04;c.save();c.globalAlpha*=a;glassPanel(c,info,x,y,cw,ch,w*.04);c.fillStyle=s.accent;c.font=font('serif',ts*2.6);c.textAlign='left';c.fillText('“',x+cw*.07,y+ts*2.3);
   c.fillStyle=s.ink;c.font=font('serif',ts,{italic:true,weight:500});c.textAlign='center';const shown=ease((lt-.2)/.8);lines.forEach((l,i)=>{c.save();c.globalAlpha*=clamp(shown*lines.length-i);c.fillText(l,w/2,y+ts*2.5+i*ts*1.3);c.restore()});
   if(e.sub){c.font=font('sans',ts*.45,{weight:600});c.fillStyle=rgba(s.accent,.95);c.fillText(e.sub,w/2,y+ch-ts*.9)}c.restore()},
  dateStamp(c,e,lt,info){const {w,h}=info,s=info.template.style,{a}=envelope(lt,e.duration,.3,.3);if(a<=0)return;const d=new Date(),mon=d.toLocaleString('en-US',{month:'short'}).toUpperCase();
@@ -279,7 +281,7 @@ function pillCaption(c,e,g,info){const D=designFor(e),{w,h}=info,s=info.template
  // Never collapse: a line that still doesn't fit (one long word) shrinks the whole caption; so does a 4th line.
  for(let k=0;k<2;k++){const widest=Math.max(...lines.map(l=>l.w));if(widest>maxW){unit*=maxW/widest*.98;layout()}else if(lines.length>3){unit*=.85;layout()}else break}
  const gap=unit*.3,px=unit*.3,lined=D.line&&D.line!=='none',lh=unit*(lined?1.72:1.48),total=lines.length*lh,letter=h*(s.letterbox||0);
- let top=h*(POS_Y[e.position]??.7)-total/2;top=Math.max(letter+unit*.7,Math.min(top,h-letter-unit*.7-total));
+ let top=h*(posY(e)??.7)-total/2;top=Math.max(letter+unit*.7,Math.min(top,h-letter-unit*.7-total));
  const appear=ease((t-g.start)/.16),out=Math.max(0,Math.min(1,(t-(words.at(-1).ws+words.at(-1).d)-.05)/.1)),dark=lum(s.accent)>.45,ink=D.text==='dark'?'#151515':(s.ink||'#ffffff');
  // Word positions (stable for the whole phrase, so highlights can move between words).
  const pos=[];lines.forEach((l,li)=>{let x=D.align==='left'?w*.08:w/2-l.w/2;const y=top+li*lh+lh/2;for(const i of l.idx){const ww=wid[i]+pad(i)*px*2;pos[i]={x,y,w:ww,tx:x+pad(i)*px,li};x+=ww+gap}});
@@ -339,7 +341,7 @@ function active(t,info){return t.elements.filter(e=>info.time>=e.start&&info.tim
 const hiddenCache=new Map();
 /** Fraction of the element's text band covered by the person; decided once per element so text never flickers between layers. */
 function tooHidden(e,cut,info){const key=`${templateRevision}:${e.id}:${e.start}:${e.position}`;if(hiddenCache.has(key))return hiddenCache.get(key);
- const {w,h}=info,cy=h*(POS_Y[e.position]??.5),half=h*(e.type==='keyword'?.1:e.type==='headline'?.065:.14);
+ const {w,h}=info,cy=h*(posY(e)??.5),half=h*(e.type==='keyword'?.1:e.type==='headline'?.065:.14);
  const y0=Math.max(0,Math.round(cy-half)),bh=Math.max(1,Math.min(h-y0,Math.round(half*2))),x0=Math.round(w*.12),bw=Math.round(w*.76);
  let covered=0,total=0;try{const d=cut.getContext('2d').getImageData(x0,y0,bw,bh).data;for(let i=3;i<d.length;i+=4*7){total++;if(d[i]>110)covered++}}catch{return false}
  const hide=total>0&&covered/total>.5;hiddenCache.set(key,hide);if(hiddenCache.size>200)hiddenCache.delete(hiddenCache.keys().next().value);return hide}
@@ -708,7 +710,9 @@ async function claudeRun(mode,brief){if(!claudeReady())return E().notify(claudeH
    With no captions yet, dropping works like tapping: the style is applied and your speech is captioned. */
 function currentWords(t){const out=[];for(const e of t?.elements||[])if(e.type==='captions'&&Array.isArray(e.words))for(const [w,st,d] of e.words)out.push({w,t:st,d});return out.sort((a,b)=>a.t-b.t)}
 function swapInstance(id){const d=Catalog.get(id),cur=E().template.get(),words=currentWords(cur);if(!d||!words.length)return null;
- const inst=Catalog.build(id,{...timelineCtx(),words});if(!inst)return null; return inst}
+ const inst=Catalog.build(id,{...timelineCtx(),words});if(!inst)return null;
+ // a height you dragged the captions to carries over to the new style
+ const y=cur?.elements?.find(e=>e.type==='captions'&&Number.isFinite(e.y))?.y;if(y!=null)for(const e of inst.elements)if(e.type==='captions')e.y=y; return inst}
 function gradeIsTemplate(cur){const g=cur?.grade||{brightness:100,contrast:100,saturation:100,warmth:0};const clips=E().snapshot?.()?.clips||[];return clips.every(c=>(c.brightness??100)===g.brightness&&(c.contrast??100)===g.contrast&&(c.saturation??100)===g.saturation&&(c.warmth??0)===g.warmth)}
 function swapStyle(id){const d=Catalog.get(id),cur=E().template.get();if(!d)return;
  if(cur?.id===id){E().notify(`${d.name} is already your caption style`);return}
