@@ -11,6 +11,7 @@ import {hashPassword,verifyPassword,emailValid,uuid,randomToken,hashToken,json,b
 import {receiveAsset,restoreAsset,streamFile,streamStored,planDirectUpload,registerDirectAsset} from './src/media.mjs';
 import {MediaStore,presignedUrl} from './src/storage.mjs';
 import {RenderQueue,parseCaptionOverlay,frameSize} from './src/render.mjs';
+import {convertRecording} from './src/convert.mjs';
 import {EventHub} from './src/realtime.mjs';
 import {AnalysisQueue,readAnalysis} from './src/analysis.mjs';
 import {commitProject,assertAssets} from './src/projects.mjs';
@@ -361,6 +362,14 @@ const server=http.createServer(async(req,res)=>{
   if(projectRenders){const user=authorized(req),p=ownProject(projectRenders[1],user);if(method==='POST'){rate(`render:${user.id}`,20,3600000);const b=await bodyJSON(req,24*1024**2);const range=b.range&&typeof b.range==='object'?{start:Number(b.range.start),end:Number(b.range.end)}:null;if(range&&!(Number.isFinite(range.start)&&Number.isFinite(range.end)&&range.end>range.start))err(400,'Invalid export range');const resolution=Number(b.resolution||720),ent=entitlements(db,user.id);if(resolution>ent.maxExport)upgradeErr(`${resolution}p export is included with ${planById('creator').name} and above.`,'export');{const d=JSON.parse(p.data_json),secs=(range?range.end-range.start:(d.clips||[]).reduce((n,c)=>n+(c.out-c.in)/(c.speed||1),0));if(secs>ent.renderMinutes*60+.5)upgradeErr(`Your plan exports up to ${ent.renderMinutes} minutes per video. Upgrade for longer exports.`,'export-length');needMedia(p,user,timelineIds(d))}let captions=null;if(b.captions){const d=JSON.parse(p.data_json),total=(d.clips||[]).reduce((n,c)=>n+(c.out-c.in)/(c.speed||1),0);captions=parseCaptionOverlay(b.captions,{...frameSize(resolution,d.aspect),duration:range?Math.min(range.end,total)-range.start:total})}return json(res,202,{render:queue.request(p,user,resolution,null,range,captions)})}
    if(method==='GET')return json(res,200,{renders:db.prepare('SELECT * FROM renders WHERE project_id=? ORDER BY created_at DESC LIMIT 50').all(p.id).map(renderPublic)})
   }
+  // MP4 of a studio recording (theme scenes are drawn by the studio): same plan limits as an MP4 export, nothing is kept
+  const convertRoute=pathname.match(new RegExp(`^/api/projects/(${idRegex})/convert-mp4$`));
+  if(convertRoute&&method==='POST'){const user=authorized(req),p=ownProject(convertRoute[1],user);rate(`render:${user.id}`,20,3600000);const ent=entitlements(db,user.id);
+   const resolution=Number(req.headers['x-resolution']||720),secs=Number(req.headers['x-duration']||0);if(resolution>ent.maxExport)upgradeErr(`${resolution}p export is included with ${planById('creator').name} and above.`,'export');
+   if(secs>ent.renderMinutes*60+.5)upgradeErr(`Your plan exports up to ${ent.renderMinutes} minutes per video. Upgrade for longer exports.`,'export-length');
+   const maxBytes=Math.min(900*1024**2,Math.max(64*1024**2,Math.ceil((secs||600)*(resolution===1080?1.6:1)*1024**2)));await ensureDiskFor(Number(req.headers['content-length']||0)*2);
+   const name=`${String(JSON.parse(p.data_json).projectName||'replotre').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'replotre'}.mp4`;
+   return await convertRecording({req,res,dir:path.join(dataDir,'convert'),maxBytes,filename:name,timeoutMs:Math.max(120000,(secs||60)*8000)})}
   const renderFile=pathname.match(new RegExp(`^/api/renders/(${idRegex})/file$`));if(renderFile&&(method==='GET'||method==='HEAD')){const user=authorized(req),job=ownRender(renderFile[1],user);if(job.status==='completed'&&!job.stored_name)err(410,`Exports are kept for ${EXPORT_DAYS} days. Export again to download it.`);if(job.status!=='completed')err(404,'Render is not ready');if(job.remote&&store.remote&&!fs.existsSync(path.join(dataDir,job.stored_name))){res.writeHead(302,{Location:presignedUrl(store.cfg,job.stored_name,{expires:900,query:{'response-content-disposition':`attachment; filename="replotre-${job.id}.mp4"`,'response-content-type':'video/mp4'}}),'Cache-Control':'no-store'});return res.end()}return await streamStored(req,res,store,job,'video/mp4',`replotre-${job.id}.mp4`,true)}
   const renderRoute=pathname.match(new RegExp(`^/api/renders/(${idRegex})$`));if(renderRoute&&method==='GET'){const user=authorized(req),job=ownRender(renderRoute[1],user);return json(res,200,{render:renderPublic(job)})}
   if(pathname.startsWith('/api/'))err(404,'Endpoint not found');

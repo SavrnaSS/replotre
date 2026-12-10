@@ -38,7 +38,8 @@ export function sliceTimeline(data,start,end){
 /* Template captions for MP4. The studio draws every distinct caption state with the same renderer as the preview,
    cropped to one strip, and sends them as PNGs with a timeline of segments. The render overlays that strip as a single
    image-sequence input, so the MP4 matches the preview without the server needing fonts or layout code. */
-export function frameSize(resolution,aspect){const h=resolution===1080?1080:720;return {w:Math.round(h*({'9:16':9/16,'16:9':16/9,'1:1':1,'4:5':4/5}[aspect]||9/16)/2)*2,h}}
+// "720p"/"1080p" is the short side, as in the studio's WebM export: 9:16 at 1080p is 1080×1920
+export function frameSize(resolution,aspect){const s=resolution===1080?1080:720,r={'9:16':9/16,'16:9':16/9,'1:1':1,'4:5':4/5}[aspect]||9/16,even=x=>Math.round(x/2)*2;return r<1?{w:s,h:even(s/r)}:{w:even(s*r),h:s}}
 const PNG_SIG='89504e470d0a1a0a';
 export function parseCaptionOverlay(c,{w,h,duration}){if(!c||typeof c!=='object')return null;
  const int=v=>Number.isInteger(v)?v:NaN,x=int(c.x),y=int(c.y),cw=int(c.w),ch=int(c.h);
@@ -80,7 +81,7 @@ export class RenderQueue{
  this.emit(id);
  const temp=await mkdtemp(path.join(os.tmpdir(),'replotre-render-'));const outputName=`renders/${id}.mp4`,output=path.join(this.dataDir,outputName);await mkdir(path.dirname(output),{recursive:true});
  try{
- const h=job.resolution===1080?1080:720,w=Math.round(h*({'9:16':9/16,'16:9':16/9,'1:1':1,'4:5':4/5}[data.aspect]||9/16)/2)*2;const args=['-hide_banner','-nostdin','-y','-loglevel','error','-progress','pipe:2'];const meta=[];
+ const {w,h}=frameSize(job.resolution,data.aspect);const args=['-hide_banner','-nostdin','-y','-loglevel','error','-progress','pipe:2'];const meta=[];
  const durs0=source.map(s=>s.dur),xf0=source.map((_,i)=>xfadeAt(source.map(s=>s.clip),i,durs0)),anyXf=xf0.some(d=>d>0);
  // Audio handles (source seconds) beyond each edit point, used so sound can genuinely overlap during a crossfade.
  const hs=source.map((s,i)=>{if(s.media.kind!=='video'||!anyXf)return {pre:0,post:0};const sp=s.clip.speed||1,md=num(s.media.duration,0);return {pre:Math.max(0,Math.min(xf0[i]/2*sp,s.clip.in)),post:Math.max(0,Math.min((xf0[i+1]||0)/2*sp,md>0?md-s.clip.out:0))}});

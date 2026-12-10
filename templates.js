@@ -964,8 +964,9 @@ let lastConnected=null;window.addEventListener('replotre:cloud',()=>{const c=!!C
    just after each change (the pop-in has settled), so the MP4 shows exactly what the preview shows. */
 async function captionSprites({resolution=720,range=null}={}){
  const snap=E()?.snapshot?.();const t=snap?.template&&Catalog.sanitize(snap.template);if(!t)return null;
- const els=t.elements.filter(e=>e.type==='captions'&&(e.words?.length||e.text));if(!els.length)return null;
- const H=resolution===1080?1080:720,W=Math.round(H*({'9:16':9/16,'16:9':16/9,'1:1':1,'4:5':4/5}[snap.aspect]||9/16)/2)*2;
+ const els=t.elements.filter(e=>e.type==='captions'&&!e.off&&(e.words?.length||e.text));if(!els.length)return null;
+ // same frame as the server render (src/render.mjs frameSize): the short side is the resolution, 9:16 at 1080p is 1080×1920
+ const S0=resolution===1080?1080:720,R0={'9:16':9/16,'16:9':16/9,'1:1':1,'4:5':4/5}[snap.aspect]||9/16,W=R0<1?S0:Math.round(S0*R0/2)*2,H=R0<1?Math.round(S0/R0/2)*2:S0;
  const total=(snap.clips||[]).reduce((n,c)=>n+Math.max(0,(c.out-c.in)/(c.speed||1)),0),start=Math.max(0,range?.start||0),end=Math.min(total,range?.end??total);if(!(end-start>.1))return null;
  try{await document.fonts?.ready}catch{}
  const cuts=new Set([start,end]);
