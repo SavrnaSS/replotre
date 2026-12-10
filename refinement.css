@@ -2237,7 +2237,7 @@ body.is-dragging-style .is-style-drop {outline:2px solid #f0b981 !important;back
 :root[data-theme="light"] .track-area .tpl-cap-clip .clip-label {color:#2c2925;}
 
 /* Inline caption editor: double-tap a caption on the video */
-.cap-inline {position:absolute;z-index:40;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:rgba(18,19,20,.92);border:1px solid color-mix(in srgb,var(--accent,#e2ab77) 60%,transparent);box-shadow:0 12px 32px rgba(0,0,0,.5),0 0 0 3px color-mix(in srgb,var(--accent,#e2ab77) 18%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:capInlineIn .14s ease-out;}
+.cap-inline {position:fixed;z-index:1200;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:rgba(18,19,20,.92);border:1px solid color-mix(in srgb,var(--accent,#e2ab77) 60%,transparent);box-shadow:0 12px 32px rgba(0,0,0,.5),0 0 0 3px color-mix(in srgb,var(--accent,#e2ab77) 18%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:capInlineIn .14s ease-out;}
 @keyframes capInlineIn {from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 .cap-inline-head {display:flex;align-items:center;gap:6px;color:var(--accent,#e2ab77);font:600 10.5px/1 var(--font-sans,system-ui);letter-spacing:.02em;text-transform:uppercase;}
 .cap-inline-head svg {width:12px;height:12px;}

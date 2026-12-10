@@ -635,11 +635,11 @@ function openCaptionEditor(ev){if(capEdit||state.exporting||state.serverBusy)ret
  else{const el=templateCaptionHit(ev),ph=el&&window.ReplotreTemplates?.captionPhraseAt?.(state.playhead);if(ph){const e=state.template.elements[ph.ei],cy=tplY(e)*canvas.height,cx=(Number.isFinite(e.x)?e.x:.5)*canvas.width;target={kind:'tpl',ph,text:ph.text,box:{cx,cy,top:cy-canvas.height*.06,height:canvas.height*.12},cap:true,name:state.template.name}}}
  if(!target)return false;if(state.playing)pause();
  const f=$('#previewFrame'),r=f.getBoundingClientRect(),kx=r.width/canvas.width,ky=r.height/canvas.height,wrap=document.createElement('div');
- wrap.className='cap-inline';const w=Math.min(r.width*.92,Math.max(170,r.width*.86));wrap.style.width=`${w}px`;wrap.style.left=`${clamp(target.box.cx*kx-w/2,r.width*.04,r.width*.96-w)}px`;
+ wrap.className='cap-inline';const vw=document.documentElement.clientWidth,vh=innerHeight,w=Math.min(vw-16,Math.max(240,Math.min(420,r.width*.86)));wrap.style.width=`${w}px`;wrap.style.left=`${clamp(r.left+target.box.cx*kx-w/2,8,vw-w-8)}px`;
  wrap.innerHTML=`<div class="cap-inline-head">${ico('pencil')}<span>${target.kind==='tpl'?`Edit ${escapeHTML(target.name||'caption')} line`:target.cap?'Edit caption':'Edit text'}</span></div><textarea rows="1" spellcheck="true" aria-label="Caption text"></textarea><div class="cap-inline-foot"><span><kbd>↵</kbd> save · <kbd>Esc</kbd></span><button type="button" class="cap-inline-cancel">Cancel</button><button type="button" class="cap-inline-save">Save</button></div>`;
- f.appendChild(wrap);const ta=wrap.querySelector('textarea');ta.value=target.text;
- const fit=()=>{ta.style.height='auto';ta.style.height=`${Math.min(ta.scrollHeight,r.height*.4)}px`};fit();
- const h=wrap.offsetHeight,top=clamp(target.box.cy*ky-h/2,6,Math.max(6,r.height-h-6));wrap.style.top=`${top}px`;
+ document.body.appendChild(wrap);const ta=wrap.querySelector('textarea');ta.value=target.text;
+ const fit=()=>{ta.style.height='auto';ta.style.height=`${Math.min(ta.scrollHeight,Math.max(120,vh*.3))}px`};fit();
+ const h=wrap.offsetHeight,top=clamp(r.top+target.box.cy*ky-h/2,8,Math.max(8,vh-h-8));wrap.style.top=`${top}px`;
  capEdit={target,wrap,ta};document.body.classList.add('is-cap-editing');
  requestAnimationFrame(()=>{ta.focus({preventScroll:true});ta.select()});
  ta.addEventListener('input',fit);
