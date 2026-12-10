@@ -101,7 +101,8 @@ export function applyOperations(input,operations,analyses=new Map(),context={}){
     const zoom=op.zoom==null?1.15:number(op.zoom,1.05,1.5,'punch-in zoom'),lines=(Array.isArray(op.lines)?op.lines:[]).filter(l=>typeof l==='string'&&l.trim()).slice(0,8);let added=0,transcribed=false;
     for(const clip of p.clips){if(clip.kind!=='video'||(Array.isArray(clip.keys)&&clip.keys.length))continue;const words=analyses.get(clip.mediaId)?.transcript?.words;if(!words?.length)continue;transcribed=true;
      const inClip=words.filter(w=>w.end>clip.in&&w.start<clip.out),sp=clip.speed||1,len=duration(clip),base=clip.zoom??1,pan={panX:clip.panX??0,panY:clip.panY??0},z=Math.min(3,+(base*zoom).toFixed(4));
-     let spans=lines.length?lines.map(l=>findLine(inClip,l)).filter(Boolean):[];if(!spans.length&&!lines.length)spans=keyLines(inClip);
+     // Claude's quotes first; if none can be found in what was actually said, pick the strongest lines instead of doing nothing.
+     let spans=lines.length?lines.map(l=>findLine(inClip,l)).filter(Boolean):[];if(!spans.length)spans=keyLines(inClip);
      const keys=[{t:0,zoom:base,...pan}];
      for(const [x,y] of spans.sort((m,n)=>m[0]-n[0])){if(keys.length>26)break;const s0=(Math.max(clip.in,x)-clip.in)/sp,e0=Math.min(len,(Math.min(clip.out,y)-clip.in)/sp+.25);if(e0-s0<.6||s0<keys.at(-1).t+.15)continue;
       keys.push({t:+s0.toFixed(3),zoom:base,...pan},{t:+(s0+.12).toFixed(3),zoom:z,...pan},{t:+Math.max(s0+.24,e0-.12).toFixed(3),zoom:z,...pan},{t:+e0.toFixed(3),zoom:base,...pan});added++}
