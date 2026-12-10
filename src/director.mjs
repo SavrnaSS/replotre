@@ -1,10 +1,11 @@
 import {uuid,err,validateProject} from './core.mjs';
 import {phraseWords,punctuateWords,transcriptCoverage,covers} from './speech.mjs';
+import {findRetakes,findLine,keyLines,findOutro} from './retakes.mjs';
 
 const duration=c=>(c.out-c.in)/c.speed;
 const total=p=>p.clips.reduce((n,c)=>n+duration(c),0);
 const number=(v,min,max,label)=>{if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max)err(400,`Invalid ${label}`);return v};
-export const operationTypes=['set_aspect','add_text','set_text_color','set_text_position','remove_text','trim_clip','split_clip','set_speed','set_volume','remove_music','generate_script_captions','auto_captions','remove_silence','split_scenes','beat_sync','highlights','fit_duration','set_grade','set_caption_style'];
+export const operationTypes=['set_aspect','add_text','set_text_color','set_text_position','remove_text','trim_clip','split_clip','set_speed','set_volume','remove_music','generate_script_captions','auto_captions','remove_silence','split_scenes','beat_sync','highlights','fit_duration','set_grade','set_caption_style','remove_retakes','punch_in','cut_outro'];
 
 /** Retimes text through trim, ripple edits and speed changes using source intervals. */
 function replaceTimeline(project,pieces){
@@ -15,7 +16,8 @@ function replaceTimeline(project,pieces){
 }
 function timelinePieces(project,transform){let cursor=0;return project.clips.flatMap((clip,i)=>{const start=cursor;cursor+=duration(clip);return transform(clip,start,cursor,i)})}
 
-export function captionsForTimeline(project,analyses,style='bold'){
+export function captionsForTimeline(project,analyses,style='bold',words=null){
+ const per=Number.isInteger(words)&&words>=1&&words<=6?{maxWords:words,maxChars:words*9+4}:undefined;
  let cursor=0;const captions=[];let missing=false;
  for(const clip of project.clips){const transcript=analyses.get(clip.mediaId)?.transcript,start=cursor;cursor+=duration(clip);
   if(clip.kind!=='video'||analyses.get(clip.mediaId)?.hasAudio===false)continue;
@@ -23,7 +25,7 @@ export function captionsForTimeline(project,analyses,style='bold'){
   // a clip from a part of the source that hasn't been transcribed yet needs (cheap, incremental) transcription first
   if(!covers(transcriptCoverage(transcript,analyses.get(clip.mediaId)?.duration??clip.out),clip.in,clip.out)){missing=true;continue}
   const inClip=w=>w.end>clip.in&&w.start<clip.out,sp=clip.speed||1;
-  const phrases=transcript.words?.length?phraseWords(punctuateWords(transcript.words.filter(inClip),(transcript.segments||[]).filter(inClip))):(transcript.segments||[]).filter(inClip).map(s=>({start:s.start,end:s.end,text:s.text}));
+  const phrases=transcript.words?.length?phraseWords(punctuateWords(transcript.words.filter(inClip),(transcript.segments||[]).filter(inClip)),per):(transcript.segments||[]).filter(inClip).map(s=>({start:s.start,end:s.end,text:s.text}));
   phrases.forEach((ph,i)=>{const a=Math.max(clip.in,ph.start),next=phrases[i+1]?.start??Infinity,b=Math.min(clip.out,next,Math.max(ph.end+.2,a+.55));if((b-a)/sp<.1)return;
    captions.push({id:uuid(),kind:'caption',text:ph.text.slice(0,500),start:start+(a-clip.in)/sp,duration:(b-a)/sp,position:'bottom',color:'#ffffff',fontSize:style==='minimal'?23:30,fontWeight:style==='minimal'?500:800,source:'transcript'})});
  }
@@ -38,7 +40,7 @@ const kv=(keys,p,t)=>{if(t<=keys[0].t)return keys[0][p];const n=keys.length-1;if
 export function splitKeys(keys,cut){if(!Array.isArray(keys)||!keys.length)return [keys,keys];const at=t=>({t,zoom:kv(keys,'zoom',cut),panX:kv(keys,'panX',cut),panY:kv(keys,'panY',cut)});return [[...keys.filter(k=>k.t<cut-1e-6),at(+cut.toFixed(3))],[at(0),...keys.filter(k=>k.t>cut+1e-6).map(k=>({...k,t:+(k.t-cut).toFixed(3)}))]]}
 export function applyOperations(input,operations,analyses=new Map(),context={}){
  if(!Array.isArray(operations)||operations.length>30)err(400,'Provide at most 30 editing operations');
- const p=structuredClone(input),applied=[];
+ const p=structuredClone(input),applied=[],notes={};
  const selected=op=>{const c=p.clips.find(c=>c.id===(op.clipId||context.selectedClipId))||(!op.clipId?p.clips[0]:null);if(!c)err(400,'Select a valid clip');return c};
  for(const op of operations){
   if(!op||!operationTypes.includes(op.type))err(400,'Unsupported editing operation');
@@ -53,7 +55,7 @@ export function applyOperations(input,operations,analyses=new Map(),context={}){
    case 'set_volume':selected(op).volume=number(op.value,0,1,'volume');break;
    case 'split_clip':{const at=number(op.at??context.playhead??0,0,total(p),'split position');let cursor=0,split=false;for(let i=0;i<p.clips.length;i++){const c=p.clips[i],end=cursor+duration(c);if(at>cursor+.1&&at<end-.1){const mid=c.in+(at-cursor)*c.speed;const [lk,rk]=splitKeys(c.keys,at-cursor);p.clips.splice(i,1,{...c,out:mid,fadeOut:0,...(lk?{keys:lk}:{})},{...c,id:uuid(),in:mid,fadeIn:0,xfade:0,...(rk?{keys:rk}:{})});split=true;break}cursor=end}if(!split)err(400,'Move the playhead inside a clip to split it');break}
    case 'remove_music':p.music=null;break;
-   case 'auto_captions':p.texts=[...p.texts.filter(t=>t.kind!=='caption'),...captionsForTimeline(p,analyses,op.style)];break;
+   case 'auto_captions':p.texts=[...p.texts.filter(t=>t.kind!=='caption'),...captionsForTimeline(p,analyses,op.style,op.words==null?null:Math.round(number(op.words,1,6,'caption words')))];break;
    case 'generate_script_captions':{const words=String(p.script||'').trim().split(/\s+/).filter(Boolean);if(!words.length||!p.clips.length)err(400,'Add a script and footage first');const groups=[];for(let i=0;i<words.length;i+=4)groups.push(words.slice(i,i+4).join(' '));const length=total(p)/groups.length;if(length<.1)err(400,'Too much script for this timeline');p.texts=p.texts.filter(t=>t.kind!=='caption');groups.forEach((text,i)=>p.texts.push({id:uuid(),kind:'caption',text,start:i*length,duration:length,position:'bottom',color:'#ffffff',fontSize:28,fontWeight:600,source:'script'}));break}
    case 'remove_silence':{
     const pieces=timelinePieces(p,(clip,a,b)=>{
@@ -82,11 +84,44 @@ export function applyOperations(input,operations,analyses=new Map(),context={}){
     });if(!pieces.length)err(422,'No analyzed scenes overlap this timeline');replaceTimeline(p,pieces);break;
    }
    case 'set_grade':{const presets={natural:[100,100],cinematic:[96,82],vivid:[104,128],monochrome:[102,0],warm:[106,110]};if(!presets[op.value])err(400,'Choose natural, cinematic, vivid, warm, or monochrome');const [brightness,saturation]=presets[op.value];p.clips.forEach(c=>Object.assign(c,{brightness,saturation}));break}
+   case 'remove_retakes':{
+    // Keep the last take of each repeated line; cut earlier attempts and explicit restarts (from word timings).
+    let count=0,seconds=0,missing=false;
+    const pieces=timelinePieces(p,(clip,a,b)=>{const keep=[{clip,oldStart:a,oldEnd:b}];if(clip.kind!=='video')return keep;const info=analyses.get(clip.mediaId);if(info?.hasAudio===false)return keep;
+     const words=info?.transcript?.words;if(!words?.length||!covers(transcriptCoverage(info.transcript,info.duration??clip.out),clip.in,clip.out)){missing=true;return keep}
+     const r=findRetakes(words.filter(w=>w.end>clip.in&&w.start<clip.out)),cuts=r.ranges.map(([x,y])=>[Math.max(clip.in,x),Math.min(clip.out,y)]).filter(([x,y])=>y-x>=.1);if(!cuts.length)return keep;
+     const sp=clip.speed||1,ranges=[];let cur=clip.in;for(const [x,y] of cuts){if(x-cur>=.1*sp)ranges.push([cur,x]);cur=Math.max(cur,y)}if(clip.out-cur>=.1*sp)ranges.push([cur,clip.out]);
+     if(!ranges.length)return keep;count+=cuts.length;seconds+=cuts.reduce((t,[x,y])=>t+(y-x)/sp,0);
+     return ranges.map(([x,y])=>({clip:{...clip,id:uuid(),in:x,out:y,keys:undefined},oldStart:a+(x-clip.in)/sp,oldEnd:a+(y-clip.in)/sp}))});
+    if(missing&&!count)err(409,'Transcribe every video clip first so I can find the retakes.');
+    notes.retakes={count,seconds:Math.round(seconds*10)/10};if(count){for(const pc of pieces)if(pc.clip.keys===undefined)delete pc.clip.keys;replaceTimeline(p,pieces)}break;
+   }
+   case 'punch_in':{
+    // Quick zoom-ins on the lines that matter: Claude quotes them, or the strongest lines are picked from the transcript.
+    const zoom=op.zoom==null?1.15:number(op.zoom,1.05,1.5,'punch-in zoom'),lines=(Array.isArray(op.lines)?op.lines:[]).filter(l=>typeof l==='string'&&l.trim()).slice(0,8);let added=0,transcribed=false;
+    for(const clip of p.clips){if(clip.kind!=='video'||(Array.isArray(clip.keys)&&clip.keys.length))continue;const words=analyses.get(clip.mediaId)?.transcript?.words;if(!words?.length)continue;transcribed=true;
+     const inClip=words.filter(w=>w.end>clip.in&&w.start<clip.out),sp=clip.speed||1,len=duration(clip),base=clip.zoom??1,pan={panX:clip.panX??0,panY:clip.panY??0},z=Math.min(3,+(base*zoom).toFixed(4));
+     let spans=lines.length?lines.map(l=>findLine(inClip,l)).filter(Boolean):[];if(!spans.length&&!lines.length)spans=keyLines(inClip);
+     const keys=[{t:0,zoom:base,...pan}];
+     for(const [x,y] of spans.sort((m,n)=>m[0]-n[0])){if(keys.length>26)break;const s0=(Math.max(clip.in,x)-clip.in)/sp,e0=Math.min(len,(Math.min(clip.out,y)-clip.in)/sp+.25);if(e0-s0<.6||s0<keys.at(-1).t+.15)continue;
+      keys.push({t:+s0.toFixed(3),zoom:base,...pan},{t:+(s0+.12).toFixed(3),zoom:z,...pan},{t:+Math.max(s0+.24,e0-.12).toFixed(3),zoom:z,...pan},{t:+e0.toFixed(3),zoom:base,...pan});added++}
+     if(keys.length>1){if(keys[1].t<=0)keys.shift();clip.keys=keys}}
+    if(!transcribed)err(409,'Transcribe your clips first so I can find the key lines.');
+    notes.punches=added;break;
+   }
+   case 'cut_outro':{
+    // End on the last strong line: cut a trailing goodbye from the final video clip.
+    const last=[...p.clips].reverse().find(c=>c.kind==='video');const words=last&&analyses.get(last.mediaId)?.transcript?.words;
+    if(!last)break;if(!words?.length)err(409,'Transcribe your clips first so I can find the ending.');
+    const from=findOutro(words.filter(w=>w.end>last.in&&w.start<last.out));notes.outro=0;
+    if(from!=null&&from>last.in+.3&&from<last.out){const sp=last.speed||1;notes.outro=Math.round((last.out-from)/sp*10)/10;replaceTimeline(p,timelinePieces(p,(clip,a,b)=>clip.id===last.id?[{clip:{...clip,out:from-.05},oldStart:a,oldEnd:a+(from-.05-clip.in)/sp}]:[{clip,oldStart:a,oldEnd:b}]))}
+    break;
+   }
    case 'set_caption_style':if(!['bold','minimal'].includes(op.value))err(400,'Unknown caption style');p.texts.filter(t=>t.kind==='caption').forEach(t=>Object.assign(t,{fontSize:op.value==='bold'?30:23,fontWeight:op.value==='bold'?800:500}));break;
   }
   applied.push(op.type);
  }
- validateProject(p);return {data:p,applied,changed:JSON.stringify(input)!==JSON.stringify(p)};
+ validateProject(p);return {data:p,applied,notes,changed:JSON.stringify(input)!==JSON.stringify(p)};
 }
 
 export function localDirector(prompt,project,context={}){
@@ -96,6 +131,9 @@ export function localDirector(prompt,project,context={}){
  else if(/\b(landscape|wide|youtube|16[:x]9)\b/.test(s))ops.push({type:'set_aspect',value:'16:9'});
  else if(/\b(square|1[:x]1)\b/.test(s))ops.push({type:'set_aspect',value:'1:1'});
  if(/(?:remove|cut|delete|trim).*(?:silence|silent|pauses|dead air)/.test(s))ops.push({type:'remove_silence'});
+ if(/\b(?:retakes?|re-?takes?|bad takes?|mistakes|flubs?|repeated (?:lines?|takes?|bits?)|said (?:it|that) twice)\b/.test(s))ops.push({type:'remove_retakes'});
+ if(/\bpunch[- ]?ins?\b|\bzoom (?:in )?on (?:the )?key (?:lines?|moments?|points?)\b/.test(s))ops.push({type:'punch_in'});
+ if(/\b(?:cut|remove|drop|trim)\b[^.]{0,25}\b(?:goodbye|outro|bye|sign-?off)\b|\bend (?:it )?on (?:a|the) hook\b/.test(s))ops.push({type:'cut_outro'});
  if(/(?:beat|rhythm|music sync)/.test(s))ops.push({type:'beat_sync'});
  if(/(?:split|cut).*(?:scene|shot)/.test(s))ops.push({type:'split_scenes'});
  const seconds=prompt.match(/(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s\b)/i);

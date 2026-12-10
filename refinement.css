@@ -2150,3 +2150,12 @@ body.is-file-drag:has(.preview-empty.is-drag,.upload-zone.drag-over) .do-card {o
 .toast-undo .toast-timer {position:absolute;left:0;bottom:0;height:2px;width:100%;background:#e2ab77;transform-origin:left;animation:toastTimer linear forwards;}
 @keyframes toastTimer {from{transform:scaleX(1)}to{transform:scaleX(0)}}
 @media (prefers-reduced-motion:reduce) {.toast-undo .toast-timer{animation:none;opacity:.5}}
+/* Toasts stay small: one headline, at most two lines of detail, never a paragraph over the preview. */
+.toast {max-width:min(420px,92vw);}
+.toast > span {min-width:0;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35;-webkit-line-clamp:3;}
+.toast.has-detail {align-items:flex-start;padding:9px 13px;}
+.toast.has-detail svg {margin-top:1px;flex:none;}
+.toast.has-detail > span {display:flex;flex-direction:column;gap:2px;-webkit-line-clamp:unset;}
+.toast.has-detail b {font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.toast.has-detail small {font-size:11.5px;line-height:1.35;color:#b9b4ab;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+:root[data-theme="light"] .toast.has-detail small {color:#6f6a63;}

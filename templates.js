@@ -705,7 +705,8 @@ async function claudeRun(mode,brief){if(!claudeReady())return E().notify(claudeH
 function commit(instance,label,res){if(!instance)return;const clean=Catalog.sanitize(instance);if(!clean)return;
  const tune=ui.pendingTune;ui.pendingTune=null;if(tune&&tune.id===clean.id){if(tune.accent)clean.style.accent=tune.accent;if(tune.font){clean.style.font=tune.font;for(const e of clean.elements)if(e.type==='captions')e.font=tune.font}}E().template.set(clean,label);ui.selected=null;templateRevision++;
  if(clean.needsSubject&&Seg.status==='idle')loadSegmenter();
- if(res?.message){const g=res.grounding||{};const bits=[g.words?`${g.words} transcript words`:'',g.beats?`${g.beats} beats`:'',g.frames?`${g.frames} frames`:''].filter(Boolean).join(', ');E().notify(`${res.message}${bits?` (grounded in ${bits})`:''}`)}
+ // A short headline and, at most, Claude's first sentence: the full design notes don't belong over the preview.
+ if(res?.message){const first=(String(res.message).match(/^.*?[.!?](?=\s|$)/)?.[0]||String(res.message)).trim(),short=first.length>96?first.slice(0,first.lastIndexOf(' ',93)).replace(/[,;:]$/,'')+'…':first;E().notify(label,short)}
  closeDetail();closeGallery();rerender();
  // Show the new style's editor (colours, font, words) in the right panel's Properties tab.
  window.dispatchEvent(new CustomEvent('replotre:edit-captions'));

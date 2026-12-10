@@ -115,6 +115,12 @@ async function preparePrompt(prompt){
  const capturedEpoch=epoch;busy='Preparing footage for Director…';rerender();
  try{if(analyze)await ensureSources('analyze');if(beats)await ensureSources('beat');if(speech)await ensureSources('transcribe');if(capturedEpoch!==epoch)throw Error('The workspace changed while preparing this edit.')}finally{busy='';rerender()}
 }
+// Prepare exactly what planned footage steps need: speech steps get a transcript, cut steps get analysis, beat cuts get beats.
+async function prepareOps(ops){const types=new Set((ops||[]).map(o=>o?.type));
+ const speech=['auto_captions','remove_retakes','punch_in','cut_outro'].some(t=>types.has(t)),analyze=['remove_silence','split_scenes','highlights'].some(t=>types.has(t)),beats=types.has('beat_sync');
+ if(!speech&&!analyze&&!beats)return;if(busy)throw Error('Wait for the current footage action to finish.');
+ const capturedEpoch=epoch;busy=speech?'Transcribing your clips…':'Preparing footage for Director…';rerender();
+ try{if(analyze)await ensureSources('analyze');if(beats)await ensureSources('beat');if(speech)await ensureSources('transcribe');if(capturedEpoch!==epoch)throw Error('The workspace changed while preparing this edit.')}finally{busy='';rerender()}}
 async function loadHistory(){const project=C()?.project();if(!project)return;const capturedEpoch=epoch;const r=await C().api(`/api/projects/${project.id}/revisions`);if(capturedEpoch===epoch){revisions=r.revisions;rerender()}}
 function updateActivity(){
  let dock=document.querySelector('#liveActivity');if(!dock){dock=document.createElement('button');dock.id='liveActivity';dock.type='button';dock.className='live-activity';dock.onclick=()=>{section='jobs';E().showIntelligence()};document.querySelector('.timeline-footer')?.append(dock)}
@@ -160,6 +166,6 @@ async function cloudChanged(e){
  }else if(type==='upload.progress'){upload=data.error?null:data;updateActivity()}
 }
 window.addEventListener('replotre:cloud',cloudChanged);
-window.ReplotreIntelligence={render,refresh,preparePrompt};
+window.ReplotreIntelligence={render,refresh,preparePrompt,prepareOps};
 if(C()?.isConnected())cloudChanged({detail:{type:'project.loaded'}});
 })();

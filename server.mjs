@@ -21,7 +21,7 @@ import {initGoogleSchema,googleRoutes,googleConfigured} from './src/google-auth.
 import {initResetSchema,resetRoutes,resetConfigured,sendWithResend} from './src/password-reset.mjs';
 import {inboundRoutes} from './src/inbound-mail.mjs';
 import {claudeConfigured,claudeKeyState,verifyClaudeKey,claudeTemplate,localTemplate,timelineContext,templateEstimate,CLAUDE_MODEL} from './src/template-ai.mjs';
-import {claudeDirector,directorEstimate} from './src/director-claude.mjs';
+import {claudeDirector,directorEstimate,cleanStyle} from './src/director-claude.mjs';
 import {FLAT} from './src/credits.mjs';
 import {readActiveWorkspace,readProjectWorkspace,saveWorkspace} from './src/workspace.mjs';
 import {getPublicPage,renderPublicPage,renderNotFound} from './src/public-pages.mjs';
@@ -309,16 +309,24 @@ const server=http.createServer(async(req,res)=>{
    // Attached images/videos: only this project's own assets, each with one small JPEG frame for Claude to look at.
    const ownAsset=db.prepare('SELECT id,kind,name FROM assets WHERE id=? AND project_id=?');
    // Device-only references (local:<id>) are never stored: their one frame goes to Claude with this request and is dropped.
-   const attachments=(Array.isArray(b.attachments)?b.attachments:[]).slice(0,4).map(a=>{const local=typeof a?.mediaId==='string'&&/^local:att_[A-Za-z0-9_]{4,40}$/.test(a.mediaId);
+   const attachments=(Array.isArray(b.attachments)?b.attachments:[]).slice(0,5).map(a=>{const local=typeof a?.mediaId==='string'&&/^local:att_[A-Za-z0-9_]{4,40}$/.test(a.mediaId);
     const row=local?(['image','video'].includes(a.kind)?{id:a.mediaId,kind:a.kind,name:String(a.name||'attachment').replace(/[\u0000-\u001f]/g,'').slice(0,80),local:true}:null):typeof a?.mediaId==='string'?ownAsset.get(a.mediaId,p.id):null;if(!row||!['image','video'].includes(row.kind))return null;
     const m=typeof a.image==='string'?/^data:image\/jpeg;base64,([A-Za-z0-9+/=]{100,200000})$/.exec(a.image):null;
     const st=a.stats&&typeof a.stats==='object'?Object.fromEntries(['duration','width','height','sampledEvery','cuts','cutsPerMin','avgShot','motion','brightness','saturation','contrast','warmth'].filter(k=>Number.isFinite(a.stats[k])).map(k=>[k,Math.round(a.stats[k]*100)/100]).concat(a.stats.approximate===true?[['approximate',true]]:[])):null;
     return {mediaId:row.id,local:!!row.local,stats:st&&Object.keys(st).length?st:null,kind:row.kind,name:String(row.name||a.name||'').slice(0,80),duration:Number.isFinite(a.duration)?Math.round(a.duration*100)/100:null,image:m?m[1]:null}}).filter(Boolean);
    requireCredits(user.id,directorEstimate(b.prompt,{reference:attachments.some(a=>a.image||a.stats)}));const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort()});
-   const plan=await claudeDirector({prompt:b.prompt.trim(),project,analyses,context,history,attachments,dataDir,signal:controller.signal});const credits=chargeCredits(user.id,'director',plan.credits);
+   const styleRow=db.prepare('SELECT data_json FROM user_styles WHERE user_id=?').get(user.id);let style=null;try{style=styleRow?JSON.parse(styleRow.data_json):null}catch{}
+   const plan=await claudeDirector({prompt:b.prompt.trim(),project,analyses,context,history,attachments,dataDir,signal:controller.signal,style});
+   // "Learn / update my style": keep only the style card (rules and numbers, never footage) and take it out of the edit.
+   const saveOp=plan.operations.find(o=>o?.type==='save_style');plan.operations=plan.operations.filter(o=>o?.type!=='save_style');
+   if(saveOp){const card=cleanStyle(saveOp);if(card){const t=now();db.prepare('INSERT INTO user_styles(user_id,data_json,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET data_json=excluded.data_json,updated_at=excluded.updated_at').run(user.id,JSON.stringify({...card,updatedAt:t}),t);plan.style={...card,updatedAt:t,created:!style}}}const credits=chargeCredits(user.id,'director',plan.credits);
    console.info('[director]',JSON.stringify({model:plan.model,tier:plan.tier,credits:plan.credits,...plan.usage}));
    return json(res,200,{...plan,credits});
   }
+  if(pathname==='/api/style'){const user=authorized(req);
+   if(method==='GET'){const r=db.prepare('SELECT data_json FROM user_styles WHERE user_id=?').get(user.id);let style=null;try{style=r?JSON.parse(r.data_json):null}catch{}return json(res,200,{style})}
+   if(method==='DELETE'){db.prepare('DELETE FROM user_styles WHERE user_id=?').run(user.id);return json(res,200,{style:null})}
+   err(405,'Method not allowed')}
   const directorRoute=pathname.match(new RegExp(`^/api/projects/(${idRegex})/director$`));
   if(directorRoute&&method==='POST'){
    const user=authorized(req),p=ownProject(directorRoute[1],user),b=await bodyJSON(req,30000);rate(`director:${user.id}`,30,60000);
@@ -333,9 +341,10 @@ const server=http.createServer(async(req,res)=>{
    if(result.changed)saved=commitProject(db,hub,p,user,result.data,b.version,b.prompt?`Director: ${b.prompt.slice(0,100)}`:`Director: ${result.applied.join(', ')}`,String(b.clientId||'').slice(0,100));
    // Say what actually changed, e.g. "Added 14 captions timed to your speech. Say “undo” to go back."
    const capsBefore=data.texts.filter(t=>t.kind==='caption').length,capsAfter=result.data.texts.filter(t=>t.kind==='caption').length,durOf=d=>d.clips.reduce((n,c)=>n+(c.out-c.in)/(c.speed||1),0),cut=Math.max(0,durOf(data)-durOf(result.data));
-   const said=[...new Set(result.applied)].map(t=>({auto_captions:`added ${capsAfter} caption${capsAfter===1?'':'s'} timed to your speech`,generate_script_captions:`added ${capsAfter} caption${capsAfter===1?'':'s'} from your script`,remove_silence:cut>.05?`cut ${cut.toFixed(1)}s of quiet gaps`:'removed the quiet gaps',split_scenes:`split the footage into ${result.data.clips.length} shots`,beat_sync:'cut to the beat',highlights:`built a ${durOf(result.data).toFixed(0)}s highlight reel`,set_caption_style:'restyled the captions',remove_text:capsBefore>capsAfter?`removed ${capsBefore-capsAfter} caption${capsBefore-capsAfter===1?'':'s'}`:'removed the text',set_aspect:`set the canvas to ${result.data.aspect}`,set_grade:'applied the look',add_text:'added the title',remove_music:'removed the music'}[t]||null)).filter(Boolean);
+   const said=[...new Set(result.applied)].map(t=>({auto_captions:`added ${capsAfter} caption${capsAfter===1?'':'s'} timed to your speech`,generate_script_captions:`added ${capsAfter} caption${capsAfter===1?'':'s'} from your script`,remove_silence:cut>.05?`cut ${cut.toFixed(1)}s of quiet gaps`:'removed the quiet gaps',split_scenes:`split the footage into ${result.data.clips.length} shots`,beat_sync:'cut to the beat',highlights:`built a ${durOf(result.data).toFixed(0)}s highlight reel`,set_caption_style:'restyled the captions',remove_text:capsBefore>capsAfter?`removed ${capsBefore-capsAfter} caption${capsBefore-capsAfter===1?'':'s'}`:'removed the text',set_aspect:`set the canvas to ${result.data.aspect}`,set_grade:'applied the look',add_text:'added the title',remove_music:'removed the music',remove_retakes:result.notes?.retakes?.count?`cut ${result.notes.retakes.count} retake${result.notes.retakes.count===1?'':'s'} (${result.notes.retakes.seconds}s), keeping your last take of each line`:null,cut_outro:result.notes?.outro?`cut the ${result.notes.outro}s goodbye so it ends on a strong line`:null,punch_in:result.notes?.punches?`added ${result.notes.punches} punch-in zoom${result.notes.punches===1?'':'s'} on key lines`:null}[t]||null)).filter(Boolean);
+   const none=[result.applied.includes('remove_retakes')&&!result.notes?.retakes?.count?'I didn’t find any retakes: every line was said once.':'',result.applied.includes('punch_in')&&!result.notes?.punches?'I couldn’t find those lines to punch in on.':''].filter(Boolean).join(' ');
    const message=result.changed?(said.length?`${said.join(', ').replace(/^./,c=>c.toUpperCase())}. Say “undo” to go back.`:`Applied ${result.applied.length} edit${result.applied.length===1?'':'s'}. Say “undo” to go back.`):(plan.message||'The timeline already matches this edit.');
-   return json(res,200,{project:{...saved,data:result.data},operations:plan.operations,changed:result.changed,message,engine:plan.engine});
+   return json(res,200,{project:{...saved,data:result.data},operations:plan.operations,changed:result.changed,message:none&&!result.changed?none:message,facts:[said.length?said.join(', ').replace(/^./,c=>c.toUpperCase())+'.':'',none].filter(Boolean).join(' '),notes:result.notes,engine:plan.engine});
   }
   const revisionRoute=pathname.match(new RegExp(`^/api/projects/(${idRegex})/revisions(?:/(\\d+)/restore)?$`));
   if(revisionRoute){const user=authorized(req),p=ownProject(revisionRoute[1],user);

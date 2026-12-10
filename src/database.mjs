@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS user_workspaces(user_id TEXT PRIMARY KEY REFERENCES u
 CREATE TABLE IF NOT EXISTS project_workspaces(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,data_json TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(user_id,project_id));
 `);
  if(!db.prepare('PRAGMA table_info(ai_usage)').all().some(c=>c.name==='kind'))db.exec("ALTER TABLE ai_usage ADD COLUMN kind TEXT NOT NULL DEFAULT 'ai'");
+ db.exec('CREATE TABLE IF NOT EXISTS user_styles(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,data_json TEXT NOT NULL,updated_at INTEGER NOT NULL)');
  db.exec('CREATE TABLE IF NOT EXISTS storage_lapses(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,lapsed_at INTEGER NOT NULL)');
  for(const [c,def] of [['held','INTEGER NOT NULL DEFAULT 0'],['used_at','INTEGER NOT NULL DEFAULT 0'],['evicted','INTEGER NOT NULL DEFAULT 0']])if(!db.prepare('PRAGMA table_info(assets)').all().some(x=>x.name===c))db.exec(`ALTER TABLE assets ADD COLUMN ${c} ${def}`);
  for(const t of ['assets','renders'])if(!db.prepare(`PRAGMA table_info(${t})`).all().some(c=>c.name==='remote'))db.exec(`ALTER TABLE ${t} ADD COLUMN remote INTEGER NOT NULL DEFAULT 0`);
