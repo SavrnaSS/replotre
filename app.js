@@ -842,7 +842,7 @@ function directorContext(){const c=selectedClip(),t=selectedText();if(c){const s
 function directorMessageMarkup(m,i,lastAgent){const sep=state.chatRestoredAt&&i===state.chatRestoredCount?`<div class="dr-session-sep"><span>Earlier · ${new Date(state.chatRestoredAt).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</span></div>`:'';let inner=directorMessageInner(m,i,lastAgent);if(drShown.has(m))inner=inner.replace('class="dr-msg ','class="dr-msg is-seen ');else drShown.add(m);return sep+inner}
 // Messages already on screen don't replay their entrance when the thread re-renders.
 const drShown=new WeakSet();
-const costMeta=m=>m.cost?`<div class="dr-meta">${ico('zap')}<span>Big edit · ${m.cost.n} credits${m.cost.s?` · ${m.cost.s}s`:''}</span></div>`:'';
+const costMeta=m=>m.cost?`<div class="dr-meta">${ico('zap')}<span>Full AI edit · ${m.cost.n} credits${m.cost.s?` · ${m.cost.s}s`:''}</span></div>`:'';
 function directorMessageInner(m,i,lastAgent){if(m.role==='user'){
   const editing=state.editingMsg===i;
   const busy=state.aiBusy||state.serverBusy;return `<div class="dr-msg dr-user${editing?' is-editing-src':''}">${m.att?.length?`<div class="dr-msg-att">${m.att.map(a=>`<span class="dr-msg-thumb" title="${escapeHTML(a.name)}">${a.thumb?`<img src="${escapeHTML(a.thumb)}" alt="">`:ico(a.kind==='video'?'film':'image')}${a.kind==='video'?`<i>${ico('play')}</i>`:''}</span>`).join('')}</div>`:''}<div class="dr-bubble" data-action="director-edit" data-index="${i}" title="Tap to edit">${escapeHTML(m.text)}</div>${busy||editing?'':`<div class="dr-user-actions"><button data-action="director-edit" data-index="${i}" aria-label="Edit prompt" title="Edit">${ico('pencil')}</button><button data-action="director-resend" data-index="${i}" aria-label="Send again" title="Send again">${ico('rotate-ccw')}</button><button data-action="director-copy" data-index="${i}" aria-label="Copy prompt" title="Copy">${ico('copy')}</button></div>`}</div>`}
@@ -1498,10 +1498,9 @@ function runAutoCaptions(style){
   done:n=>`Added ${n} caption${n===1?'':'s'} timed to your speech. Tap any caption to fix a word, or say “make the captions yellow”.`}).then(()=>{if(state.tab==='text')renderAssetPanel()})}
 /* AI credits (see src/credits.mjs): built-in edits use 1, Claude edits charge what they cost. The balance is checked
    before running anything so nobody waits for an edit that can't happen. */
-async function loadCredits(){try{const u=await window.ReplotreCloud.api('/api/usage');state.credits={used:u.aiToday||0,limit:u.aiDailyLimit??null,bigUsed:u.aiBigToday||0,bigLimit:u.aiBigDailyLimit||0,at:Date.now()}}catch{}}
+async function loadCredits(){try{const u=await window.ReplotreCloud.api('/api/usage');state.credits={used:u.aiToday||0,limit:u.aiDailyLimit??null,at:Date.now()}}catch{}}
 function chargeEdit(){if(!window.ReplotreCloud?.isConnected?.())return;window.ReplotreCloud.api('/api/usage/edit',{method:'POST'}).then(r=>{state.credits={...(state.credits||{}),used:r.used,limit:r.limit,at:Date.now()}}).catch(e=>{if(e.status===402&&state.credits)state.credits={...state.credits,used:state.credits.limit,at:Date.now()}})}
 const creditsLeft=()=>state.credits?.limit!=null?Math.max(0,state.credits.limit-state.credits.used):Infinity;
-const bigCreditsLeft=()=>state.credits?.bigLimit?Math.max(0,state.credits.bigLimit-(state.credits.bigUsed||0)):0;
 const creditNote=()=>{const n=creditsLeft();return n<=15&&n!==Infinity?` (${n} AI credit${n===1?'':'s'} left today)`:''};
 /* ---------- Director attachments: drop, paste or pick images/videos; Claude sees a small frame of each and places them ---------- */
 const ATTACH_MAX=5;
@@ -1634,7 +1633,7 @@ async function sendPrompt(message,direct=null){
  const fu=direct?null:followUpPrompt(prompt);
  if(fu?.undo){const labels=stepHistory('undo',1);state.messages.push({role:'agent',text:labels.length?`Undid “${labels[0]}”. Want a gentler version?`:'There’s nothing to tone down yet.',suggest:labels.length&&state.lastDirectorPrompt?[`slightly ${state.lastDirectorPrompt}`]:null});renderRightPanel();return}
  if(window.ReplotreCloud?.isConnected?.()&&!direct){if(!state.credits||Date.now()-state.credits.at>5*60*1000)await loadCredits();
-  if(creditsLeft()<=0&&bigCreditsLeft()<=0){const text=`You've used today's ${state.credits.limit} AI credits. They refresh over the next 24 hours, or upgrade for more.`;state.messages.push({role:'agent',text,error:true});renderRightPanel();window.ReplotreAccount?.upgrade?.({message:text,feature:'ai'});return}}
+  if(creditsLeft()<=0){const text=`You've used today's ${state.credits.limit} AI credits. They refresh over the next 24 hours, or upgrade for more.`;state.messages.push({role:'agent',text,error:true});renderRightPanel();window.ReplotreAccount?.upgrade?.({message:text,feature:'ai'});return}}
  state.aiBusy=true;state.aiStatus='Reading your prompt…';renderRightPanel();dfxStart(prompt);const msgsBefore=state.messages.length;
  const setStatus=t=>{state.aiStatus=t;const el=$('.dr-think-text');if(el)el.textContent=t;dfxSet(dfxPhase(t),t)};
  {const stepsN=splitSteps(prompt).length,wait=Math.min(950,420+prompt.length*6+(stepsN-1)*160);setTimeout(()=>{if(state.aiBusy)setStatus(stepsN>1?`Planning ${stepsN} steps…`:'Planning your edit…')},Math.round(wait*.35));setTimeout(()=>{if(state.aiBusy)setStatus('Applying to your timeline…')},Math.round(wait*.7));await new Promise(r=>setTimeout(r,wait))}
@@ -1648,7 +1647,7 @@ async function sendPrompt(message,direct=null){
   const runAI=async(att=[],given=null)=>{setStatus(given?'Applying your plan…':att.length?'Looking at your attachments…':FOOTAGE_INTENT.test(prompt)?'Reading your footage…':'Thinking it through…');
    const history=state.messages.slice(Math.max(0,msgsBefore-9),msgsBefore-1).filter(m=>m.text).map(m=>({role:m.role,text:m.text.slice(0,400)})).filter((m,i,a)=>!i||m.text!==a[i-1].text).slice(-6);
       let plan=given;if(!given)try{plan=await window.ReplotreCloud.plan({prompt,history,attachments:att.map(a=>({mediaId:a.mediaId||a.ref,kind:a.kind,name:a.name,duration:a.duration||null,image:a.vision||null,stats:a.stats||null}))})}catch(e){if(e.status===402){state.credits={...(state.credits||{}),used:state.credits?.limit??0,at:Date.now()};throw e}if(!e.status||e.status>=499||/connection lost/i.test(e.message)){aiDown=true;if(FOOTAGE_INTENT.test(prompt)&&!CAPTION_REMOVAL.test(prompt)){await runCloud();return true}setStatus('Planning your edit…');return false}throw e}
-   if(plan.credits?.limit!=null)state.credits={used:plan.credits.used,limit:plan.credits.limit,bigUsed:plan.credits.bigUsed||0,bigLimit:plan.credits.bigLimit||0,at:Date.now()};
+   if(plan.credits?.limit!=null)state.credits={used:plan.credits.used,limit:plan.credits.limit,at:Date.now()};
    if(plan.style)state.myStyle=plan.style;
    // Plan first: big plans (or "show me the plan") wait for the editor's OK; nothing is uploaded or changed yet.
    if(!given&&reviewFirst(prompt,plan)){const id=uid('plan');pendingPlans.set(id,{plan,att,prompt});const items=plan.operations.map(o=>opLabel(o));

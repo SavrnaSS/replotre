@@ -1,7 +1,6 @@
 /** AI credits: one daily allowance for everything AI, charged by what each action really costs.
- *  1 credit = $0.001 of provider cost, always rounded up. Each plan has a normal daily allowance plus an equal bonus
- *  allowance for big AI edits (full edits, plan first, style matching), so the worst case is 2 × limit × 30 × $0.001 a
- *  month (Creator 2×200/day → $12.00, Pro 2×500/day → $30.00). With a full storage bucket ($0.015/GB-month: $1.50 / $4.50)
+ *  1 credit = $0.001 of provider cost, always rounded up. One global daily balance covers every AI action, so the worst
+ *  case is limit × 30 × $0.001 a month (Creator 400/day → $12.00, Pro 1,000/day → $30.00). With a full storage bucket ($0.015/GB-month: $1.50 / $4.50)
  *  that is $13.50 / $34.50 at most: still about 41% / 37% margin on yearly prices, far more for typical use.
  *  Built-in Director edits cost nothing to run but still use 1 credit each, as one simple allowance. */
 export const CREDIT_USD=.001;
@@ -24,7 +23,7 @@ export const claudeCredits=(model,usage)=>creditsFor(claudeCost(model,usage));
 export const transcriptionCredits=seconds=>seconds>0?creditsFor(seconds/60*.006):0;
 // Flat prices for small OpenAI calls (gpt-4.1-mini planning, six low-detail frames for visual understanding), rounded up generously.
 export const FLAT={plan:5,vision:5,edit:1};
-/* Big AI edits (full edits, plan first, style matching) are priced as a product, not by tokens: 55 credits for a quick one
+/* Full AI edits (full edits, plan first, style matching) are priced as a product, not by tokens: 55 credits for a quick one
    (8s or less), rising to 60 for one that takes 30s or more, so the price tracks what the editor saw happen.
    A big request that only answers a question (no edits, no saved style) is charged its real cost instead. */
 export const BIG_EDIT={min:55,max:60,fast:8,slow:30};

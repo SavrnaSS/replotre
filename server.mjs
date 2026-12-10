@@ -125,10 +125,8 @@ function upgradeErr(message,feature){const e=new ApiError(402,message);e.feature
 /* AI credits (src/credits.mjs): one daily allowance, charged by real cost. Check before the work, charge after it,
    so failed or cancelled calls cost the user nothing. */
 const DAY=86400000;
-// Big AI edits (full edits, plan first, style matching) have their own daily bonus allowance, kind 'director-big';
-// everything else, and big edits once the bonus is used up, comes from the normal allowance.
-const creditsUsed=userId=>db.prepare("SELECT COALESCE(SUM(credits),0) n FROM ai_usage WHERE user_id=? AND created_at>? AND kind<>'director-big'").get(userId,now()-DAY).n;
-const bigCreditsUsed=userId=>db.prepare("SELECT COALESCE(SUM(credits),0) n FROM ai_usage WHERE user_id=? AND created_at>? AND kind='director-big'").get(userId,now()-DAY).n;
+// One global daily balance for every kind of AI work; each action is deducted by what it uses (see src/credits.mjs).
+const creditsUsed=userId=>db.prepare('SELECT COALESCE(SUM(credits),0) n FROM ai_usage WHERE user_id=? AND created_at>?').get(userId,now()-DAY).n;
 function requireCredits(userId,need=1){const limit=entitlements(db,userId).aiDaily,used=creditsUsed(userId);
  if(used+need>limit)upgradeErr(used>=limit?`You've used today's ${limit} AI credits. They refresh over the next 24 hours.`:`This needs about ${need} AI credits and you have ${limit-used} left today.`,'ai');
  return {limit,used}}
@@ -203,7 +201,7 @@ const server=http.createServer(async(req,res)=>{
   if(method==='POST'&&pathname==='/api/usage/edit'){const user=authorized(req);rate(`edit:${user.id}`,120,60000);requireCredits(user.id,FLAT.edit);return json(res,200,chargeCredits(user.id,'edit',FLAT.edit))}
   if(method==='GET'&&pathname==='/api/usage'){
    const user=authorized(req),storage=db.prepare('SELECT COALESCE(SUM(size),0) n FROM assets WHERE user_id=? AND evicted=0').get(user.id).n;
-   const ent=entitlements(db,user.id);return json(res,200,{plan:ent.plan,storageBytes:storage,maxStorageBytes:ent.maxStorageBytes,maxFileBytes:ent.maxFileBytes,aiToday:creditsUsed(user.id),aiBigToday:bigCreditsUsed(user.id),aiBigDailyLimit:ent.aiBigDaily||0,aiBreakdown:Object.fromEntries(db.prepare('SELECT kind,SUM(credits) n FROM ai_usage WHERE user_id=? AND created_at>? GROUP BY kind').all(user.id,now()-DAY).map(r=>[r.kind,r.n])),aiDailyLimit:ent.aiDaily,maxExport:ent.maxExport})
+   const ent=entitlements(db,user.id);return json(res,200,{plan:ent.plan,storageBytes:storage,maxStorageBytes:ent.maxStorageBytes,maxFileBytes:ent.maxFileBytes,aiToday:creditsUsed(user.id),aiBreakdown:Object.fromEntries(db.prepare('SELECT kind,SUM(credits) n FROM ai_usage WHERE user_id=? AND created_at>? GROUP BY kind').all(user.id,now()-DAY).map(r=>[r.kind,r.n])),aiDailyLimit:ent.aiDaily,maxExport:ent.maxExport})
   }
   if(method==='GET'&&pathname==='/api/projects'){const user=authorized(req);return json(res,200,{projects:db.prepare('SELECT * FROM projects WHERE user_id=? ORDER BY updated_at DESC LIMIT 200').all(user.id).map(projectPublic)})}
   if(method==='POST'&&pathname==='/api/projects'){
@@ -317,14 +315,13 @@ const server=http.createServer(async(req,res)=>{
     const m=typeof a.image==='string'?/^data:image\/jpeg;base64,([A-Za-z0-9+/=]{100,200000})$/.exec(a.image):null;
     const st=a.stats&&typeof a.stats==='object'?Object.fromEntries(['duration','width','height','sampledEvery','cuts','cutsPerMin','avgShot','motion','brightness','saturation','contrast','warmth'].filter(k=>Number.isFinite(a.stats[k])).map(k=>[k,Math.round(a.stats[k]*100)/100]).concat(a.stats.approximate===true?[['approximate',true]]:[])):null;
     return {mediaId:row.id,local:!!row.local,stats:st&&Object.keys(st).length?st:null,kind:row.kind,name:String(row.name||a.name||'').slice(0,80),duration:Number.isFinite(a.duration)?Math.round(a.duration*100)/100:null,image:m?m[1]:null}}).filter(Boolean);
-   const refOpt={reference:attachments.some(a=>a.image||a.stats)},need=directorEstimate(b.prompt,refOpt),bigTier=['smart','style'].includes(directorTier(b.prompt,refOpt).tier);
-   const bigLimit=entitlements(db,user.id).aiBigDaily||0,bigPool=bigTier&&bigCreditsUsed(user.id)+need<=bigLimit;if(!bigPool)requireCredits(user.id,need);const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort()});
+   const refOpt={reference:attachments.some(a=>a.image||a.stats)},bigTier=['smart','style'].includes(directorTier(b.prompt,refOpt).tier);requireCredits(user.id,directorEstimate(b.prompt,refOpt));const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort()});
    const styleRow=db.prepare('SELECT data_json FROM user_styles WHERE user_id=?').get(user.id);let style=null;try{style=styleRow?JSON.parse(styleRow.data_json):null}catch{}
    const started=Date.now(),plan=await claudeDirector({prompt:b.prompt.trim(),project,analyses,context,history,attachments,dataDir,signal:controller.signal,style});const seconds=(Date.now()-started)/1000;
    // "Learn / update my style": keep only the style card (rules and numbers, never footage) and take it out of the edit.
    const saveOp=plan.operations.find(o=>o?.type==='save_style');plan.operations=plan.operations.filter(o=>o?.type!=='save_style');
    if(saveOp){const card=cleanStyle(saveOp);if(card){const t=now();db.prepare('INSERT INTO user_styles(user_id,data_json,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET data_json=excluded.data_json,updated_at=excluded.updated_at').run(user.id,JSON.stringify({...card,updatedAt:t}),t);plan.style={...card,updatedAt:t,created:!style}}}const priced=bigTier&&(plan.operations.length||plan.style)?bigEditCredits(seconds):plan.credits;
-   const credits={...chargeCredits(user.id,bigPool?'director-big':'director',priced),big:bigTier&&priced!==plan.credits,seconds:Math.round(seconds),bigUsed:bigCreditsUsed(user.id),bigLimit,pool:bigPool?'big':'normal'};
+   const credits={...chargeCredits(user.id,'director',priced),big:bigTier&&priced!==plan.credits,seconds:Math.round(seconds)};
    console.info('[director]',JSON.stringify({model:plan.model,tier:plan.tier,credits:plan.credits,...plan.usage}));
    return json(res,200,{...plan,credits});
   }
