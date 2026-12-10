@@ -304,7 +304,7 @@ const server=http.createServer(async(req,res)=>{
    if(!claudeConfigured())err(503,'The AI Director is not set up on this server yet.');
    if(typeof b.prompt!=='string'||!b.prompt.trim()||b.prompt.length>2000)err(400,'Describe your edit in 1–2000 characters');
    const snap=b.project&&typeof b.project==='object'&&Array.isArray(b.project.clips)&&Array.isArray(b.project.texts)?b.project:JSON.parse(p.data_json);
-   const project={aspect:snap.aspect,clips:snap.clips.slice(0,300),texts:snap.texts.slice(0,400),music:snap.music||null,script:typeof snap.script==='string'?snap.script:''};
+   const project={aspect:snap.aspect,clips:snap.clips.slice(0,300),texts:snap.texts.slice(0,400),music:snap.music||null,script:typeof snap.script==='string'?snap.script:'',template:(()=>{try{return snap.template&&typeof snap.template==='object'?globalThis.ReplotreTemplateCatalog.sanitize(snap.template):null}catch{return null}})()};
    const analyses=new Map(db.prepare('SELECT media_analysis.* FROM media_analysis JOIN assets ON assets.id=media_analysis.asset_id WHERE assets.project_id=?').all(p.id).map(r=>[r.asset_id,JSON.parse(r.data_json)]));
    const c=b.context||{},context={selectedClipId:typeof c.selectedClipId==='string'?c.selectedClipId:null,selectedTextId:typeof c.selectedTextId==='string'?c.selectedTextId:null,playhead:Number.isFinite(c.playhead)?c.playhead:0};
    const history=(Array.isArray(b.history)?b.history:[]).slice(-6).map(m=>({role:m?.role==='user'?'editor':'director',text:String(m?.text||'').slice(0,400)}));

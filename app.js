@@ -1883,6 +1883,11 @@ async function sendPrompt(message,direct=null){
    state.messages.push(r.changed?{role:'agent',text:direct.done?direct.done(n):r.message,ops:direct.ops.map(o=>({...o,summary:direct.label}))}:{role:'agent',text:r.message||'Nothing changed.',info:true});return}
   {const st=splitSteps(prompt),capOnly=x=>/\b(captions?|subtitles?|subs)\b/i.test(x)||/^(?:and |then |also )?(?:make |turn |put |move |set |change )?(?:them|they|it)\b/i.test(x.trim())&&!/\b(cut|trim|music|silence|zoom|speed|title|clip|video|footage)\b/i.test(x);
    if(!fu&&(st.length===1||st.every(capOnly))&&templateCaptionEdit(prompt))return}
+  // hidden theme/style captions: "show the captions (again)", "bring the captions back", "turn captions on"
+  {const cap=state.template?.elements?.find(e=>e.type==='captions');if(!fu&&cap?.off&&/\b(show|bring|turn|switch|unhide|enable|restore|put)\b/i.test(prompt)&&/\b(captions?|subtitles?)\b/i.test(prompt)&&!/\b(hide|remove|delete|off)\b/i.test(prompt.replace(/\b(turn|switch)\s+(?:them\s+|the\s+captions\s+)?on\b/i,''))&&splitSteps(prompt).length===1){
+   checkpoint(prompt.length>48?prompt.slice(0,46)+'…':prompt);const next=JSON.parse(JSON.stringify(state.template));for(const e of next.elements)if(e.type==='captions')delete e.off;state.template=window.ReplotreTemplateCatalog?.sanitize(next)||next;
+   state.messages.push({role:'agent',text:`Your ${state.template.name} captions are showing again. Say “undo” to hide them.`,ops:[{type:'captions_show',summary:`Showed the ${state.template.name} captions`}],undoLen:state.history.length,undoSeq:state.histSeq});
+   window.ReplotreTemplates?.invalidate?.();queueSave();refreshAll();window.ReplotreTemplates?.rerender?.();return}}
   if(!fu&&CAPTION_REMOVAL.test(prompt)&&splitSteps(prompt).length===1&&!CAPTION_SCOPE.test(prompt.replace(/\b(?:from|in|on|off)\s+(?:the|my|this|our)?\s*(?:whole\s+)?(?:video|clip|timeline|project|reel|edit)\b/gi,''))){removeAllCaptions(prompt);return}
   const footage=FOOTAGE_INTENT.test(prompt)&&!CAPTION_REMOVAL.test(prompt);
   const tplLook=!!state.template?.elements?.some(e=>e.type==='captions')&&/\b(captions?|subtitles?|subs)\b/i.test(prompt)&&!/\b(add|insert|create|write|generate|transcribe|from (?:my|the|our) (?:speech|audio|voice)|remove|delete|clear|hide|translate)\b/i.test(prompt);
