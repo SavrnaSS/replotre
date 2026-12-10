@@ -7,7 +7,7 @@
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
 const ELEMENT_TYPES=['captions','scene'];
 // Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
-const SCENE_KINDS=['intro','player','search','line'];
+const SCENE_KINDS=['intro','player','search','line','list','statement','emph','rows','question','path','title','carry'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -32,7 +32,15 @@ const THEME_RECIPES={
    // a concrete action becomes a graphic: the presenter keeps moving inside a small player (watching) or a search field (searching)
    action:{player:/^(watch(?:ing|ed)?|videos?|youtube|tutorials?|reels?|scroll(?:ing|ed)?|stream(?:ing)?|clips?|shows?|vlogs?|dekh(?:na|te|ti|ta)?|dekho)$/i,
     search:/^(search(?:ing|ed)?|googl(?:e|ing|ed)|look(?:ing)?|find(?:ing)?|answers?|research(?:ing)?|dhundh(?:na|te|ta|ti)?|khoj(?:na)?)$/i,minAt:1.2,dur:3.6},
-   line:{cue:/^(time|hours?|minutes?|days?|weeks?|months?|years?|progress|percent|%|growth|steps?|level|waqt|samay|ghante|din|saal)$/i,dur:1.5,maxShare:.45}
+   line:{cue:/^(time|hours?|minutes?|days?|weeks?|months?|years?|progress|percent|%|growth|steps?|level|waqt|samay|ghante|din|saal)$/i,dur:1.5,maxShare:.45},
+   // main idea: a real list (ordinals, or 3+ comma-separated points) becomes the card; one clear claim becomes a statement
+   list:{ordinal:/^(first(?:ly)?|second(?:ly)?|third(?:ly)?|fourth(?:ly)?|fifth(?:ly)?|finally|lastly|pehla|pehli|pehle|doosra|doosri|dusra|dusri|teesra|teesri|tisra|tisri)$/i,
+    heading:/^(blueprint|formula|framework|system|steps?|rules?|pillars?|things?|ways?|tips?|secrets?|keys?|habits?|parts?|stages?|levels?|ingredients?|tools?|skills?|cheez(?:ein|en)?|tarike|niyam)$/i},
+   statement:{cue:/^(secret|key|rule|truth|important|matlab|asli|point|idea|lesson|zaroori|simple|reason|wajah|sach|baat)$/i,from:.08,to:.85},
+   emph:{verb:/^(skip|stop|start|quit|grow|build|post|learn|save|earn|win|fix|avoid|double|triple|scale|launch|ship|focus|ruko|seekho|bachao|kamao|shuru)$/i,dur:1.3},
+   rows:{noun:/^(mistakes|errors|problems|myths|tips|hacks|tricks|lessons|reasons|ideas|galtiyan|galtiyaan|problems|tarike)$/i,dur:1.9},
+   path:{cue:/^(distribution|delivery|deliver|shipping|ship|journey|reach|funnel|pipeline|flow|sales|products?|customers?|audience|traffic)$/i,dur:1.8},
+   title:{lead:/^(welcome|this|that|thats|that's|it's|its|is|called|to|of|into|was|so|and|do|ye|yeh|hai|ko|ka|ki|bas)$/i,window:5.5}
   }}
 };
 
@@ -150,6 +158,52 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
   // a following "looking for/searching for" phrase becomes the second beat (the strip)
   let sub='';for(let k=i+label.length;k<W.length&&W[k].t<b-.8;k++){if(S.action.search.test(cleanW(W[k].w))){sub=phraseAround(W,k,4).join(' ');break}}
   out.push(el('scene',a,b-a,{kind,theme:id,text:label.join(' '),emphasis:strong?[cleanW(strong)]:[],sub}));busy.push([a,b]);break}
+ // ---- main idea: list card (or a single statement), then the closing title, then smaller cues ----
+ const GAP=.9,room=(a,b)=>busy.every(([x,y],k)=>k===0?a>=y:b+GAP<=x||a>=y+GAP),isContent=w=>{const c=cleanW(w);return c.length>=3&&!STOP.has(c)};
+ const raw=w=>String(w||'').replace(/[.,!?;:]+$/,''),ends=w=>/[.,!?;:]$/.test(w||''),cap1=x=>x?x.charAt(0).toUpperCase()+x.slice(1):x;
+ const itemAt=(k,max=4)=>{const out=[];for(let j=k;j<W.length&&out.length<max;j++){const c=cleanW(W[j].w);if(!out.length&&(STOP.has(c)||c.length<2))continue;if(S.list.ordinal.test(c)&&out.length)break;out.push(raw(W[j].w));if(ends(W[j].w))break}while(out.length>1&&STOP.has(cleanW(out.at(-1))))out.pop();return out.join(' ')};
+ let items=[];
+ // ordinal lists: "first … second … third …" (2+ in order, within 40 s)
+ {const marks=[];for(let i=0;i<W.length;i++){const c=cleanW(W[i].w);if(S.list.ordinal.test(c)&&!(c==='first'&&/^(the|my|your|a)$/.test(cleanW(W[i-1]?.w))))marks.push(i)}
+  if(marks.length>=2&&W[marks.at(-1)].t-W[marks[0]].t<40)items=marks.map(i=>({text:itemAt(i+1),t:W[i].t})).filter(x=>x.text)}
+ // comma lists: "content, distribution, and sales" (3+ short points)
+ if(items.length<2)for(let i=0;i<W.length;i++){if(!ends(W[i].w)||!/,$/.test(W[i].w))continue;let st=i;while(st>0&&!ends(W[st-1].w)&&W[i].t-W[st-1].t<1.2&&i-st<2)st--;
+  const run=[{k:st,end:i}];let j=i+1;
+  while(j<W.length&&run.length<6){let e=j;while(e<W.length&&!ends(W[e].w)&&e-j<2&&!/^(and|or|aur|ya)$/i.test(cleanW(W[e+1]?.w||'')))e++;
+   if(/^(and|or|aur|ya)$/i.test(cleanW(W[j].w))){let f=j+1;let g=f;while(g<W.length&&!ends(W[g].w)&&g-f<2)g++;if(f<W.length)run.push({k:f,end:Math.min(g,W.length-1)});break}
+   run.push({k:j,end:Math.min(e,W.length-1)});if(!/,$/.test(W[Math.min(e,W.length-1)].w))break;j=e+1}
+  const cand=run.map(r=>({text:W.slice(r.k,r.end+1).map(x=>raw(x.w)).join(' '),t:W[r.k].t})).filter(x=>x.text&&x.text.split(' ').length<=3&&isContent(x.text.split(' ').at(-1)));
+  if(cand.length>=3&&cand.at(-1).t-cand[0].t<8){items=cand;break}}
+ if(items.length>=2){const t0=items[0].t,i0=W.findIndex(x=>x.t>=t0-1e-6);let head='';
+  for(let k=i0-1;k>=0&&t0-W[k].t<6;k--){const c=cleanW(W[k].w);if(S.list.heading.test(c)){const n={two:2,three:3,four:4,five:5,six:6,do:2,teen:3,char:4,paanch:5}[cleanW(W[k-1]?.w)]||(/^\d$/.test(cleanW(W[k-1]?.w))?cleanW(W[k-1].w):'');head=(n?`${n} `:'')+cap1(raw(W[k].w));break}}
+  if(!head)for(let k=i0-1;k>=0&&t0-W[k].t<3.5;k--)if(isContent(W[k].w)&&!S.list.ordinal.test(cleanW(W[k].w))){head=cap1(raw(W[k].w));break}
+  const a=Math.max(S.intro.dur+.2,t0-.7),b=Math.min(D-.3,items.at(-1).t+1.5);
+  if(b-a>=2&&room(a,b)){out.push(el('scene',a,b-a,{kind:'list',theme:id,text:head||`${items.length} points`,items:items.map(x=>cap1(x.text)).slice(0,8),beats:items.map(x=>+(x.t-a).toFixed(3)).slice(0,8)}));busy.push([a,b]);
+   const cb=Math.min(D-.2,b+1.3);if(cb-b>.6&&free(b,cb))out.push(el('scene',b,cb-b,{kind:'carry',theme:id,items:items.map(x=>cap1(x.text)).slice(0,4)}))}}
+ else{// one clear claim: the sentence from a "secret / key / matlab / baat" cue word in the middle of the video
+  for(let i=0;i<W.length;i++){const t=W[i].t;if(t<D*S.statement.from||t>D*S.statement.to||!S.statement.cue.test(cleanW(W[i].w)))continue;
+   // the claim is the end of the sentence holding the cue word ("consistency hi asli secret hai", "the secret is consistency")
+   let e2=i;while(e2<W.length-1&&!ends(W[e2].w)&&!(W[e2+1].t-(W[e2].t+W[e2].d)>.6)&&e2-i<10)e2++;let s2=i;while(s2>0&&!ends(W[s2-1].w)&&i-s2<10)s2--;
+   const ph=W.slice(Math.max(s2,e2-4),e2+1).map(x=>raw(x.w));while(ph.length>2&&STOP.has(cleanW(ph[0]))&&!S.statement.cue.test(cleanW(ph[0])))ph.shift();
+   if(ph.length<2)continue;const a=Math.max(S.intro.dur+.2,t-.4),b=Math.min(D-.3,a+Math.max(2.2,ph.length*.5+1.2));if(!room(a,b))continue;
+   const strong=ph.filter(isContent).sort((x,y)=>y.length-x.length)[0];out.push(el('scene',a,b-a,{kind:'statement',theme:id,text:cap1(ph.join(' ')),emphasis:strong?[cleanW(strong)]:[]}));busy.push([a,b]);break}}
+ // closing title: the strongest closing phrase, as one editable text that drives both title layers
+ {const lastI=W.length-1;if(lastI>=1&&W[lastI].t>D-S.title.window-1){let st=lastI;while(st>0&&!ends(W[st-1].w)&&W[lastI].t-W[st-1].t<S.title.window&&!(W[st].t-(W[st-1].t+W[st-1].d)>.6))st--;
+  let ph=W.slice(st,lastI+1).map(x=>raw(x.w)).slice(-5);while(ph.length>2&&S.title.lead.test(cleanW(ph[0])))ph.shift();ph=ph.slice(-4);
+  // a short opening clause of the last sentence ("Keep going, …") beats its tail ("in a few months")
+  let sb=lastI;while(sb>0&&!ends(W[sb-1].w))sb--;let cl=[];for(let k=sb;k<=lastI&&cl.length<5;k++){const c=cleanW(W[k].w);if(cl.length&&/^(and|but|or|aur|toh|to)$/.test(c))break;cl.push(raw(W[k].w));if(ends(W[k].w))break}
+  let at=lastI-ph.length+1;if(cl.length>=2&&cl.length<=4&&!S.title.lead.test(cleanW(cl[0]))&&!STOP.has(cleanW(cl[0]))&&cl.some(isContent)&&sb<lastI-cl.length+1){ph=cl;at=sb}
+  if(ph.length>=2&&ph.some(isContent)){const a=Math.max(0,W[at].t-.1,D-3),b=D;if(b-a>=1.2&&room(a,b)){out.push(el('scene',a,b-a,{kind:'title',theme:id,text:ph.map(cap1).join(' ')}));busy.push([a,b])}}}}
+ // a question the speaker poses gets the explainer panel, with the line that follows as the supporting text
+ for(let i=1;i<W.length;i++){if(!/\?$/.test(W[i].w))continue;let st=i;while(st>0&&!ends(W[st-1].w)&&i-st<9)st--;const q=W.slice(st,i+1).map(x=>raw(x.w));if(q.length<3)continue;
+  const nx=[];for(let k=i+1;k<W.length&&nx.length<9;k++){nx.push(raw(W[k].w));if(ends(W[k].w))break}
+  const a=Math.max(S.intro.dur+.2,W[st].t-.1),b=Math.min(D-.3,(W[i+nx.length]?.t??W[i].t)+.9);if(b-a<1.6||!room(a,b))continue;
+  out.push(el('scene',a,b-a,{kind:'question',theme:id,text:q.join(' '),sub:nx.join(' ')}));busy.push([a,b]);break}
+ // one emphasised action verb ("skip"), stacked rows for a repeated item ("all the mistakes"), a dashed path for distribution/delivery
+ const one=(test,dur,make)=>{for(let i=0;i<W.length;i++){const c=cleanW(W[i].w),t=W[i].t;if(!test(c)||t<S.intro.dur+.4||t>D-1.5)continue;const a=Math.max(0,t-.25),b=Math.min(D-.2,a+dur);if(!room(a,b))continue;out.push(el('scene',a,b-a,make(i,c)));busy.push([a,b]);return}};
+ one(c=>S.emph.verb.test(c),S.emph.dur,(i,c)=>({kind:'emph',theme:id,text:raw(W[i].w),sub:[W[i-2],W[i-1]].filter(Boolean).map(x=>raw(x.w)).join(' '),emphasis:[c]}));
+ one(c=>S.rows.noun.test(c),S.rows.dur,(i,c)=>{const sing=raw(W[i].w).replace(/ies$/i,'y').replace(/(?<!s)s$/i,'').replace(/iyaa?n$/i,'i');return {kind:'rows',theme:id,text:cap1(sing),items:[cap1(sing),cap1(sing),cap1(sing)]}});
+ one(c=>S.path.cue.test(c),S.path.dur,(i,c)=>({kind:'path',theme:id,emphasis:[c]}));
  // the line-and-dot cue on a time/progress/quantity word in the first part of the video
  for(let i=0;i<W.length;i++){const w=cleanW(W[i].w),t=W[i].t;if(!S.line.cue.test(w)||t>D*S.line.maxShare||t<.4)continue;const a=Math.max(S.intro.dur,t-.9),next=Math.min(...busy.map(([x])=>x).filter(x=>x>a),D),b=Math.min(D,t+.6,next-.05);if(b-a<.8||!free(a,b))continue;
   out.push(el('scene',a,b-a,{kind:'line',theme:id,emphasis:[w]}));busy.push([a,b]);break}

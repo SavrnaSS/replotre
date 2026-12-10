@@ -105,7 +105,7 @@ const timed=(text,step=.4)=>text.split(' ').map((w,i)=>({w,t:+(.3+i*step).toFixe
 test('Lavender Editorial binds its scenes to the speaker’s own words',()=>{
  const a=Catalog.build('lavender-editorial',{duration:20,words:timed('And I know this because I used to spend all of my time watching videos looking for an answer this video will help you skip the mistakes')});
  const sc=a.elements.filter(e=>e.type==='scene');assert.deepEqual(a.theme,{id:'lavender-editorial',version:1});
- assert.deepEqual(sc.map(e=>e.kind).sort(),['intro','line','player']);
+ assert.deepEqual(sc.map(e=>e.kind).sort(),['intro','line','player','rows']);assert.equal(sc.find(e=>e.kind==='rows').text,'Mistake');
  const player=sc.find(e=>e.kind==='player');assert.equal(player.text,'watching videos');assert.equal(player.sub,'looking for an answer');assert.deepEqual(player.emphasis,['videos']);
  const line=sc.find(e=>e.kind==='line');assert.ok(line.start+line.duration<=player.start+1e-6,'scenes never overlap');
  assert.equal(a.elements.find(e=>e.type==='captions').design,'editorial');
@@ -121,4 +121,23 @@ test('Lavender Editorial binds its scenes to the speaker’s own words',()=>{
  // sanitize keeps scene fields and drops unknown kinds
  const s=Catalog.sanitize({...a,elements:[...a.elements,{type:'scene',kind:'hack',start:0,duration:1},{...player,off:true}]});
  assert.equal(s.elements.filter(e=>e.kind==='hack').length,0);assert.equal(s.elements.at(-1).off,true);assert.deepEqual(Catalog.sanitize(a),a);
+});
+
+test('Lavender Editorial phase 2: list card, single idea, question and closing title come from the transcript',()=>{
+ const scenes=(text,step=.36)=>{const W=text.split(' ').map((w,i)=>({w,t:+(.3+i*step).toFixed(2),d:step*.85}));return Catalog.build('lavender-editorial',{duration:W.at(-1).t+1,words:W}).elements.filter(e=>e.type==='scene')};
+ const noOverlap=sc=>{const main=sc.filter(e=>!['intro','carry'].includes(e.kind)).sort((a,b)=>a.start-b.start);for(let i=1;i<main.length;i++)assert.ok(main[i].start>=main[i-1].start+main[i-1].duration-1e-6,`${main[i-1].kind} overlaps ${main[i].kind}`)};
+ // a three-point list said with ordinals: the card has a counted heading and one row per point, each timed to when it is said
+ const a=scenes('There are three things that grew my channel. First, post every single day. Second, reply to every comment. Third, collaborate with bigger creators. Do this and you will grow.');
+ const list=a.find(e=>e.kind==='list');assert.equal(list.text,'3 Things');assert.deepEqual(list.items,['Post every single day','Reply to every comment','Collaborate with bigger creators']);
+ assert.equal(list.beats.length,3);assert.ok(list.beats[0]<list.beats[1]&&list.beats[1]<list.beats[2]);assert.ok(a.some(e=>e.kind==='carry'));assert.equal(a.find(e=>e.kind==='title').text,'You Will Grow');noOverlap(a);
+ // a comma list under a named heading
+ const b=scenes('Now, you need to learn the blueprint: content, distribution, and sales. Welcome to the attention economy and good luck out there today.');
+ assert.deepEqual(b.find(e=>e.kind==='list')?.items,['Content','Distribution','Sales']);assert.equal(b.find(e=>e.kind==='list').text,'Blueprint');noOverlap(b);
+ // Hinglish single idea: a statement in the speaker's own words, no list card
+ const c=scenes('Dekho sabse important baat ye hai ki consistency hi asli secret hai. Agar tum roz post karoge toh algorithm tumhe push karega. Bas itna yaad rakhna, roz post karo.');
+ assert.equal(c.find(e=>e.kind==='statement')?.text,'Consistency hi asli secret hai');assert.ok(!c.some(e=>e.kind==='list'));assert.equal(c.find(e=>e.kind==='title').text,'Roz Post Karo');noOverlap(c);
+ // a question gets the explainer panel with the answer that follows; the closing title stays within the last 3 seconds
+ const d=scenes('Why do most creators fail? Because they quit too early. Keep going and you will see results in a few months.');
+ const q=d.find(e=>e.kind==='question');assert.equal(q.text,'Why do most creators fail');assert.equal(q.sub,'Because they quit too early');
+ const tt=d.find(e=>e.kind==='title');assert.equal(tt.text,'Keep Going');assert.ok(tt.duration<=3.001);noOverlap(d);
 });

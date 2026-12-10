@@ -364,6 +364,72 @@ function captionGroups(e){let g=groupCache.get(e);if(g)return g;g=[];let cur=nul
    The presenter keeps moving inside every graphic: the live source frame is redrawn into the card each frame. */
 const THEME_PAL=id=>Catalog.THEME_RECIPES?.[id]?.palette||{violet:'#8b5cf6',violetDeep:'#6d3ef0',lilac:'#c9b8ff',paper:'#fbfaff',ink:'#1d1a24',charcoal:'#17161b'};
 const COVER_SCENES=new Set(['player','search']);
+// scenes that carry the spoken words themselves: the running captions step aside while they are on screen
+const CAPTION_QUIET=new Set(['player','search','list','statement','question','title','emph']);
+const normW=x=>String(x||'').toLowerCase().replace(/[^\p{L}\p{N}%'’-]/gu,'');
+function wrapLines(c,words,maxW,fontFor){const lines=[];let cur=[],cw=0;for(const wd of words){c.font=fontFor(wd);const ww=c.measureText(wd+' ').width;if(cur.length&&cw+ww>maxW){lines.push(cur);cur=[];cw=0}cur.push(wd);cw+=ww}if(cur.length)lines.push(cur);return lines}
+// draws words centred on several lines; emphasised words in violet and heavier
+function drawWrapped(c,text,P,cx,cy,size,maxW,{em=[],color,a=1,weight=700,lift=0,lineH=1.12,emColor}={}){const ems=new Set(em.map(normW)),words=String(text||'').split(/\s+/).filter(Boolean);if(!words.length)return 0;
+ const fontFor=wd=>font('sans',size,{weight:ems.has(normW(wd))?Math.min(900,weight+100):weight});let lines=wrapLines(c,words,maxW,fontFor);
+ while(lines.length>4&&size>8){size*=.88;lines=wrapLines(c,words,maxW,fontFor)}
+ const lh=size*lineH,top=cy-lh*(lines.length-1)/2;c.save();c.globalAlpha*=a;c.textBaseline='middle';c.textAlign='left';
+ lines.forEach((ln,li)=>{const ws=ln.map(wd=>{c.font=fontFor(wd);return c.measureText(wd).width}),sp=size*.26,tot=ws.reduce((n,x)=>n+x,0)+sp*(ln.length-1);let x=cx-tot/2;
+  ln.forEach((wd,k)=>{c.font=fontFor(wd);c.fillStyle=ems.has(normW(wd))?(emColor||P.violet):(color||P.ink);c.fillText(wd,x,top+li*lh+lift);x+=ws[k]+sp})});c.restore();return lh*lines.length}
+// full frame → rounded card on paper, then back out to full frame at the end
+function coverFrame(t,D,card,w,h,IN=.45,OUT=.55){const full={x:0,y:0,w,h},L=(A,B,k)=>({x:A.x+(B.x-A.x)*k,y:A.y+(B.y-A.y)*k,w:A.w+(B.w-A.w)*k,h:A.h+(B.h-A.h)*k});
+ if(t<IN){const k=easeInOut(t/IN);return {paper:k,rect:L(full,card,k),rad:w*.035*k,a:0}}if(t>D-OUT){const k=easeInOut((t-(D-OUT))/OUT);return {paper:1-k,rect:L(card,full,k),rad:w*.035*(1-k),a:0}}
+ return {paper:1,rect:card,rad:w*.035,a:Math.min(ease((t-IN)/.3),clamp((D-OUT-t)/.2))}}
+function paperBg(c,P,w,h,a,dark){if(a<=0)return;c.save();c.globalAlpha=a;c.fillStyle=dark?P.charcoal:P.paper;c.fillRect(0,0,w,h);c.globalAlpha=a*(dark?.22:.55);c.fillStyle=dark?P.violet:P.lilac;c.beginPath();c.ellipse(w*1.02,h*.02,w*.42,h*.16,0,0,7);c.fill();c.globalAlpha=a*(dark?.14:.35);c.beginPath();c.ellipse(-w*.05,h*1.0,w*.4,h*.14,0,0,7);c.fill();c.restore()}
+function presenterCard(c,info,f,w){if(f.rect.h<2)return;c.save();c.shadowColor='rgba(40,20,90,.28)';c.shadowBlur=w*.05;c.shadowOffsetY=w*.015;c.fillStyle='#fff';rr(c,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad);c.fill();c.restore();drawPresenter(c,info,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad)}
+function drawScene2(c,e,t,info,P){const {w,h}=info,D=e.duration;
+ if(e.kind==='list'){// footage on top, the list card below; each row arrives when it is said
+  const f=coverFrame(t,D,{x:w*.07,y:h*.08,w:w*.86,h:h*.28},w,h);paperBg(c,P,w,h,f.paper);presenterCard(c,info,f,w);if(f.a<=0)return;
+  const items=e.items.slice(0,6),bx=w*.07,by=h*.4,bw=w*.86,rowH=Math.min(h*.085,h*.44/Math.max(3,items.length+1)),bh=rowH*(items.length+1)+h*.03;
+  c.save();c.globalAlpha=f.a;c.fillStyle='#fff';c.shadowColor='rgba(40,20,90,.16)';c.shadowBlur=w*.05;c.shadowOffsetY=w*.012;rr(c,bx,by+(1-f.a)*h*.02,bw,bh,w*.04);c.fill();c.restore();
+  c.save();c.globalAlpha=f.a;c.textBaseline='middle';c.textAlign='left';c.font=font('sans',rowH*.42,{weight:800});c.fillStyle=P.violet;c.fillText(String(e.text||'').toUpperCase(),bx+w*.06,by+h*.015+rowH*.5);
+  c.fillStyle=P.lilac;c.fillRect(bx+w*.06,by+h*.015+rowH*.92,bw-w*.12,Math.max(1,w*.002));c.restore();
+  items.forEach((it,i)=>{const at=(e.beats?.[i]??(.6+i*.6)),k=ease(clamp((t-at+.12)/.3));if(k<=0)return;const y=by+h*.015+rowH*(i+1.5),x=bx+w*.06;
+   c.save();c.globalAlpha=f.a*k;c.translate((1-k)*w*.05,0);const r=rowH*.26;c.fillStyle=P.violet;c.beginPath();c.arc(x+r,y,r,0,7);c.fill();c.fillStyle='#fff';c.font=font('sans',r*1.15,{weight:800});c.textAlign='center';c.textBaseline='middle';c.fillText(String(i+1),x+r,y+r*.04);
+   c.textAlign='left';c.fillStyle=P.ink;let fs=rowH*.4;c.font=font('sans',fs,{weight:600});const maxW=bw-w*.12-r*3;while(c.measureText(it).width>maxW&&fs>8){fs*=.92;c.font=font('sans',fs,{weight:600})}c.fillText(it,x+r*2.8,y);c.restore()});return}
+ if(e.kind==='carry'){// the list folds into small chips that ride the top of the frame for a moment
+  const a=Math.min(ease(t/.25),clamp((D-t)/.35));if(a<=0)return;const items=e.items.slice(0,4);c.save();c.globalAlpha=a;c.textBaseline='middle';c.textAlign='left';const fs=w*.034,ph=fs*2;let x=w*.06,y=h*.07;
+  for(const [i,it] of items.entries()){c.font=font('sans',fs,{weight:600});const tw=c.measureText(it).width+ph*1.2;if(x+tw>w*.94){x=w*.06;y+=ph*1.25}const k=ease(clamp((t-i*.08)/.3));c.globalAlpha=a*k;
+   c.fillStyle='rgba(255,255,255,.94)';rr(c,x,y-(1-k)*ph*.5,tw,ph,ph/2);c.fill();c.fillStyle=P.violet;c.beginPath();c.arc(x+ph*.45,y+ph/2-(1-k)*ph*.5,ph*.13,0,7);c.fill();c.fillStyle=P.ink;c.fillText(it,x+ph*.75,y+ph/2-(1-k)*ph*.5);x+=tw+fs*.5}c.restore();return}
+ if(e.kind==='statement'){// the main idea, large, with the presenter still talking in a card above it
+  const f=coverFrame(t,D,{x:w*.25,y:h*.1,w:w*.5,h:h*.3},w,h);paperBg(c,P,w,h,f.paper);presenterCard(c,info,f,w);if(f.a<=0)return;
+  drawWrapped(c,e.text,P,w/2,h*.6,w*.085,w*.82,{em:e.emphasis,a:f.a,lift:(1-f.a)*h*.015});return}
+ if(e.kind==='question'){// dark explainer panel: the question, then the answer the speaker gives
+  const f=coverFrame(t,D,{x:w*.3,y:h*.66,w:w*.4,h:h*.24},w,h);paperBg(c,P,w,h,f.paper,true);presenterCard(c,info,f,w);if(f.a<=0)return;
+  c.save();c.globalAlpha=f.a;c.fillStyle=P.violet;c.font=font('sans',w*.2,{weight:900});c.textAlign='center';c.textBaseline='middle';c.globalAlpha=f.a*.9;c.fillText('?',w/2,h*.13);c.restore();
+  const qh=drawWrapped(c,e.text,P,w/2,h*.3,w*.074,w*.84,{color:'#ffffff',a:f.a,weight:800,lift:(1-f.a)*h*.015});
+  if(e.sub){const sa=f.a*ease(clamp((t-1.1)/.35));drawWrapped(c,e.sub,P,w/2,h*.3+qh/2+h*.075,w*.046,w*.8,{color:P.lilac,a:sa,weight:500})}return}
+ if(e.kind==='title'){// closing title over the dimmed presenter, with a large cropped duplicate of the same words behind it
+  const a=Math.min(ease(t/.4),clamp((D-t)/.25));if(a<=0)return;const words=String(e.text||'').split(/\s+/).filter(Boolean);if(!words.length)return;
+  c.save();c.globalAlpha=a*.72;const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'rgba(23,22,27,.25)');g.addColorStop(.5,P.violetDeep);g.addColorStop(1,'rgba(23,22,27,.6)');c.fillStyle=g;c.fillRect(0,0,w,h);c.restore();
+  const big=words.reduce((x,y)=>y.length>=x.length?y:x).toUpperCase();c.save();c.globalAlpha=a*.16;c.fillStyle='#fff';c.font=font('sans',w*.42,{weight:900});c.textAlign='left';c.textBaseline='middle';c.fillText(big,-w*.08-(t*w*.02),h*.5);c.restore();
+  const cut=Math.ceil(words.length/2),l1=words.slice(0,cut).join(' '),l2=words.slice(cut).join(' '),k=ease(clamp((t-.15)/.45));
+  c.save();c.globalAlpha=a;c.textAlign='center';c.textBaseline='middle';let fs=w*.11;c.font=font('sans',fs,{weight:800});while(Math.max(c.measureText(l1).width,c.measureText(l2).width)>w*.86&&fs>10){fs*=.92;c.font=font('sans',fs,{weight:800})}
+  c.fillStyle='#fff';c.fillText(l1,w/2,h*.47-fs*.55+(1-k)*fs*.4);if(l2){c.fillStyle=P.lilac;c.fillText(l2,w/2,h*.47+fs*.6+(1-k)*fs*.7)}c.restore();return}
+ if(e.kind==='emph'){// one action word, huge, with a violet underline sweeping in
+  const a=Math.min(ease(t/.18),clamp((D-t)/.22));if(a<=0)return;const word=String(e.text||'').toUpperCase(),k=ease(clamp(t/.35));
+  c.save();c.globalAlpha=a*.35;c.fillStyle='#000';c.fillRect(0,0,w,h);c.restore();c.save();c.globalAlpha=a;c.textAlign='center';c.textBaseline='middle';let fs=w*.2*(1.15-.15*k);c.font=font('sans',fs,{weight:900});while(c.measureText(word).width>w*.86&&fs>10){fs*=.92;c.font=font('sans',fs,{weight:900})}
+  const tw=c.measureText(word).width,y=h*.5;c.fillStyle='#fff';c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=w*.03;c.fillText(word,w/2,y);c.shadowBlur=0;
+  const ug=c.createLinearGradient(w/2-tw/2,0,w/2+tw/2,0);ug.addColorStop(0,P.violetDeep);ug.addColorStop(1,P.lilac);c.fillStyle=ug;rr(c,w/2-tw/2,y+fs*.52,tw*ease(clamp((t-.12)/.35)),fs*.09,fs*.045);c.fill();
+  if(e.sub){c.font=font('sans',w*.045,{weight:500});c.fillStyle='rgba(255,255,255,.88)';c.fillText(e.sub,w/2,y-fs*.72)}c.restore();return}
+ if(e.kind==='rows'){// the same item stacking up ("Mistake / Mistake / Mistake"), each crossed out
+  const a=clamp((D-t)/.3);if(a<=0)return;const n=Math.min(4,e.items.length||3),rh=h*.055,rw=w*.6,x=w*.2,y0=h*.16;
+  for(let i=0;i<n;i++){const k=ease(clamp((t-i*.22)/.28));if(k<=0)continue;const y=y0+i*rh*1.3;c.save();c.globalAlpha=a*k;c.translate(0,(1-k)*rh*.6);
+   c.fillStyle='rgba(255,255,255,.95)';c.shadowColor='rgba(40,20,90,.25)';c.shadowBlur=w*.03;rr(c,x,y,rw,rh,rh/2);c.fill();c.shadowBlur=0;
+   const r=rh*.3,cx=x+rh*.5,cy=y+rh/2;c.fillStyle=P.violet;c.beginPath();c.arc(cx,cy,r,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=Math.max(1.5,r*.28);c.lineCap='round';c.beginPath();c.moveTo(cx-r*.42,cy-r*.42);c.lineTo(cx+r*.42,cy+r*.42);c.moveTo(cx+r*.42,cy-r*.42);c.lineTo(cx-r*.42,cy+r*.42);c.stroke();
+   c.fillStyle=P.ink;c.font=font('sans',rh*.42,{weight:600});c.textAlign='left';c.textBaseline='middle';c.fillText(e.items[i]||e.text,x+rh*1.05,cy);c.restore()}return}
+ if(e.kind==='path'){// a dashed route drawn from a box to a target, a dot travelling along it
+  const a=Math.min(ease(t/.2),clamp((D-t)/.3));if(a<=0)return;const p=easeInOut(clamp((t-.1)/(D-.6))),x0=w*.16,y0=h*.3,x1=w*.84,y1=h*.14,cx1=w*.35,cy1=h*.05,cx2=w*.6,cy2=h*.38;
+  const B=(u,a0,a1,a2,a3)=>(1-u)**3*a0+3*(1-u)**2*u*a1+3*(1-u)*u*u*a2+u**3*a3;c.save();c.globalAlpha=a;c.lineCap='round';c.setLineDash([w*.018,w*.016]);c.lineWidth=Math.max(2,w*.006);c.strokeStyle='rgba(255,255,255,.95)';c.shadowColor='rgba(0,0,0,.3)';c.shadowBlur=w*.01;
+  c.beginPath();c.moveTo(x0,y0);for(let i=1;i<=40;i++){const u=i/40*p;c.lineTo(B(u,x0,cx1,cx2,x1),B(u,y0,cy1,cy2,y1))}c.stroke();c.setLineDash([]);
+  const bs=w*.07;c.fillStyle='#fff';rr(c,x0-bs/2,y0-bs/2,bs,bs,bs*.18);c.fill();c.strokeStyle=P.violet;c.lineWidth=Math.max(1.5,w*.004);c.beginPath();c.moveTo(x0-bs/2,y0-bs*.12);c.lineTo(x0+bs/2,y0-bs*.12);c.moveTo(x0,y0-bs/2);c.lineTo(x0,y0-bs*.12);c.stroke();
+  const tk=ease(clamp((p-.85)/.15));c.fillStyle='#fff';c.beginPath();c.arc(x1,y1,w*.04*(.6+.4*tk),0,7);c.fill();c.fillStyle=P.violet;c.beginPath();c.arc(x1,y1,w*.022*(.6+.4*tk),0,7);c.fill();
+  const dx=B(p,x0,cx1,cx2,x1),dy=B(p,y0,cy1,cy2,y1);c.shadowColor=P.violet;c.shadowBlur=w*.03;c.fillStyle=P.lilac;c.beginPath();c.arc(dx,dy,w*.016,0,7);c.fill();c.restore();return}
+}
 function drawPresenter(c,info,x,y,w,h,r,focus=.4){const W=info.w,H=info.h;c.save();rr(c,x,y,w,h,r);c.clip();
  const k=Math.max(w/W,h/H),hv=h/k/2/H,fy=Math.min(1-hv,Math.max(hv,focus));c.translate(x+w/2,y+h/2);c.scale(k,k);c.translate(-W/2,-H*fy);
  if(info.src&&info.geom){const g=info.geom;c.filter=info.filter&&info.filter!=='none'?info.filter:'none';if(g.flip){c.translate(W,0);c.scale(-1,1)}c.drawImage(info.src,0,0,g.iw,g.ih,g.flip?W-g.x-g.dw:g.x,g.y,g.dw,g.dh)}
@@ -382,7 +448,7 @@ R.scene=function(c,e,lt,info){if(e.off)return;const {w,h}=info,P=THEME_PAL(e.the
   c.save();c.globalAlpha=fade;c.lineCap='round';c.lineWidth=Math.max(1.5,w*.004);c.strokeStyle='rgba(255,255,255,.55)';c.beginPath();c.moveTo(x0,y);c.lineTo(x1,y);c.stroke();
   const gr=c.createLinearGradient(x0,0,xd,0);gr.addColorStop(0,P.violetDeep);gr.addColorStop(1,P.lilac);c.strokeStyle=gr;c.lineWidth=Math.max(2,w*.006);c.beginPath();c.moveTo(x0,y);c.lineTo(xd,y);c.stroke();
   c.shadowColor=P.violet;c.shadowBlur=w*.03;c.fillStyle='#ffffff';c.beginPath();c.arc(xd,y,w*.017,0,7);c.fill();c.shadowBlur=0;c.lineWidth=Math.max(1,w*.003);c.strokeStyle=P.lilac;c.beginPath();c.arc(xd,y,w*.026,0,7);c.stroke();c.restore();return}
- if(!COVER_SCENES.has(e.kind))return;
+ if(!COVER_SCENES.has(e.kind))return drawScene2(c,e,t,info,P);
  // player/search: full frame → card on paper → (optional) thin strip with the follow-up line → portrait from the right → full frame
  const IN=.45,OUT=.6,hasSub=!!e.sub&&D>3,stripAt=hasSub?D-OUT-1.25:Infinity,stripEnd=stripAt+.32;
  const card={x:w*.07,y:h*.28,w:w*.86,h:h*.4},full={x:0,y:0,w,h},strip={x:w*.07,y:h*.5-h*.006,w:w*.86,h:h*.012},portrait={x:w*.3,y:h*.2,w:w*.4,h:h*.56};
@@ -406,7 +472,7 @@ R.scene=function(c,e,lt,info){if(e.off)return;const {w,h}=info,P=THEME_PAL(e.the
 };
 const easeInOut=t=>{t=clamp(t);return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2};
 // Captions dragged sideways on the preview store their centre (x, 0–1): the whole caption shifts, in preview and export alike.
-{const draw=R.captions;R.captions=function(c,e,lt,info){if(info.template?.elements?.some(x=>x.type==='scene'&&!x.off&&COVER_SCENES.has(x.kind)&&info.time>=x.start+.3&&info.time<x.start+x.duration-.35))return;const dx=Number.isFinite(e.x)&&Math.abs(e.x-.5)>1e-3,sc=Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3;if(!dx&&!sc)return draw.call(this,c,e,lt,info);c.save();if(dx)c.translate((e.x-.5)*info.w,0);if(sc){const cx=info.w/2,cy=posY(e)*info.h;c.translate(cx,cy);c.scale(e.scale,e.scale);c.translate(-cx,-cy)}try{return draw.call(this,c,e,lt,info)}finally{c.restore()}}}
+{const draw=R.captions;R.captions=function(c,e,lt,info){if(info.template?.elements?.some(x=>x.type==='scene'&&!x.off&&CAPTION_QUIET.has(x.kind)&&info.time>=x.start+(x.kind==='emph'?0:.3)&&info.time<x.start+x.duration-(x.kind==='emph'?0:.35)))return;const dx=Number.isFinite(e.x)&&Math.abs(e.x-.5)>1e-3,sc=Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3;if(!dx&&!sc)return draw.call(this,c,e,lt,info);c.save();if(dx)c.translate((e.x-.5)*info.w,0);if(sc){const cx=info.w/2,cy=posY(e)*info.h;c.translate(cx,cy);c.scale(e.scale,e.scale);c.translate(-cx,-cy)}try{return draw.call(this,c,e,lt,info)}finally{c.restore()}}}
 /* ---------- Frame composition ---------- */
 const BEHIND_OK=new Set(['headline','keyword','glassCard','phoneCard']);
 function active(t,info){return t.elements.filter(e=>info.time>=e.start&&info.time<e.start+e.duration)}
@@ -552,17 +618,17 @@ function activeMarkup(t){const types=Catalog.ELEMENT_TYPES;const s=t.style;const
   <button class="tpl-icon" type="button" data-tpl-action="remove" title="Remove captions" aria-label="Remove captions">${ico('trash-2')}</button></div>
  ${txStripMarkup()}${section('look','Look',look)}${section('effects','Effects',fx)}${section('elements',t.elements.some(e=>e.type==='scene')?'Captions & scenes':'Captions',els)}${claudeReady()&&t.id!=='custom'?section('refit','Refine with AI',refit):''}
  </section>`}
-function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['streaks','flash'].includes(e.type);const hasItems=['steps','chips','keyword'].includes(e.type);
+function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['streaks','flash'].includes(e.type);const hasItems=['steps','chips','keyword'].includes(e.type)||(e.type==='scene'&&SCENE_ITEMS.has(e.kind));
  const total=Math.max(.1,E()?.template?.context?.().duration||e.start+e.duration),a=Math.min(100,e.start/total*100),w=Math.max(2,Math.min(100-a,e.duration/total*100));
  const title=e.type==='captions'?(e.words?.length?`${e.words.length} timed words`:'Waiting for transcript'):e.type==='scene'?`${SCENE_LABEL[e.kind]||'Scene'}${e.text?` · “${e.text}”`:''}${e.off?' · hidden':''}`:(e.text||e.items.join(' · ')||ELEMENT_LABEL[e.type]);
  return `<li class="tpl-el${open?' is-open':''}${e.type==='captions'&&!e.words?.length?' is-empty':''}" data-el="${i}"><button class="tpl-el-row" type="button" data-tpl-action="select-element" data-index="${i}" aria-expanded="${open}"><span class="tpl-el-ico" aria-hidden="true">${ico(EL_ICON[e.type]||'layers')}</span><span class="tpl-el-main"><span class="tpl-el-text">${esc(title)}</span><span class="tpl-el-sub">${esc(ELEMENT_LABEL[e.type]||e.type)}${e.behind?' · Behind':''} · ${e.start.toFixed(1)}–${(e.start+e.duration).toFixed(1)}s</span><span class="tpl-el-span" aria-hidden="true"><i style="left:${a.toFixed(1)}%;width:${w.toFixed(1)}%"></i></span></span><span class="tpl-el-chev" aria-hidden="true">${ico('chevron-down')}</span></button>
  ${open?`<div class="tpl-el-edit">
   ${e.type==='captions'&&!e.words?.length?`<p class="tpl-el-note">Captions appear once the clip is transcribed (Insights → Transcribe) or a script is added. Then re-apply the template.</p>`:''}
   ${e.type==='scene'?`<label class="tpl-el-check"><input type="checkbox" ${e.off?'':'checked'} data-tpl-el="show" data-index="${i}"> Show this scene</label>`:''}
-  ${hasText&&e.type!=='captions'&&!(e.type==='scene'&&!['player','search'].includes(e.kind))?`<label>Text<input type="text" maxlength="160" value="${esc(e.text)}" data-tpl-el="text" data-index="${i}"></label>`:''}
-  ${['headline','keyword','glassCard','phoneCard','lowerThird','quote','counter','dateStamp'].includes(e.type)||(e.type==='scene'&&['player','search'].includes(e.kind))?`<label>${e.type==='scene'?'Follow-up line':'Small line'}<input type="text" maxlength="90" value="${esc(e.sub)}" data-tpl-el="sub" data-index="${i}"></label>`:''}
+  ${hasText&&e.type!=='captions'&&!(e.type==='scene'&&!SCENE_TEXT.has(e.kind))?`<label>${e.type==='scene'&&e.kind==='list'?'Heading':e.type==='scene'&&e.kind==='title'?'Title (both layers)':'Text'}<input type="text" maxlength="160" value="${esc(e.text)}" data-tpl-el="text" data-index="${i}"></label>`:''}
+  ${['headline','keyword','glassCard','phoneCard','lowerThird','quote','counter','dateStamp'].includes(e.type)||(e.type==='scene'&&SCENE_SUB.has(e.kind))?`<label>${e.type==='scene'?(e.kind==='question'?'Answer line':e.kind==='emph'?'Line above':'Follow-up line'):'Small line'}<input type="text" maxlength="90" value="${esc(e.sub)}" data-tpl-el="sub" data-index="${i}"></label>`:''}
   ${hasItems?`<label>Items <small>comma separated</small><input type="text" value="${esc(e.items.join(', '))}" data-tpl-el="items" data-index="${i}"></label>`:''}
-  ${['headline','captions'].includes(e.type)||(e.type==='scene'&&['player','search'].includes(e.kind))?`<label>Accent words<input type="text" value="${esc(e.emphasis.join(', '))}" data-tpl-el="emphasis" data-index="${i}"></label>`:''}
+  ${['headline','captions'].includes(e.type)||(e.type==='scene'&&['player','search','statement'].includes(e.kind))?`<label>Accent words<input type="text" value="${esc(e.emphasis.join(', '))}" data-tpl-el="emphasis" data-index="${i}"></label>`:''}
   ${e.type==='counter'?`<label>Count to<input type="number" value="${e.value}" data-tpl-el="value" data-index="${i}"></label>`:''}
   <div class="tpl-el-grid"><label>Start<input type="number" step="0.1" min="0" value="${e.start}" data-tpl-el="start" data-index="${i}"></label><label>Length<input type="number" step="0.1" min="0.3" value="${e.duration}" data-tpl-el="duration" data-index="${i}"></label>
   <label>Position<select data-tpl-el="position" data-index="${i}">${Catalog.POSITIONS.map(p=>`<option ${p===e.position?'selected':''}>${p}</option>`).join('')}</select></label>
@@ -603,7 +669,8 @@ function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role
 
 /* ---------- Detail sheet: big preview, what's inside, apply ---------- */
 const VARIANT_LABEL={pill:'Key-word highlight',pillword:'Word-by-word highlight',box:'Box',karaoke:'Karaoke',minimal:'Minimal',outline:'Outline'};
-const SCENE_LABEL={intro:'Opening sweep',player:'Player card',search:'Search card',line:'Time line'};
+const SCENE_LABEL={intro:'Opening sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
+const SCENE_TEXT=new Set(['player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question']),SCENE_ITEMS=new Set(['list','carry','rows']);
 const ELEMENT_LABEL={scene:'Scene',headline:'Kinetic headline',keyword:'Beat keyword',glassCard:'Frosted card',phoneCard:'Phone card',captions:'Captions',steps:'Progress steps',counter:'Counter',chips:'Tag chips',streaks:'Light streaks',lowerThird:'Lower third',cta:'Call to action',badge:'Badge',flash:'Beat flash',quote:'Pull quote',dateStamp:'Date stamp'};
 const EL_ICON={scene:'sparkles',headline:'type',keyword:'zap',glassCard:'layout',phoneCard:'monitor-play',captions:'captions',steps:'sliders-horizontal',counter:'grid',chips:'link',streaks:'sparkles',lowerThird:'overlay',cta:'mouse-pointer-2',badge:'plus',flash:'zap',quote:'pencil',dateStamp:'film'};
 /* Detail sheet: plain-language traits of the design, and a live "Try it" (your words, colour, typeface on the swatch). */
