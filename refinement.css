@@ -2329,3 +2329,5 @@ body.is-cap-editing #previewOverlay .po-bar {opacity:0;pointer-events:none;}
 .track-row.scene-row .track-label svg {color:#a78bfa;}
 :root[data-theme="light"] .track-row.scene-row .clip-block.is-off {color:#6d3ef0;}
 :root[data-theme="light"] .track-row.scene-row .clip-block.is-off .clip-label {color:#6d3ef0;}
+.preview-overlay.over-scene-text {cursor:text;}
+.cap-inline.is-scene .ci-chip {max-width:72%;}

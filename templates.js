@@ -895,6 +895,15 @@ function drawFlare(c,w,h,k,x0,y0,S,ring=0){// a warm light leak: an orange wash 
 // The glow cards' page: near-white, with a soft orange glow rising from the bottom whose ragged edge keeps changing shape,
 // like light through smoke. Drawn small and scaled up, so its edges are soft on every browser (no canvas filters).
 let glowBuf=null;
+/* Editable text on the canvas: while the preview paints, each piece of scene text you can change records where it landed (through the
+   current transform, so scaled and moving cards still line up). A double-click or double-tap there opens the inline editor. */
+let sceneHits=[],sceneEditing=null;
+function hitRec(c,info,e,field,row,x,y,w,h,value,label){if(info.exporting||!e?.id)return;try{const m=c.getTransform(),a=m.transformPoint(new DOMPoint(x,y)),b=m.transformPoint(new DOMPoint(x+w,y+h));
+ sceneHits.push({id:e.id,field,row,x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(b.x-a.x),h:Math.abs(b.y-a.y),value:String(value??''),label})}catch{}}
+function sceneTextAt(x,y){const pad=6;for(let i=sceneHits.length-1;i>=0;i--){const q=sceneHits[i];if(x>=q.x-pad&&x<=q.x+q.w+pad&&y>=q.y-pad&&y<=q.y+q.h+pad)return {...q}}return null}
+// the field being edited gets a dashed outline in the preview (never in an export)
+function drawEditing(c,info){if(!sceneEditing||info.exporting)return;const q=sceneHits.find(x=>x.id===sceneEditing.id&&x.field===sceneEditing.field&&x.row===sceneEditing.row);if(!q)return;
+ c.save();c.setTransform(1,0,0,1,0,0);c.strokeStyle='#ff9a4d';c.lineWidth=Math.max(1.5,Math.min(info.w,info.h)*.004);c.setLineDash([6,4]);c.lineDashOffset=-(performance.now()/40)%10;rr(c,q.x-4,q.y-3,q.w+8,q.h+6,6);c.stroke();c.restore()}
 /* Glow cards, showcase layout: tall rounded cards stacked down the page, a warm gradient with a slow diagonal sheen (or an image you
    chose under a warm tint), a small label and a big centred title, then a footer with the title, a tags line and a status pill.
    They rise in one after another; the one being said lifts, glows at the edge, a light sweeps across it, and a cursor taps its pill. */
@@ -921,16 +930,16 @@ function glowShowcase(c,e,t,info,CD){const {w,h}=info,S=Math.min(w,h),items=(e.i
   // centre: small label, big title (up to two lines)
   const sub=dark?'rgba(255,255,255,.62)':'rgba(43,29,18,.6)',big=String(e.thumbs?.[i]||it);c.textAlign='center';c.textBaseline='middle';
   const tk=easeOut(clamp((l-.12)/.4));c.save();c.globalAlpha*=tk;c.translate(0,(1-tk)*ch*.04);
-  if(label){c.fillStyle=sub;c.font=`500 ${Math.round(ch*.048)}px ${SANS}`;c.fillText(label,cw/2,ch*.24)}
+  if(label){c.fillStyle=sub;c.font=`500 ${Math.round(ch*.048)}px ${SANS}`;c.fillText(label,cw/2,ch*.24);const lw=c.measureText(label).width;hitRec(c,info,e,'text',-1,cw/2-lw/2,ch*.24-ch*.03,lw,ch*.06,e.text,'Small label')}
   let tf=ch*.095;c.font=`700 ${Math.round(tf)}px ${SANS}`;const maxW=cw*.82,wds=big.split(/\s+/),lines=[''];for(const wd of wds){const tl=(lines.at(-1)+' '+wd).trim();if(c.measureText(tl).width>maxW&&lines.at(-1)){if(lines.length===2){lines[1]+='…';break}lines.push(wd)}else lines[lines.length-1]=tl}
-  c.fillStyle=ink;if(onK>0&&dark){c.shadowColor=`rgba(255,170,100,${.55*onK})`;c.shadowBlur=tf*.5}const ly=ch*(label?.36:.33);lines.forEach((L,j)=>c.fillText(L,cw/2,ly+(j-(lines.length-1)/2)*tf*1.15));c.restore();
+  c.fillStyle=ink;if(onK>0&&dark){c.shadowColor=`rgba(255,170,100,${.55*onK})`;c.shadowBlur=tf*.5}const ly=ch*(label?.36:.33);lines.forEach((L,j)=>c.fillText(L,cw/2,ly+(j-(lines.length-1)/2)*tf*1.15));{const bw=Math.max(...lines.map(L=>c.measureText(L).width));hitRec(c,info,e,'thumbs',i,cw/2-bw/2,ly-((lines.length-1)/2)*tf*1.15-tf*.6,bw,lines.length*tf*1.15+tf*.1,e.thumbs?.[i]||it,`Card ${i+1} · big centre text`)}c.restore();
   // footer: title, tags line, status pill
   const st=Math.max(0,(e.start||0)+beat(i)),lab=`${Math.floor(st/60)}:${String(Math.floor(st%60)).padStart(2,'0')}`,tags=String(e.tags?.[i]||`${String(e.sub||'your channel').toLowerCase()} · said at ${lab}`),bad=String(e.badges?.[i]||'published');
-  c.textAlign='left';c.textBaseline='alphabetic';c.fillStyle=ink;c.font=`600 ${Math.round(ch*.062)}px ${SANS}`;let ft=String(it);const fMax=cw*.62;while(ft.length>3&&c.measureText(ft).width>fMax)ft=ft.slice(0,-2).trimEnd()+'…';c.fillText(ft,cw*.045,ch*.84);
-  c.fillStyle=sub;c.font=`500 ${Math.round(ch*.042)}px ${SANS}`;let tg=tags;while(tg.length>3&&c.measureText(tg).width>cw*.62)tg=tg.slice(0,-2).trimEnd()+'…';c.fillText(tg,cw*.045,ch*.93);
+  c.textAlign='left';c.textBaseline='alphabetic';c.fillStyle=ink;c.font=`600 ${Math.round(ch*.062)}px ${SANS}`;let ft=String(it);const fMax=cw*.62;while(ft.length>3&&c.measureText(ft).width>fMax)ft=ft.slice(0,-2).trimEnd()+'…';c.fillText(ft,cw*.045,ch*.84);hitRec(c,info,e,'items',i,cw*.045,ch*.84-ch*.055,c.measureText(ft).width,ch*.07,it,`Card ${i+1} · title`);
+  c.fillStyle=sub;c.font=`500 ${Math.round(ch*.042)}px ${SANS}`;let tg=tags;while(tg.length>3&&c.measureText(tg).width>cw*.62)tg=tg.slice(0,-2).trimEnd()+'…';c.fillText(tg,cw*.045,ch*.93);hitRec(c,info,e,'tags',i,cw*.045,ch*.93-ch*.038,c.measureText(tg).width,ch*.05,e.tags?.[i]||tags,`Card ${i+1} · tags line`);
   const tap=t-beat(i)-.35,pop=on&&tap>0?easeBack(clamp(tap/.3)):0;c.font=`500 ${Math.round(ch*.042)}px ${SANS}`;const pw=c.measureText(bad).width+ch*.08,ph=ch*.085,px=cw*.955-pw,py=ch*.78;
   c.save();c.translate(px+pw/2,py+ph/2);c.scale(1+.08*Math.sin(pop*Math.PI),1+.08*Math.sin(pop*Math.PI));c.fillStyle=pop>0?`rgba(255,122,26,${.25+.75*pop})`:(dark?'rgba(140,170,195,.16)':'rgba(43,29,18,.1)');rr(c,-pw/2,-ph/2,pw,ph,ph/2);c.fill();
-  c.fillStyle=pop>.4?'#fff':(dark?'#a9c9e2':'#5a4632');c.textAlign='center';c.textBaseline='middle';c.fillText(bad,0,ph*.04);c.restore();
+  c.fillStyle=pop>.4?'#fff':(dark?'#a9c9e2':'#5a4632');c.textAlign='center';c.textBaseline='middle';c.fillText(bad,0,ph*.04);hitRec(c,info,e,'badges',i,-pw/2,-ph/2,pw,ph,e.badges?.[i]||bad,`Card ${i+1} · status pill`);c.restore();
   c.restore();
   // the cursor glides in and taps the pill of the card being said
   if(on){const bx=x0+(cw*.955-pw/2),by=y+ch*.78+ph*.6,mk=easeInOut(clamp((t-beat(i))/.35)),cx=bx+(1-mk)*cw*.18,cy=by+(1-mk)*ch*.3,cs=S*.06,pr=tap>0&&tap<.14?.88:1;
@@ -988,6 +997,7 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
   c.textAlign='center';c.textBaseline='alphabetic';c.lineWidth=Math.max(1.2,S*.0045);c.strokeStyle='#fff3e6';c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=S*.01;c.strokeText(num,0,0);c.restore()}
   if(ik>0&&drawWord){const txt=String(e.text||'').toUpperCase();let f=S*.15;c.font=`400 ${Math.round(f)}px ${FONT_STACK.condensed}`;let tw=c.measureText(txt).width;if(tw>w*.88){f*=w*.88/tw;c.font=`400 ${Math.round(f)}px ${FONT_STACK.condensed}`}
    const words=txt.split(' ');const lines=words.length>1&&c.measureText(txt).width>w*.6?words:[txt];const lh=f*.95,y0=cy-(lines.length-1)*lh*.5+f*.08;
+   {const bw=Math.max(...lines.map(L=>c.measureText(L).width));hitRec(c,info,e,'text',-1,w/2-bw/2,y0-f*.85,bw,(lines.length-1)*lh+f,e.text,e.sub?`Point ${e.sub} · name`:'Slam word')}
    [1,.5,.25].forEach((gw,j)=>{const sc=1+(1-easeOut(ik))*(.6+j*.15);c.save();c.globalAlpha*=clamp(ik*2.5)*(j?gw*(1-ik):1);c.textAlign='center';c.fillStyle='#ffffff';c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=f*.15;c.shadowOffsetY=f*.03;
     lines.forEach((L,li)=>{c.save();c.translate(w/2,y0+li*lh);c.scale(sc,sc);c.fillText(L,0,0);c.shadowColor='transparent';c.lineJoin='round';c.lineWidth=f*.03;c.strokeStyle='#ffffff';c.strokeText(L,0,0);c.restore()});c.restore()})}
   c.restore();return}
@@ -1007,7 +1017,7 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
    c.save();c.globalAlpha*=ik;c.translate(0,(1-ik)*-rh*.15);c.shadowColor='rgba(120,50,0,.22)';c.shadowBlur=S*.03;c.shadowOffsetY=S*.008;c.fillStyle='#ffffff';rr(c,sx,sy,sw,sh,sh/2);c.fill();c.shadowColor='transparent';
    c.strokeStyle='rgba(255,122,26,.55)';c.lineWidth=Math.max(1,S*.003);rr(c,sx,sy,sw,sh,sh/2);c.stroke();
    const ir=sh*.2,icx=sx+sh*.55,icy=sy+sh/2;c.strokeStyle='#ff7a1a';c.lineWidth=sh*.09;c.lineCap='round';c.beginPath();c.arc(icx-ir*.2,icy-ir*.2,ir,0,7);c.stroke();c.beginPath();c.moveTo(icx+ir*.5,icy+ir*.5);c.lineTo(icx+ir*1.1,icy+ir*1.1);c.stroke();
-   c.fillStyle='#1b1b1b';c.font=`600 ${Math.round(sh*.42)}px 'Inter','Helvetica Neue',Arial,sans-serif`;c.textAlign='left';c.textBaseline='middle';c.fillText(typed,sx+sh*1.05,icy+sh*.02);
+   c.fillStyle='#1b1b1b';c.font=`600 ${Math.round(sh*.42)}px 'Inter','Helvetica Neue',Arial,sans-serif`;c.textAlign='left';c.textBaseline='middle';c.fillText(typed,sx+sh*1.05,icy+sh*.02);hitRec(c,info,e,'text',-1,sx+sh*.9,sy,sw-sh*1.6,sh,e.text||q,'Search bar text');
    if(Math.floor(t*2.4)%2===0||t<.6){const cx2=sx+sh*1.05+c.measureText(typed).width+sh*.06;c.fillStyle='#ff7a1a';c.fillRect(cx2,icy-sh*.24,Math.max(1.5,sh*.05),sh*.48)}
    c.fillStyle='#ff7a1a';c.beginPath();c.arc(sx+sw-sh*.55,icy,sh*.36,0,7);c.fill();c.fillStyle='#fff';c.textAlign='center';c.font=`700 ${Math.round(sh*.34)}px 'Inter',Arial,sans-serif`;c.fillText(String(items.length),sx+sw-sh*.55,icy+sh*.02);c.restore()}
   items.forEach((it,i)=>{const at=.06+i*.14,l=t-at;if(l<0)return;const on=i===act,onK=on?easeOut(clamp((t-beat(i))/.25)):0,said=t-beat(i);const k=easeOut(clamp(l/.35)),y=top+i*(rh+gap)+(1-k)*rh*.12;
@@ -1028,7 +1038,7 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
    // the thumbnail's big word, in one of three thumbnail styles
    const ws=String(it).split(/\s+/).map(x=>x.replace(/[^\p{L}\p{N}'’₹%-]/gu,'')).filter(Boolean),big=(e.thumbs?.[i]||ws.filter(x=>x.length>=4&&!GLOW_WEAK.test(x.toLowerCase())).sort((p,q)=>q.length-p.length)[0]||ws[0]||'').toUpperCase(),lk=[0,1,2].includes(e.looks?.[i])?e.looks[i]:i;
    if(big){let tf=rh*.36;c.font=`400 ${Math.round(tf)}px ${FONT_STACK.condensed}`;const bw2=c.measureText(big).width;if(bw2>tw*.55){tf*=tw*.55/bw2;c.font=`400 ${Math.round(tf)}px ${FONT_STACK.condensed}`}
-    const bx=lk===1?x0+tw*.06:x0+tw*.94,by=y+rh*(lk===1?.36:.5);c.textAlign=lk===1?'left':'right';c.textBaseline='middle';c.lineJoin='round';c.save();c.translate(bx,by);c.rotate(lk===0?-.05:0);
+    const bx=lk===1?x0+tw*.06:x0+tw*.94,by=y+rh*(lk===1?.36:.5);c.textAlign=lk===1?'left':'right';c.textBaseline='middle';c.lineJoin='round';c.save();c.translate(bx,by);c.rotate(lk===0?-.05:0);{const mw=c.measureText(big).width;hitRec(c,info,e,'thumbs',i,lk===1?0:-mw,-tf*.5,mw,tf,e.thumbs?.[i]||big,`Row ${i+1} · thumbnail word`)}
     if(lk===0){const mw=c.measureText(big).width;c.fillStyle='#ff7a1a';c.fillRect(-mw-tf*.15,-tf*.5,mw+tf*.3,tf*1.0);c.fillStyle='#fff';c.fillText(big,0,tf*.04)}
     else if(lk===1){c.lineWidth=tf*.16;c.strokeStyle='#000';c.strokeText(big,0,0);c.fillStyle='#ffe14d';c.fillText(big,0,0)}
     else{c.lineWidth=tf*.14;c.strokeStyle='#d61f26';c.strokeText(big,0,0);c.fillStyle='#fff';c.fillText(big,0,0)}c.restore()}
@@ -1042,10 +1052,10 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
    {const tf=rh*.135;c.font=`700 ${Math.round(tf)}px 'Inter','Helvetica Neue',Arial,sans-serif`;const tws=String(it).split(' ');let lx=tx,ly=ty,ln=0;const sp=c.measureText(' ').width,nLit=on?Math.floor(clamp(said/Math.max(.6,tws.length*.28))*tws.length+.999):(i<act?tws.length:0);
     for(let k=0;k<tws.length;k++){const ww=c.measureText(tws[k]).width;if(lx+ww>tx+tmax&&lx>tx){if(ln===1){c.fillStyle='#f1f1f1';c.fillText('…',lx,ly);break}ln++;lx=tx;ly+=tf*1.18}
      c.fillStyle=k<nLit&&(on||i<act)?(on?'#ffb072':'#f1f1f1'):'#f1f1f1';if(on&&k<nLit){c.save();c.shadowColor='rgba(255,122,26,.7)';c.shadowBlur=tf*.4;c.fillStyle='#ff9a4d';c.fillText(tws[k],lx,ly);c.restore()}else c.fillText(tws[k],lx,ly);lx+=ww+sp}
-    ty=ly+tf*1.3}
+    hitRec(c,info,e,'items',i,tx,ty,tmax,ly-ty+tf*1.1,it,`Row ${i+1} · title`);ty=ly+tf*1.3}
    c.fillStyle='#9a9a9a';c.font=`500 ${Math.round(fsz*.62)}px 'Inter',Arial,sans-serif`;c.fillText(`said at ${lab} • this video`,tx,ty);ty+=fsz*1.05;
    const av=fsz*.95;c.save();c.beginPath();c.arc(tx+av/2,ty+av/2,av/2,0,7);c.clip();c.fillStyle='#444';c.fillRect(tx,ty,av,av);if(src&&g){const z=3,dw=g.dw*z*(av/w),dh=g.dh*z*(av/w);c.drawImage(src,tx+av/2-dw/2,ty+av/2-dh*.3,dw,dh)}c.restore();
-   c.fillStyle='#bdbdbd';c.font=`500 ${Math.round(fsz*.62)}px 'Inter',Arial,sans-serif`;c.textBaseline='middle';const cn=String(e.sub||'Your channel');c.fillText(cn,tx+av*1.3,ty+av/2);const cnw=c.measureText(cn).width;
+   c.fillStyle='#bdbdbd';c.font=`500 ${Math.round(fsz*.62)}px 'Inter',Arial,sans-serif`;c.textBaseline='middle';const cn=String(e.sub||'Your channel');c.fillText(cn,tx+av*1.3,ty+av/2);const cnw=c.measureText(cn).width;hitRec(c,info,e,'sub',-1,tx+av*1.3,ty,cnw,av,e.sub||'','Channel name');
    c.fillStyle='#aaaaaa';c.beginPath();c.arc(tx+av*1.3+cnw+fsz*.45,ty+av/2,fsz*.27,0,7);c.fill();c.strokeStyle='#0f0f0f';c.lineWidth=Math.max(1,fsz*.09);c.beginPath();c.moveTo(tx+av*1.3+cnw+fsz*.32,ty+av/2);c.lineTo(tx+av*1.3+cnw+fsz*.42,ty+av/2+fsz*.1);c.lineTo(tx+av*1.3+cnw+fsz*.6,ty+av/2-fsz*.1);c.stroke();
    ty+=av*1.35;c.textBaseline='top';
    const bdg=['4K','CC','HD'][i];c.font=`600 ${Math.round(fsz*.52)}px 'Inter',Arial,sans-serif`;const bdw=c.measureText(bdg).width+fsz*.4;c.fillStyle='#272727';rr(c,tx,ty,bdw,fsz*.75,fsz*.12);c.fill();c.fillStyle='#bdbdbd';c.textBaseline='middle';c.fillText(bdg,tx+fsz*.2,ty+fsz*.38);
@@ -1355,7 +1365,7 @@ function depthMode(e,head,info){const key=`${templateRevision}:${e.id}:${String(
  const upper=head.rows&&head.y-y0>2?bandCover(head.rows,y0,head.y-1,h):0;
  const m=above>=.45&&upper<=.22?'behind':'front';modeCache.set(key,m);if(modeCache.size>200)modeCache.delete(modeCache.keys().next().value);return m}
 /** Under-layer: backdrop, elements behind the subject, the subject cutout, then front elements. Called before user text layers. */
-function drawUnder(c,info){
+function drawUnder(c,info){if(!info.exporting)sceneHits=[];
  const t=info.template;if(!t)return;const s=t.style,{w,h}=info,els=active(t,info);
  const needsDepth=t.needsSubject||els.some(e=>e.behind);
  // a theme with a hero word: warm up the person cutout before its moment so the word is behind them from the first frame
@@ -1382,7 +1392,7 @@ info.hasBehind=behind.length>0;
  for(const e of behind)if(e.kind==='ptitle'||e.kind==='gnumber'){info.frontPass=true;R.scene(c,e,info.time-e.start,info);info.frontPass=false}
  drawVignette(c,s,w,h);
  const outroOn=els.some(e=>e.kind==='outro'&&!e.off),rank=e=>e.kind==='gzoom'?-1:e.kind==='intro'?0:e.kind==='outro'?2:outroOn&&e.type==='captions'?3:1;
- for(const e of [...els].sort((x,y)=>rank(x)-rank(y)))if(!behind.includes(e)&&e.type!=='flash'&&!noPerson(e)){info.faceSafeY=head&&e.behind&&mode(e)==='front'?h*.6:null;R[e.type]?.(c,e,info.time-e.start,info)}info.faceSafeY=null;
+ for(const e of [...els].sort((x,y)=>rank(x)-rank(y)))if(!behind.includes(e)&&e.type!=='flash'&&!noPerson(e)){info.faceSafeY=head&&e.behind&&mode(e)==='front'?h*.6:null;R[e.type]?.(c,e,info.time-e.start,info)}info.faceSafeY=null;drawEditing(c,info);
  c.restore();
 }
 /** Over-layer: film treatments that sit on top of everything, including the user's own text layers. */
@@ -1919,7 +1929,7 @@ function mountSwatches(root){if(!root)return;SW.still=matchMedia('(prefers-reduc
  root.querySelectorAll('canvas.mt-cap[data-tpl]').forEach((cv,k)=>{if(SW.items.has(cv))return;const sp=swatchSpec(cv.dataset.tpl,cv.dataset.detail?'detail':!!cv.dataset.live);if(!sp)return;
   const it={cv,sp,state:SW.still?-1:0,visible:false,t0:performance.now()/1000-k*.37};SW.items.set(cv,it);SW.io.observe(cv);SW.ro.observe(cv);sizeSwatch(it)});
  if(!SW.timer&&SW.items.size)SW.timer=setInterval(tickSwatches,100)}
-window.ReplotreTemplates={swapStyle,captionLines:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];t.elements.forEach((e,ei)=>{if(e.type!=='captions'||e.off||!e.words?.length)return;for(const g of captionGroups(e)){const i0=e.words.indexOf(g.words[0]);if(i0>=0)out.push({ei,i0,n:g.words.length,start:g.start,end:g.end,text:g.words.map(w=>w[0]).join(' ')})}});return out.sort((a,b)=>a.start-b.start)},
+window.ReplotreTemplates={sceneTextAt,setEditing:x=>{sceneEditing=x||null},captionLines:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];t.elements.forEach((e,ei)=>{if(e.type!=='captions'||e.off||!e.words?.length)return;for(const g of captionGroups(e)){const i0=e.words.indexOf(g.words[0]);if(i0>=0)out.push({ei,i0,n:g.words.length,start:g.start,end:g.end,text:g.words.map(w=>w[0]).join(' ')})}});return out.sort((a,b)=>a.start-b.start)},
  // theme scenes for the timeline's G1 row, and opening one of them in Properties
  sceneBlocks(){const t=E()?.template?.get?.();return (t?.elements||[]).map((e,i)=>({e,i})).filter(x=>x.e.type==='scene').map(({e,i})=>({i,id:e.id,kind:e.kind,label:SCENE_LABEL[e.kind]||'Scene',text:e.text||'',start:e.start,end:e.start+e.duration,off:!!e.off,edited:!!e.edited}))},
  selectElement(i){const e=E().template.get()?.elements[i];if(!e)return;ui.selected=e.id;ui.open.elements=true;rerender();window.dispatchEvent(new CustomEvent('replotre:edit-captions'))},

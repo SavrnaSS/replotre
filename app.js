@@ -669,14 +669,17 @@ let capEdit=null;
 const capTime=t=>{const m=Math.floor(t/60),x=t-m*60;return `${m}:${x<10?'0':''}${x.toFixed(1)}`};
 function openCaptionEditor(ev){if(capEdit||state.exporting||state.serverBusy)return false;const t=hitText(ev);
  if(t)return openCapEditor({kind:'text',id:t.id,text:t.text||'',cap:t.kind==='caption',start:t.start,end:t.start+t.duration,box:textBox(t,canvas.width,canvas.height)});
+ // text inside a theme scene (glow cards, numbered points): edit it in place
+ const sh=sceneHit(ev);if(sh){const e=state.template?.elements.find(x=>x.id===sh.id);if(e)return openCapEditor({kind:'scene',hit:sh,text:sh.value,cap:false,start:e.start,end:e.start+e.duration,name:sh.label,acc:state.template.style?.accent,box:{cx:sh.x+sh.w/2,cy:sh.y+sh.h/2}})}
  const el=templateCaptionHit(ev),ph=el&&window.ReplotreTemplates?.captionPhraseAt?.(state.playhead);return ph?openCapEditor(tplTarget(ph)):false}
+function sceneHit(ev){if(!canvas||!state.template)return null;const p=frameToCanvas(ev);return window.ReplotreTemplates?.sceneTextAt?.(p.x,p.y)||null}
 function tplTarget(ph){const e=state.template.elements[ph.ei],cy=tplY(e)*canvas.height,cx=(Number.isFinite(e.x)?e.x:.5)*canvas.width;
  const all=window.ReplotreTemplates?.captionLines?.()||[],idx=all.findIndex(l=>l.ei===ph.ei&&l.i0===ph.i0);return {kind:'tpl',ph,text:ph.text,cap:true,start:ph.start,end:ph.end,name:state.template.name,acc:state.template.style?.accent,idx,total:all.length,box:{cx,cy}}}
 function openCapEditor(target){if(state.playing)pause();
  const f=$('#previewFrame'),r=f.getBoundingClientRect(),kx=r.width/canvas.width,ky=r.height/canvas.height,vw=document.documentElement.clientWidth,vh=innerHeight,sheet=vw<=600,wrap=document.createElement('div');
  const nWords=s=>s.replace(/\s+/g,' ').trim().split(' ').filter(Boolean).length,n0=nWords(target.text);
- wrap.className=`cap-inline${sheet?' is-sheet':''}`;wrap.setAttribute('role','dialog');wrap.setAttribute('aria-label','Edit caption');if(target.acc)wrap.style.setProperty('--ci-acc',target.acc);
- const label=target.kind==='tpl'?escapeHTML(target.name||'Captions'):target.cap?'Caption':'Text';
+ wrap.className=`cap-inline${sheet?' is-sheet':''}${target.kind==='scene'?' is-scene':''}`;wrap.setAttribute('role','dialog');wrap.setAttribute('aria-label','Edit caption');if(target.acc)wrap.style.setProperty('--ci-acc',target.acc);
+ const label=target.kind==='tpl'||target.kind==='scene'?escapeHTML(target.name||'Captions'):target.cap?'Caption':'Text';if(target.kind==='scene')window.ReplotreTemplates?.setEditing?.(target.hit),invalidatePreview(),drawPreview(true);
  wrap.innerHTML=`<div class="ci-head"><span class="ci-chip"><i></i>${label}</span><span class="ci-time">${capTime(target.start)} – ${capTime(target.end)}</span>${target.kind==='tpl'&&target.total>1?`<span class="ci-nav"><button type="button" class="ci-icon" data-ci="prev" aria-label="Previous line" ${target.idx<=0?'disabled':''}>${ico('chevron-left')}</button><em>${target.idx+1}/${target.total}</em><button type="button" class="ci-icon" data-ci="next" aria-label="Next line" ${target.idx>=target.total-1?'disabled':''}>${ico('chevron-right')}</button></span>`:''}<button type="button" class="ci-icon ci-close" data-ci="cancel" aria-label="Cancel">${ico('x')}</button></div><textarea rows="1" spellcheck="true" aria-label="Caption text"></textarea><div class="ci-foot"><span class="ci-meta"></span><button type="button" class="ci-btn ci-ghost" data-ci="cancel">Cancel</button><button type="button" class="ci-btn ci-save" data-ci="save">${ico('check')}<span>Save</span></button></div>`;
  document.body.appendChild(wrap);const ta=wrap.querySelector('textarea'),meta=wrap.querySelector('.ci-meta');ta.value=target.text;
  const upd=()=>{const n=nWords(ta.value),same=ta.value.replace(/\s+/g,' ').trim()===target.text.replace(/\s+/g,' ').trim();meta.className=`ci-meta${same?'':' is-dirty'}`;
@@ -686,7 +689,9 @@ function openCapEditor(target){if(state.playing)pause();
  // size the box first, then measure the text: a textarea measured before it has its width reports a huge height
  if(sheet){wrap.style.left='8px';wrap.style.right='8px';fit();upd();const vv=window.visualViewport,place=()=>{const bottom=vv?Math.max(8,innerHeight-(vv.offsetTop+vv.height)+8):8;wrap.style.bottom=`${bottom}px`};place();vv?.addEventListener('resize',place);wrap._off=()=>vv?.removeEventListener('resize',place)}
  else{const w=Math.min(vw-16,Math.max(280,Math.min(440,r.width*.9)));wrap.style.width=`${w}px`;wrap.style.left=`${clamp(r.left+target.box.cx*kx-w/2,8,vw-w-8)}px`;fit();upd();
-  const h=wrap.offsetHeight,cy=r.top+target.box.cy*ky,below=cy+26+h<vh-8,top=clamp(below&&cy>vh*.6?cy-h-26:cy-h/2,8,Math.max(8,vh-h-8));wrap.style.top=`${top}px`}
+  const h=wrap.offsetHeight,cy=r.top+target.box.cy*ky,below=cy+26+h<vh-8;let top=clamp(below&&cy>vh*.6?cy-h-26:cy-h/2,8,Math.max(8,vh-h-8));
+  // scene text: sit just under it (or above when there is no room) so the outlined text stays in view
+  if(target.kind==='scene'){const bh=(target.hit?.h||0)*ky/2+14;top=cy+bh+h<vh-8?cy+bh:cy-bh-h;top=clamp(top,8,Math.max(8,vh-h-8))}wrap.style.top=`${top}px`}
  capEdit={target,wrap,ta};document.body.classList.add('is-cap-editing');
  requestAnimationFrame(()=>{ta.focus({preventScroll:true});ta.select()});
  ta.addEventListener('input',()=>{fit();upd()});
@@ -700,8 +705,13 @@ function openCapEditor(target){if(state.playing)pause();
 function stepCaptionLine(dir){const c=capEdit;if(!c||c.target.kind!=='tpl')return;const {start,end}=c.target;closeCaptionEditor(true);
  // pick by time, not index: a line you lengthened may now show as two beats, and the next one is after both
  const all=window.ReplotreTemplates?.captionLines?.()||[],ph=dir>0?all.find(l=>l.start>=end-.02):all.filter(l=>l.start<start-.02).at(-1);if(!ph)return;seek(ph.start+.02);requestAnimationFrame(()=>openCapEditor(tplTarget(ph)))}
-function closeCaptionEditor(save){const c=capEdit;if(!c)return;capEdit=null;c.wrap._off?.();c.wrap.classList.add('is-closing');setTimeout(()=>c.wrap.remove(),120);document.body.classList.remove('is-cap-editing');
+function closeCaptionEditor(save){const c=capEdit;if(!c)return;capEdit=null;if(c.target.kind==='scene'){window.ReplotreTemplates?.setEditing?.(null);invalidatePreview();drawPreview(true)}c.wrap._off?.();c.wrap.classList.add('is-closing');setTimeout(()=>c.wrap.remove(),120);document.body.classList.remove('is-cap-editing');
  const val=c.ta.value.replace(/\s+/g,' ').trim(),{target}=c;if(!save||val===target.text.replace(/\s+/g,' ').trim())return;
+ if(target.kind==='scene'){const {hit}=target,next=JSON.parse(JSON.stringify(state.template)),e=next.elements.find(x=>x.id===hit.id);if(!e)return;
+  const cap={items:70,thumbs:e.layout==='results'?24:60,tags:60,badges:24,text:160,sub:90}[hit.field]||160;
+  if(hit.row>=0){const n=e.items.length;for(const k of ['thumbs','images','looks','tags','badges']){const a=Array.isArray(e[k])?e[k].slice(0,n):[];while(a.length<n)a.push(k==='looks'?-1:'');e[k]=a}
+   if(hit.field==='items'&&!val){toast('A card needs a title: remove the card in Properties instead');return}e[hit.field][hit.row]=val.slice(0,cap)}else e[hit.field]=val.slice(0,cap);
+  e.edited=true;checkpoint('Edit scene text');state.template=window.ReplotreTemplateCatalog?.sanitize(next)||next;window.ReplotreTemplates?.invalidate?.();queueSave();refreshAll();window.ReplotreTemplates?.rerender?.();invalidatePreview();drawPreview();toast(`${target.name} updated`);return}
  if(target.kind==='text'){const t=state.texts.find(x=>x.id===target.id);if(!t)return;if(!val){toast('Text can’t be empty: delete the layer instead');return}checkpoint(target.cap?'Edit caption':'Edit text');t.text=val.slice(0,500);queueSave();refreshAll();invalidatePreview();drawPreview();toast(target.cap?'Caption updated':'Text updated');return}
  const ph=target.ph,next=JSON.parse(JSON.stringify(state.template)),e=next.elements[ph.ei];if(!e?.words)return;
  const old=e.words.slice(ph.i0,ph.i0+ph.n),words=val?val.split(' '):[];let fresh;
@@ -2423,9 +2433,9 @@ let textMoveJustEnded=false;
  overlay.addEventListener('click',e=>{if(suppressClick){suppressClick=false;e.stopImmediatePropagation()}},true);
  overlay.addEventListener('dblclick',e=>{if(capEdit)return;const t=hitText(e);if(t)selectTextLayer(t,{reveal:false});if(openCaptionEditor(e))e.stopImmediatePropagation()},true);
  // touch: a quick second tap on the same caption opens the editor (dblclick is unreliable on phones)
- {let last=null;overlay.addEventListener('pointerup',e=>{if(e.pointerType==='mouse'||capEdit)return;const now=performance.now();if(last&&now-last.t<360&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<28){last=null;if(hitText(e)||templateCaptionHit(e)){const ev={clientX:e.clientX,clientY:e.clientY};setTimeout(()=>{if(!capEdit&&!document.body.classList.contains('is-text-dragging'))openCaptionEditor(ev)},30)}}else last={t:now,x:e.clientX,y:e.clientY}},true)}
+ {let last=null;overlay.addEventListener('pointerup',e=>{if(e.pointerType==='mouse'||capEdit)return;const now=performance.now();if(last&&now-last.t<360&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<28){last=null;if(hitText(e)||sceneHit(e)||templateCaptionHit(e)){const ev={clientX:e.clientX,clientY:e.clientY};setTimeout(()=>{if(!capEdit&&!document.body.classList.contains('is-text-dragging'))openCaptionEditor(ev)},30)}}else last={t:now,x:e.clientX,y:e.clientY}},true)}
  // Hover feedback: show a move cursor over draggable text.
- overlay.addEventListener('pointermove',e=>{if(drag||state.playing||e.pointerType==='touch')return;overlay.classList.toggle('over-text',!!hitText(e)||!!templateCaptionHit(e))});
+ overlay.addEventListener('pointermove',e=>{if(drag||state.playing||e.pointerType==='touch')return;const sh=!hitText(e)&&sceneHit(e);overlay.classList.toggle('over-text',!!hitText(e)||!!templateCaptionHit(e));overlay.classList.toggle('over-scene-text',!!sh);overlay.title=sh?`Double-click to edit: ${sh.label}`:''});
  window.addEventListener('resize',()=>requestAnimationFrame(updateTextSelection));
  // Live properties header while typing.
  document.addEventListener('input',e=>{if(e.target.dataset?.change!=='text-content')return;const n=$('#rightContent .pp-head-name');if(n)n.textContent=e.target.value.split('\n')[0]||'Untitled text';updateTextSelection()});
