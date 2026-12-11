@@ -297,23 +297,30 @@ function editorialCaption(c,e,g,info){const {w,h}=info,s=info.template.style,emp
    c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=unit*.35;c.shadowOffsetY=unit*.04;c.fillStyle=fill;
    const chars=[...o.it.label];let cx=X-smear*.2+smearOut;for(let q=0;q<chars.length;q++){const cw=c.measureText(chars[q]).width,lit=clamp(sweep*chars.length*1.15-q);c.globalAlpha=base*inK*(.38+.62*lit);c.fillText(chars[q],cx,yy);cx+=cw}
    c.shadowColor='transparent'}
-  // the swoosh under a single-line phrase of three words or more: a tapered light streak drawn by a glowing comet head
-  // (with a turning sparkle and a few shed particles), a faint echo just below, then the tail chases the head away
-  if(lines.length===1&&l.length>=3&&!L.some(r=>r.some(o=>o.B))){const T0=t-start-.1,DR=Math.min(.9,Math.max(.5,(endT-start)*.6)),drawK=settle?1:clamp(T0/DR),hk=settle?1:1-Math.pow(1-drawK,3),
-   life=Math.max(1.1,Math.min(1.8,endT-start)),tk=settle?0:ease(clamp((T0-life)/.4));
-   if(T0>0&&tk<1){const sx=x0+lw*.12,ex=x0+lw*1.04,sy=yy+unit*.88,P0=[sx,sy+unit*.1],P1=[sx+(ex-sx)*.35,sy+unit*.32],P2=[sx+(ex-sx)*.7,sy-unit*.08],P3=[ex,sy-unit*.2];
-    const bz=(u,o=0)=>{const m=1-u;return [m*m*m*P0[0]+3*m*m*u*P1[0]+3*m*u*u*P2[0]+u*u*u*P3[0],m*m*m*P0[1]+3*m*m*u*P1[1]+3*m*u*u*P2[1]+u*u*u*P3[1]+o]};
-    const lilac=mixHex(s.accent,'#ffffff',.45),deep=mixHex(s.accent,'#5b21b6',.3);c.save();c.globalAlpha*=1-outK;c.lineCap='round';
-    const streak=(off,wMax,alpha,delay)=>{const h2=clamp(hk-delay),t2=tk;if(h2<=t2)return;const N=34;for(let q=0;q<N;q++){const u0=t2+(h2-t2)*q/N,u1=t2+(h2-t2)*(q+1)/N,f=(q+1)/N;
-      const [ax,ay]=bz(u0,off),[bx,by]=bz(u1,off);c.globalAlpha=capA*(1-outK)*alpha*Math.min(1,f*1.6);c.strokeStyle=f>.85?'#ffffff':f>.45?lilac:deep;c.lineWidth=Math.max(1,wMax*(.25+.75*f));c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke()}};
-    c.shadowColor=s.accent;c.shadowBlur=unit*.8;streak(0,unit*.14,1,0);c.shadowBlur=unit*.35;streak(unit*.2,unit*.05,.5,.08);c.shadowColor='transparent';
-    // comet head while drawing
-    if(!settle&&drawK<1&&tk===0){const [hx,hy]=bz(hk),gl=c.createRadialGradient(hx,hy,0,hx,hy,unit*.7);gl.addColorStop(0,'rgba(255,255,255,.95)');gl.addColorStop(.25,`rgba(221,210,255,.55)`);gl.addColorStop(1,'rgba(139,92,246,0)');
-     c.globalAlpha=capA*(1-outK);c.fillStyle=gl;c.beginPath();c.arc(hx,hy,unit*.7,0,7);c.fill();
-     const r=unit*(.32+.12*Math.sin(T0*30)),ro=T0*6;c.fillStyle='#fff';c.beginPath();for(let q=0;q<8;q++){const a=ro+q*Math.PI/4,rr2=q%2?r*.22:r;c.lineTo(hx+Math.cos(a)*rr2,hy+Math.sin(a)*rr2)}c.closePath();c.fill()}
-    // particles shed along the path, drifting down and fading
-    if(!settle)for(let q=0;q<7;q++){const born=(.06+q*.07)*DR/.55,age=T0-born;if(age<0||age>.7)continue;const u=clamp(born/DR);if(u>hk)continue;const [px,py]=bz(1-Math.pow(1-u,3));
-     const pa=1-age/.7;c.globalAlpha=capA*(1-outK)*pa*.9;c.fillStyle=q%2?'#ffffff':lilac;c.beginPath();c.arc(px+Math.sin(q*2.3)*unit*.25*age,py+unit*.55*age,unit*(.05+.04*(q%3))*pa,0,7);c.fill()}
+  // the swoosh under a single-line phrase of three words or more: one smooth tapered ribbon of light whose glowing head
+  // follows the words as they are spoken, a faint echo just below, then the tail chases the head away
+  if(lines.length===1&&l.length>=3&&!L.some(r=>r.some(o=>o.B))){
+   const sx=x0+lw*.1,ex=x0+lw*1.04,last=l.at(-1).it,doneT=last.ws+Math.max(.12,last.d);
+   // how far along the line the speech is: the right edge of the word being said, eased inside it
+   let reach=0;for(const o of l){const st=o.it.ws-.04;if(t<st)break;const k=ease(clamp((t-st)/Math.max(.12,o.it.d)));reach=(o.x+o.ww*k)/lw}
+   const hk=settle?1:clamp(t>=doneT?reach+(1-reach)*ease(clamp((t-doneT)/.22)):reach*1.02),
+    life=Math.max(1.1,Math.min(1.8,endT-start)),tk=settle?0:easeInOut(clamp((t-start-.1-life)/.45));
+   if(hk>.005&&tk<hk){const P0=[sx,yy+unit*.98],P1=[sx+(ex-sx)*.33,yy+unit*1.22],P2=[sx+(ex-sx)*.7,yy+unit*.8],P3=[ex,yy+unit*.66];
+    const bz=u=>{const m=1-u;return [m*m*m*P0[0]+3*m*m*u*P1[0]+3*m*u*u*P2[0]+u*u*u*P3[0],m*m*m*P0[1]+3*m*m*u*P1[1]+3*m*u*u*P2[1]+u*u*u*P3[1]]};
+    const lilac=mixHex(s.accent,'#ffffff',.5),deep=mixHex(s.accent,'#5b21b6',.25);c.save();
+    const ribbon=(off,wMax,alpha)=>{const N=48,top=[],bot=[];for(let q=0;q<=N;q++){const u=tk+(hk-tk)*q/N,f=q/N,[x,y]=bz(u),[x2,y2]=bz(Math.min(1,u+.002)),dx=x2-x||1e-6,dy=y2-y,dl=Math.hypot(dx,dy)||1,nx=-dy/dl,ny=dx/dl;
+       // thin at the tail, full near the head, rounded off at the very tip
+       const wv=wMax*(.12+.88*Math.pow(f,1.4))*(f>.94?Math.sqrt(Math.max(0,(1-f)/.06))*.6+.4:1)/2;top.push([x+nx*wv,y+ny*wv+off]);bot.push([x-nx*wv,y-ny*wv+off])}
+      const [tx,ty]=bz(tk),[hx,hy]=bz(hk),g=c.createLinearGradient(tx,ty,hx,hy);g.addColorStop(0,`rgba(139,92,246,0)`);g.addColorStop(.35,deep);g.addColorStop(.75,lilac);g.addColorStop(1,'#ffffff');
+      c.globalAlpha=capA*(1-outK)*alpha;c.fillStyle=g;c.beginPath();top.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));for(let i=bot.length-1;i>=0;i--)c.lineTo(...bot[i]);c.closePath();c.fill()};
+    c.shadowColor=mixHex(s.accent,'#8b5cf6',.3);c.shadowBlur=unit*.7;ribbon(0,unit*.15,1);c.shadowBlur=0;ribbon(0,unit*.05,.9);// glow pass + crisp core
+    c.shadowColor=s.accent;c.shadowBlur=unit*.25;ribbon(unit*.2,unit*.055,.42);c.shadowBlur=0;
+    // the head: a soft glow and a small turning sparkle while it travels
+    const moving=!settle&&hk<.995&&tk===0;if(moving){const [hx,hy]=bz(hk),gl=c.createRadialGradient(hx,hy,0,hx,hy,unit*.6);gl.addColorStop(0,'rgba(255,255,255,.95)');gl.addColorStop(.3,'rgba(221,210,255,.5)');gl.addColorStop(1,'rgba(139,92,246,0)');
+     c.globalAlpha=capA*(1-outK);c.fillStyle=gl;c.beginPath();c.arc(hx,hy,unit*.6,0,7);c.fill();const r=unit*.26,ro=t*5;c.fillStyle='#fff';c.beginPath();for(let q=0;q<8;q++){const a2=ro+q*Math.PI/4,rq=q%2?r*.2:r;c.lineTo(hx+Math.cos(a2)*rq,hy+Math.sin(a2)*rq)}c.closePath();c.fill()}
+    // sparks shed behind the head, drifting down and fading (seeded per word so they don't flicker)
+    if(!settle&&tk===0)for(let q=0;q<6;q++){const u=(q+.5)/6;if(u>hk)continue;const bornAt=start+u*(doneT-start),age=t-bornAt;if(age<0||age>.6)continue;const [px,py]=bz(u),pa=1-age/.6;
+     c.globalAlpha=capA*(1-outK)*pa*.85;c.fillStyle=q%2?'#ffffff':lilac;c.beginPath();c.arc(px+Math.sin(q*2.3)*unit*.2*age,py+unit*.5*age,unit*(.045+.03*(q%3))*pa,0,7);c.fill()}
     c.restore()}}
   // a skip / play key word gets a violet play-to-end icon after it
   const hk=l.find(o=>o.hero&&o.B);if(hk&&/^(skip|skipping|play|watch|watching|video|videos|fast|forward)$/i.test(hk.it.label)){const ia=settle?1:ease(clamp((t-hk.it.ws-.08)/.2));if(ia>0){
