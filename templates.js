@@ -17,6 +17,8 @@ const FONT_STACK={
  condensed:"'Bebas Neue','Oswald',Impact,'Haettenschweiler','Arial Narrow Bold','Arial Narrow',sans-serif",
  script:"'Snell Roundhand','Apple Chancery','Brush Script MT','Segoe Script',cursive",
  mono:"'SF Mono',Menlo,Consolas,'Courier New',monospace"};
+// canvas text only uses a web font once it has loaded: ask for the condensed one up front (Glow List captions and numbers)
+try{document.fonts?.load?.('400 48px "Bebas Neue"')}catch{}
 const FONT_WEIGHT={serif:700,sans:800,condensed:400,script:400,mono:600};
 const font=(kind,size,{weight,italic}={})=>`${italic?'italic ':''}${weight??FONT_WEIGHT[kind]??700} ${Math.max(1,Math.round(size))}px ${FONT_STACK[kind]||FONT_STACK.sans}`;
 const POS_Y={top:.15,upper:.29,center:.5,lower:.7,bottom:.83};
@@ -312,7 +314,7 @@ function glowCaption(c,e,g,info){const {w,h}=info,t=info.time,settle=!info.playi
   if(kk<1)for(let j=2;j>=1;j--){c.globalAlpha=(1-e2)*.22;c.fillStyle='#b98a6c';c.fillText(bigTxt[i],cx,cy+dy+j*fb*.09*(1-e2))}// vertical motion blur
   c.globalAlpha=.4+.6*e2;c.fillStyle='rgba(66,32,14,.62)';c.fillText(bigTxt[i],cx+fb*.026,cy+dy+fb*.036);// hard drop shadow
   c.fillStyle='#8c6650';c.fillText(bigTxt[i],cx,cy+dy);
-  const gr=c.createLinearGradient(0,cy+dy-fb*.75,0,cy+dy);gr.addColorStop(0,'#ffeedf');gr.addColorStop(1,'#f4c7a3');c.globalAlpha=e2;c.shadowColor='rgba(0,0,0,.25)';c.shadowBlur=fb*.12;c.fillStyle=gr;c.fillText(bigTxt[i],cx,cy+dy);c.restore()});
+  const gr=c.createLinearGradient(0,cy+dy-fb*.75,0,cy+dy);gr.addColorStop(0,'#ffeedf');gr.addColorStop(1,'#f4c7a3');c.globalAlpha=e2;c.shadowColor='rgba(0,0,0,.25)';c.shadowBlur=fb*.12;c.fillStyle=gr;c.fillText(bigTxt[i],cx,cy+dy);c.shadowColor='transparent';c.lineJoin='round';c.lineWidth=fb*.03;c.strokeStyle=gr;c.strokeText(bigTxt[i],cx,cy+dy);c.restore()});// a touch heavier, like the reference's bold condensed
  // small words: before the key words above them, from their left edge; after them below, starting under their right half. Each floats up
  // from grey to white as it is said, a little staggered
  const small=(arr,y,x1)=>{if(!arr.length)return;c.font=FS(fs);const txt=arr.map(x=>String(x[0])),wsm=txt.map(x=>c.measureText(x).width),gap=c.measureText(' ').width,tw=wsm.reduce((p,q)=>p+q,0)+gap*(wsm.length-1);
@@ -918,7 +920,7 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
   if(ik>0){const txt=String(e.text||'').toUpperCase();let f=S*.15;c.font=`400 ${Math.round(f)}px ${FONT_STACK.condensed}`;let tw=c.measureText(txt).width;if(tw>w*.88){f*=w*.88/tw;c.font=`400 ${Math.round(f)}px ${FONT_STACK.condensed}`}
    const words=txt.split(' ');const lines=words.length>1&&c.measureText(txt).width>w*.6?words:[txt];const lh=f*.95,y0=cy-(lines.length-1)*lh*.5+f*.08;
    [1,.5,.25].forEach((gw,j)=>{const sc=1+(1-easeOut(ik))*(.6+j*.15);c.save();c.globalAlpha*=clamp(ik*2.5)*(j?gw*(1-ik):1);c.textAlign='center';c.fillStyle='#ffffff';c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=f*.15;c.shadowOffsetY=f*.03;
-    lines.forEach((L,li)=>{c.save();c.translate(w/2,y0+li*lh);c.scale(sc,sc);c.fillText(L,0,0);c.restore()});c.restore()})}
+    lines.forEach((L,li)=>{c.save();c.translate(w/2,y0+li*lh);c.scale(sc,sc);c.fillText(L,0,0);c.shadowColor='transparent';c.lineJoin='round';c.lineWidth=f*.03;c.strokeStyle='#ffffff';c.strokeText(L,0,0);c.restore()});c.restore()})}
   c.restore();return}
  if(e.kind==='gcards'){// a glowing cream-to-orange card covers the frame (in from white, out through an orange flare); dark rows slide up one by
   // one, each a live crop of the video with a phrase that is being said and the moment it was said
