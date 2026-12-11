@@ -676,11 +676,35 @@ function drawCrumple(c,R,seed,light){let sd=seed*48271+11;const rnd=()=>{sd=(sd*
  c.globalAlpha=light?.38:.1;c.globalCompositeOperation=light?'multiply':'screen';const np2=newsprint(light?'#000':'#fff'),tile=R*1.1;for(let ty=-R;ty<R;ty+=tile)for(let tx=-R;tx<R;tx+=tile)c.drawImage(np2,tx,ty,tile,tile);c.globalCompositeOperation='source-over';c.globalAlpha=1;
  c.lineWidth=Math.max(1,R*.012);for(let i=0;i<M;i+=2){c.strokeStyle=light?'rgba(0,0,0,.18)':'rgba(255,255,255,.14)';c.beginPath();c.moveTo(cx,cy);c.lineTo(vs[i][0]*.95,vs[i][1]*.95);c.stroke()}c.restore();
  if(!light){c.save();c.strokeStyle='rgba(225,222,214,.55)';c.lineWidth=Math.max(1,R*.018);c.beginPath();vs.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.stroke();c.restore()}}
-const bandMemo=new Map();// a title's band height, decided once from where the speaker's head first shows
+const bandMemo=new Map(),haloMemo=new Map();
+/* The halo's pose: over the head (followed smoothly, so it never jumps with the cutout), tossed in with a spin, then flat. */
+function haloState(e,t,D,info,S,bandH){const {w,h}=info,hd=headTop(info),OUT=.42;let tx=hd?hd.x:w/2,ty=hd?hd.y-S*.035:bandH+h*.04;
+ const m=haloMemo.get(e.id);if(m&&info.playing&&hd&&Math.abs(info.time-m.time)<.25){const k=clamp(Math.abs(info.time-m.time)*9);tx=m.x+(tx-m.x)*k;ty=m.y+(ty-m.y)*k}
+ haloMemo.set(e.id,{x:tx,y:ty,time:info.time});if(haloMemo.size>40)haloMemo.delete(haloMemo.keys().next().value);
+ const sp=clamp((t-.4)/.6),tilt=1-easeOut(sp),hk=clamp((t-.4)/.12)*(1-clamp((t-(D-OUT-.2))/.3)),rx=S*.2*(.45+.55*easeOut(sp)),ry=S*.032+(rx-S*.032)*tilt*Math.abs(Math.cos(sp*Math.PI*2.5));
+ return {x:tx,y:ty+Math.sin(info.time*2.2)*S*.006-tilt*S*.05,rx,ry,rot:tilt*.7*Math.sin(sp*Math.PI*3)+Math.sin(info.time*1.3)*.025,hk,tilt}}
+/* A glowing 3D ring: part 'back' (the far half, behind the head), 'front' (the near half with its glint, sparks and the light it
+   casts on the hair) or 'all'. */
+function drawHalo(c,H,part,time,S){if(H.hk<=0)return;const {x,y,rx,ry,rot}=H,a=H.hk,front=part!=='back',back=part!=='front';c.save();c.translate(x,y);c.rotate(rot);
+ const arc=(a0,a1,lw,col,blur,al)=>{c.globalAlpha=a*al;c.strokeStyle=col;c.lineWidth=lw;c.shadowColor='rgba(255,246,214,.95)';c.shadowBlur=blur;c.beginPath();c.ellipse(0,0,rx,ry,0,a0,a1);c.stroke()};
+ c.lineCap='round';
+ if(front&&H.tilt<.5){// warm light falling on the hair just below
+  c.save();c.globalAlpha=a*.22*(1-H.tilt*2);c.globalCompositeOperation='screen';const g=c.createRadialGradient(0,ry*1.6,0,0,ry*1.6,rx*.9);g.addColorStop(0,'rgba(255,240,200,.9)');g.addColorStop(1,'rgba(255,240,200,0)');c.fillStyle=g;c.scale(1,.45);c.beginPath();c.arc(0,ry*3.5,rx*.9,0,7);c.fill();c.restore()}
+ if(back){arc(Math.PI,Math.PI*2,S*.008,'#f6efd8',S*.025,.7);arc(Math.PI,Math.PI*2,S*.003,'#ffffff',S*.008,.8)}
+ if(front){arc(0,Math.PI,S*.014,'#fff8e6',S*.045,1);arc(0,Math.PI,S*.006,'#ffffff',S*.012,1)}
+ // a glint travelling round the ring
+ const ga=(time*2.4)%(Math.PI*2),inFront=ga<Math.PI;if((inFront&&front)||(!inFront&&back)){const gx=Math.cos(ga)*rx,gy=Math.sin(ga)*ry,gs=S*(inFront?.05:.03);c.globalAlpha=a*(inFront?1:.6);c.shadowBlur=0;
+  const g=c.createRadialGradient(gx,gy,0,gx,gy,gs);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.25,'rgba(255,248,220,.6)');g.addColorStop(1,'rgba(255,240,200,0)');c.fillStyle=g;c.beginPath();c.arc(gx,gy,gs,0,7);c.fill();
+  if(inFront){c.fillStyle='#fff';const r=gs*.55,r2=r*.14;c.beginPath();for(let q=0;q<8;q++){const aa=q*Math.PI/4+time*1.5,rr2=q%2?r2:r;c.lineTo(gx+Math.cos(aa)*rr2,gy+Math.sin(aa)*rr2)}c.closePath();c.fill()}}
+ // sparks lifting off the ring and twinkling out
+ if(front&&H.tilt<.4)for(let q=0;q<7;q++){const per=1.6,ph=((time+q*per/7)%per)/per,ang=q*2.1+Math.floor((time+q*per/7)/per)*1.7,px=Math.cos(ang)*rx*1.02,py=Math.sin(ang)*ry-ph*S*.07,tw=Math.sin(ph*Math.PI)*(.6+.4*Math.sin(time*20+q));
+  if(tw<=0)continue;c.globalAlpha=a*tw*.9;c.shadowColor='rgba(255,246,214,.9)';c.shadowBlur=S*.01;c.fillStyle='#fffdf2';const r=S*(.004+.004*(q%3));c.beginPath();c.moveTo(px,py-r*2.2);c.lineTo(px+r*.5,py);c.lineTo(px,py+r*2.2);c.lineTo(px-r*.5,py);c.closePath();c.fill();c.beginPath();c.moveTo(px-r*2.2,py);c.lineTo(px,py+r*.5);c.lineTo(px+r*2.2,py);c.lineTo(px,py-r*.5);c.closePath();c.fill()}
+ c.restore()}// a title's band height, decided once from where the speaker's head first shows
 function typeLetters(c,txt,x,y,k,spacing=0){// letters appear one after another; returns the width
  let cx=x;const chars=[...txt],n=chars.length;chars.forEach((ch,i)=>{if(i<Math.floor(k*n+1e-6))c.fillText(ch,cx,y);cx+=c.measureText(ch).width+spacing});return cx-x}
 function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),seed=[...String(e.id||e.kind)].reduce((a,ch)=>a*31+ch.charCodeAt(0)>>>0,5);
  const rnd=k=>{const x=Math.sin(seed*.001+k*12.9898)*43758.5453;return x-Math.floor(x)},gold=P.gold||'#c99a2e';
+ if(e.kind==='ptitle'&&info.frontPass){const bh=bandMemo.get(e.id)??h*.4;drawHalo(c,haloState(e,t,D,info,S,bh),'front',info.time,S);return}
  if(e.kind==='ptitle'){// torn dark paper rips down over the top of the frame (left to right); a halo spins in over the speaker's head and the
   // title's letters orbit around it in depth before landing in their rows; the key word gets a gold block wiped in behind it
   const OUT=.42,outK=clamp((t-(D-OUT))/OUT),hd=headTop(info);
@@ -695,7 +719,7 @@ function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),s
   if(bot)lines.push({txt:bot.toUpperCase(),size:small,sp:small*.42,y:lines.at(-1).y+bigF*.55+small*.95,weight:500,ord:2});
   let fit=1;for(const L of lines){c.font=`${L.weight} ${Math.round(L.size)}px ${serif}`;const tw=[...L.txt].reduce((a2,ch)=>a2+c.measureText(ch).width+L.sp,0)-L.sp;fit=Math.min(fit,w*.84/Math.max(1,tw+(L.box?L.size*.4:0)))}
   // the halo: over the head when the cutout finds one, else just under the torn edge
-  const hx=hd?hd.x:w/2,hy=(hd?hd.y-S*.035:bandH+h*.04)+Math.sin(info.time*2.2)*S*.006;
+  const HS=haloState(e,t,D,info,S,bandH),hx=HS.x,hy=HS.y;
   // keep the title clear of the halo over a tall speaker: lift it, then shrink it if it still won't fit
   {const limit=hy-S*.07,bottom=L=>L.y+L.size*fit*.6;let over=bottom(lines.at(-1))-limit;if(over>0){const lift=Math.min(over,lines[0].y-h*.03);lines.forEach(L=>L.y-=lift);over-=lift;
    if(over>0){const span=bottom(lines.at(-1))-lines[0].y,k2=Math.max(.6,(span-over)/span);fit*=k2;const y0=lines[0].y;lines.forEach(L=>L.y=y0+(L.y-y0)*k2)}}}
@@ -709,9 +733,8 @@ function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),s
   glyphs.forEach((g,n)=>{const born=.28+n*.012;if(t<born)return;const th=n/N*Math.PI*2+t*3.6,depth=Math.sin(th),ox=ocx+Math.cos(th)*Rx,oy=ocy+depth*Ry,land=easeInOut(clamp((t-(.62+n*.028))/.42));
    const x=ox+(g.x-ox)*land,y=oy+(g.y-oy)*land,sc=(.62+.22*(depth+1))*(1-land)+land,rot=(th+Math.PI/2)*(1-land)*.35;
    c.save();c.globalAlpha*=clamp((t-born)/.15)*((.55+.45*(depth+1)/2)*(1-land)+land)*(1-outK);c.font=g.font;c.translate(x,y);c.rotate(rot);c.scale(sc,sc);c.fillStyle='#f3efe6';c.fillText(g.ch,0,0);c.restore()});
-  // the halo spins in like a ring tossed onto the head, settles flat and glows
-  const sp2=clamp((t-.4)/.6),hk=clamp((t-.4)/.12)*(1-clamp((t-(D-OUT-.2))/.3));if(hk>0){const tilt=1-easeOut(sp2),rx=S*.2*(.45+.55*easeOut(sp2)),ry=S*.03+(rx-S*.03)*tilt*Math.abs(Math.cos(sp2*Math.PI*2.5)),rot=tilt*.7*Math.sin(sp2*Math.PI*3);
-   c.save();c.globalAlpha*=hk;c.strokeStyle='#fffdf5';c.lineWidth=S*.011;c.shadowColor='rgba(255,250,225,.95)';c.shadowBlur=S*.035;c.beginPath();c.ellipse(hx,hy-tilt*S*.05,rx,ry,rot,0,7);c.stroke();c.shadowBlur=S*.012;c.lineWidth=S*.005;c.strokeStyle='#ffffff';c.stroke();c.restore()}
+  // the halo: the far half here (behind the speaker when the cutout works); the near half is drawn after the speaker
+  drawHalo(c,HS,info.behindPass?'back':'all',info.time,S);
   c.restore();return}
  if(e.kind==='pstrips'){// white paper strips with typewriter words, each pops in when said and types itself; they stack beside the speaker
   const items=(e.items||[]).slice(0,4);if(!items.length)return;const OUT=.3,outK=clamp((t-(D-OUT))/OUT),fs=S*.052,mono=FONT_STACK.mono;
@@ -904,6 +927,8 @@ function drawUnder(c,info){
  const behind=depth&&!bogus?els.filter(e=>e.behind&&(BEHIND_OK.has(e.type)||e.type==='scene'&&(e.kind==='hero'||e.kind==='poutline'||e.kind==='ptitle')&&!e.off)&&((e.type!=='headline'&&e.type!=='keyword')||(head?mode(e)==='behind':!tooHidden(e,cut,info)))):[];
  for(const e of behind){info.headY=head&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero')?head.y:null;info.behindPass=true;R[e.type]?.(c,e,info.time-e.start,info)}info.headY=null;info.behindPass=false;
  if(depth&&!bogus&&(behind.length||s.backdrop>.01)){c.save();c.globalAlpha=clamp(1-(info.fade||0));c.drawImage(cut,0,0);c.restore()}
+ // the near half of things that wrap around the speaker (the title's halo)
+ for(const e of behind)if(e.kind==='ptitle'){info.frontPass=true;R.scene(c,e,info.time-e.start,info);info.frontPass=false}
  drawVignette(c,s,w,h);
  const outroOn=els.some(e=>e.kind==='outro'&&!e.off),rank=e=>e.kind==='intro'?0:e.kind==='outro'?2:outroOn&&e.type==='captions'?3:1;
  for(const e of [...els].sort((x,y)=>rank(x)-rank(y)))if(!behind.includes(e)&&e.type!=='flash'&&!noPerson(e)){info.faceSafeY=head&&e.behind&&mode(e)==='front'?h*.6:null;R[e.type]?.(c,e,info.time-e.start,info)}info.faceSafeY=null;
