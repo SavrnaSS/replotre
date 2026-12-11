@@ -41,6 +41,7 @@ async function loadSegmenter(){
   const opts=delegate=>({baseOptions:{modelAssetPath:'/vendor/mediapipe/selfie_segmenter.tflite',delegate},runningMode:'VIDEO',outputCategoryMask:false,outputConfidenceMasks:true});
   // WebKit's GPU path tends to hand back empty masks, so Safari runs the (small) selfie model on the CPU
   const webkit=/^((?!chrome|chromium|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent||'');
+  Seg.copyFrames=webkit;
   try{if(webkit)throw 0;Seg.segmenter=await vision.ImageSegmenter.createFromOptions(files,opts('GPU'))}catch{Seg.segmenter=await vision.ImageSegmenter.createFromOptions(files,opts('CPU'))}
   Seg.status='ready';
  }catch(e){console.warn('Subject segmentation unavailable',e);Seg.status='failed';Seg.error=String(e?.message||e)}
@@ -58,7 +59,9 @@ function segment(src,key,playing){
  const iw=src.videoWidth||src.naturalWidth||src.width,ih=src.videoHeight||src.naturalHeight||src.height;if(!iw||!ih)return null;
  try{
   Seg.lastTs=Math.max(Seg.lastTs+1,Math.round(now));Seg.lastRun=now;
-  const result=Seg.segmenter.segmentForVideo(src,Seg.lastTs);const m=result?.confidenceMasks?.[0];
+  // WebKit can't hand a <video> straight to MediaPipe (the mask comes back solid): give it a small canvas copy of the frame
+  let input=src;if(Seg.copyFrames&&src.tagName==='VIDEO'){const L=256,fw=Math.round(iw/Math.max(iw,ih)*L),fh=Math.round(ih/Math.max(iw,ih)*L);if(!Seg.frame||Seg.frame.width!==fw||Seg.frame.height!==fh){Seg.frame=document.createElement('canvas');Seg.frame.width=fw;Seg.frame.height=fh;Seg.frameCtx=Seg.frame.getContext('2d',{willReadFrequently:true})}Seg.frameCtx.drawImage(src,0,0,fw,fh);input=Seg.frame}
+  const result=Seg.segmenter.segmentForVideo(input,Seg.lastTs);const m=result?.confidenceMasks?.[0];
   if(!m){result?.close?.();return Seg.mask}
   const mw=m.width,mh=m.height,data=m.getAsFloat32Array();
   if(!Seg.tmp||Seg.tmp.width!==mw||Seg.tmp.height!==mh){Seg.tmp=document.createElement('canvas');Seg.tmp.width=mw;Seg.tmp.height=mh;Seg.tmpCtx=Seg.tmp.getContext('2d');Seg.img=Seg.tmpCtx.createImageData(mw,mh)}
@@ -75,8 +78,9 @@ let cutCanvas=null;
 function subjectCutout(info,mask){
  const {w,h}=info;if(!cutCanvas)cutCanvas=document.createElement('canvas');if(cutCanvas.width!==w||cutCanvas.height!==h){cutCanvas.width=w;cutCanvas.height=h}
  const c=cutCanvas.getContext('2d');c.globalCompositeOperation='source-over';c.filter='none';c.clearRect(0,0,w,h);
- drawGeom(c,mask,info.geom,mask.width,mask.height);
- c.globalCompositeOperation='source-in';c.filter=info.filter&&info.filter!=='none'?info.filter:'none';drawGeom(c,info.src,info.geom);c.filter='none';c.globalCompositeOperation='source-over';
+ // video first, then keep only the person with the mask (destination-in): WebKit ignores source-in when the source is a <video>
+ c.filter=info.filter&&info.filter!=='none'?info.filter:'none';drawGeom(c,info.src,info.geom);c.filter='none';
+ c.globalCompositeOperation='destination-in';drawGeom(c,mask,info.geom,mask.width,mask.height);c.globalCompositeOperation='source-over';
  return cutCanvas;
 }
 
@@ -574,22 +578,22 @@ function tooHidden(e,cut,info){const key=`${templateRevision}:${e.id}:${e.start}
    part of the letters, the rest stays readable). Low fuel: the cutout is shrunk to a 48-px-wide probe (~4k pixels),
    read at most every half second of timeline time, and the result is eased so the text never jitters. */
 let probeCv=null;const headState=new Map();
-let lastPersonPeak=1;// share of the widest row the person covers in the last probe; 1 until we know better
+let lastPersonPeak=1,lastPersonCover=0;// share of the widest row the person covers in the last probe; 1 until we know better
 function probeHead(cut,info){
  const PW=48,PH=Math.max(24,Math.round(PW*info.h/info.w));if(!probeCv)probeCv=document.createElement('canvas');if(probeCv.width!==PW||probeCv.height!==PH){probeCv.width=PW;probeCv.height=PH}
  const p=probeCv.getContext('2d',{willReadFrequently:true});p.clearRect(0,0,PW,PH);p.drawImage(cut,0,0,PW,PH);let d;try{d=p.getImageData(0,0,PW,PH).data}catch{return null}
  const x0=Math.round(PW*.2),x1=Math.round(PW*.8),need=Math.max(4,Math.round((x1-x0)*.13));// head-wide, so a raised arm or hat brim doesn't count
  const tx0=Math.round(PW*.06),tx1=Math.round(PW*.94),rows=new Float32Array(PH);let top=null;// rows: share of the text's width the person covers
  for(let y=0;y<PH;y++){let n=0,m=0;for(let x=tx0;x<tx1;x++)if(d[(y*PW+x)*4+3]>140){m++;if(x>=x0&&x<x1)n++}rows[y]=m/(tx1-tx0);if(top==null&&n>=need)top=y/PH*info.h}
- let peak=0;for(let y=0;y<PH;y++)if(rows[y]>peak)peak=rows[y];lastPersonPeak=peak;if(peak>.12)Seg.seen=true;
+ let peak=0;for(let y=0;y<PH;y++)if(rows[y]>peak)peak=rows[y];lastPersonPeak=peak;let sum=0;for(let y=0;y<PH;y++)sum+=rows[y];lastPersonCover=sum/PH;if(peak>.12&&lastPersonCover<.9)Seg.seen=true;
  return top==null||top>=info.h*.72?null:{top,rows}}
 /** Share of a horizontal band [y0,y1] (canvas px) the person covers, from the last probe. */
 function bandCover(rows,y0,y1,h){const n=rows.length,a=Math.max(0,Math.floor(y0/h*n)),b=Math.min(n-1,Math.ceil(y1/h*n));let s=0,k=0;for(let i=a;i<=b;i++){s+=rows[i];k++}return k?s/k:0}
 function headY(cut,info){
  const key=info.srcKey?String(info.srcKey).split(':')[0].replace(/\d+$/,''):'clip',st=headState.get(key),t=info.time;
  if(!st||Math.abs(t-st.t)>.5||st.target==null&&st.seg!==Seg.version){const p=probeHead(cut,info),target=p?p.top:null;const near=st&&Math.abs(t-st.t)<1.2&&st.y!=null&&target!=null;
-  const next={t,target,rows:p?p.rows:null,y:near?st.y:target,seg:Seg.version,peak:lastPersonPeak};headState.set(key,next);if(headState.size>24)headState.delete(headState.keys().next().value)}
- const cur=headState.get(key);info.personPeak=cur.peak;if(cur.target==null)return null;
+  const next={t,target,rows:p?p.rows:null,y:near?st.y:target,seg:Seg.version,peak:lastPersonPeak,cover:lastPersonCover};headState.set(key,next);if(headState.size>24)headState.delete(headState.keys().next().value)}
+ const cur=headState.get(key);info.personPeak=cur.peak;info.personCover=cur.cover;if(cur.target==null)return null;
  cur.y=(info.playing||info.exporting)&&cur.y!=null?cur.y+(cur.target-cur.y)*.2:cur.target;return {y:cur.y,rows:cur.rows}}
 /* Where big text goes: tucked behind the head when the letters stay readable there (the person covers at most about a
    third of the text band), otherwise in front at chest height so the face stays clear. Decided once per element and
@@ -615,14 +619,16 @@ function drawUnder(c,info){
  drawLeak(c,s,w,h,info.time);drawFlicker(c,s,w,h,info.time);
  const cut=depth?subjectCutout(info,mask):null;
  // Occlusion-aware depth: text behind the person only stays behind while it can still be read.
- info.personPeak=null;const big=depth?els.filter(e=>e.behind&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero')):[],head=big.length?headY(cut,info):null;
+ info.personPeak=null;info.personCover=null;const big=depth?els.filter(e=>e.behind&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero')):[],head=big.length?headY(cut,info):null;
  const mode=e=>head?depthMode(e,head,info):null;
  // a hero word only plays while a person is on screen: on a cut to a screen recording or b-roll it steps aside
  // only once the cutout has proven it finds people here (some browsers return empty masks): otherwise the word stays
  const noPerson=e=>e.kind==='hero'&&depth&&!head&&Seg.seen&&info.personPeak!=null&&info.personPeak<.04;
- const behind=depth?els.filter(e=>e.behind&&(BEHIND_OK.has(e.type)||e.type==='scene'&&e.kind==='hero'&&!e.off)&&((e.type!=='headline'&&e.type!=='keyword')||(head?mode(e)==='behind':!tooHidden(e,cut,info)))):[];
+ // a mask that covers (nearly) the whole frame is a broken cutout (seen in Safari): pasting it back would hide everything behind it
+ const bogus=depth&&info.personCover!=null&&info.personCover>.9;
+ const behind=depth&&!bogus?els.filter(e=>e.behind&&(BEHIND_OK.has(e.type)||e.type==='scene'&&e.kind==='hero'&&!e.off)&&((e.type!=='headline'&&e.type!=='keyword')||(head?mode(e)==='behind':!tooHidden(e,cut,info)))):[];
  for(const e of behind){info.headY=head&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero')?head.y:null;info.behindPass=true;R[e.type]?.(c,e,info.time-e.start,info)}info.headY=null;info.behindPass=false;
- if(depth&&(behind.length||s.backdrop>.01)){c.save();c.globalAlpha=clamp(1-(info.fade||0));c.drawImage(cut,0,0);c.restore()}
+ if(depth&&!bogus&&(behind.length||s.backdrop>.01)){c.save();c.globalAlpha=clamp(1-(info.fade||0));c.drawImage(cut,0,0);c.restore()}
  drawVignette(c,s,w,h);
  for(const e of els)if(!behind.includes(e)&&e.type!=='flash'&&!noPerson(e)){info.faceSafeY=head&&e.behind&&mode(e)==='front'?h*.6:null;R[e.type]?.(c,e,info.time-e.start,info)}info.faceSafeY=null;
  c.restore();
@@ -1115,7 +1121,7 @@ window.ReplotreTemplates={swapStyle,captionLines:()=>{const t=E()?.template?.get
  // theme scenes for the timeline's G1 row, and opening one of them in Properties
  sceneBlocks(){const t=E()?.template?.get?.();return (t?.elements||[]).map((e,i)=>({e,i})).filter(x=>x.e.type==='scene').map(({e,i})=>({i,id:e.id,kind:e.kind,label:SCENE_LABEL[e.kind]||'Scene',text:e.text||'',start:e.start,end:e.start+e.duration,off:!!e.off,edited:!!e.edited}))},
  selectElement(i){const e=E().template.get()?.elements[i];if(!e)return;ui.selected=e.id;ui.open.elements=true;rerender();window.dispatchEvent(new CustomEvent('replotre:edit-captions'))},
- captionPhraseAt(time){let best=null,bd=1e9;for(const l of this.captionLines()){const d=time<l.start?l.start-time:time>l.end?time-l.end:0;if(d<bd){bd=d;best=l}}return best&&bd<1.2?best:null},captionPhrases:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];for(const e of t.elements||[])if(e.type==='captions'&&!e.off)for(const g of captionGroups(e))out.push({start:g.start,end:Math.max(g.end,g.start+.2),text:g.words.map(w=>w[0]).join(' ')});return out.sort((a,b)=>a.start-b.start)},designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},renderActive,openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
+ captionPhraseAt(time){let best=null,bd=1e9;for(const l of this.captionLines()){const d=time<l.start?l.start-time:time>l.end?time-l.end:0;if(d<bd){bd=d;best=l}}return best&&bd<1.2?best:null},captionPhrases:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];for(const e of t.elements||[])if(e.type==='captions'&&!e.off)for(const g of captionGroups(e))out.push({start:g.start,end:Math.max(g.end,g.start+.2),text:g.words.map(w=>w[0]).join(' ')});return out.sort((a,b)=>a.start-b.start)},designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},renderActive,openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,depthDebug:()=>({cutoutAlpha:(()=>{const am=cv=>{if(!cv)return null;try{const d=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data;let s=0,k=0;for(let i=3;i<d.length;i+=4*53){s+=d[i];k++}return +(s/k/255).toFixed(3)}catch(e){return 'err '+e.message}};return {tmp:am(Seg.tmp),mask:am(Seg.mask),cut:am(cutCanvas)}})(),status:Seg.status,error:Seg.error,seen:Seg.seen,version:Seg.version,peak:+lastPersonPeak.toFixed(3),cover:+lastPersonCover.toFixed(3),mask:Seg.mask?Seg.mask.width+'x'+Seg.mask.height:null}),loadDepth:loadSegmenter,
  workspace:()=>({filter:ui.filter,query:ui.query,view:ui.view}),
  restoreWorkspace:settings=>{const s=window.ReplotreWorkspaceState?.sanitize({templates:settings}).templates;if(s){ui.filter=s.filter;ui.query=s.query;ui.view=s.view}},
  invalidate:()=>{templateRevision++},rerender,_paintPreview:paintPreview,_previewInstance:previewInstance};
