@@ -212,12 +212,16 @@ test('Paper Archive: title, word strips, outline, doodle and torn paper all come
  let t=.3;const words=text.split(' ').map(w=>{const o={w,t:+t.toFixed(2),d:.26};t+=/[.?]$/.test(w)?.55:.29;return o});
  const tp=Catalog.sanitize(Catalog.build('paper-archive',{duration:t+1.5,words}));const sc=tp.elements.filter(e=>e.type==='scene'),by=k=>sc.find(e=>e.kind===k);
  assert.deepEqual(tp.theme,{id:'paper-archive',version:1});assert.equal(tp.elements.find(e=>e.type==='captions').design,'label');
- assert.equal(by('ptitle').text,'The Halo Effect');assert.equal(by('ptitle').start,0);assert.equal(by('ptitle').behind,true);
+ assert.equal(by('ptitle').text,'The Halo Effect');assert.equal(by('ptitle').start,.5,'the title rips in as the opening clears');assert.equal(by('pintro').start,0,'paper opening at the very start');assert.equal(by('ptitle').behind,true);
  assert.deepEqual(by('pcollage').items,['intelligent','kind','successful']);assert.equal(by('pcollage').beats.length,3);assert.equal(by('pcollage').behind,true);
  const col=by('pcollage'),pos=words.find(x=>x.w==='positive');assert.ok(Math.abs(col.start+col.value-pos.t)<.01,'the halo lands on "positive"');assert.ok(col.beats[0]>=1&&col.duration>=3,'the collage opens before the list');
  assert.equal(by('poutline').text,'charismatic');assert.equal(by('poutline').behind,true);
  assert.ok(by('ptear'),'torn paper on the turn ("But…")');assert.ok(by('pdoodle'),'question doodle');assert.deepEqual(by('pdoodle').items,['why','happen']);
- const main=sc.filter(e=>e.kind!=='ptear').sort((a,b)=>a.start-b.start);for(let i=1;i<main.length;i++)assert.ok(main[i].start>=main[i-1].start+main[i-1].duration-1e-6,`${main[i-1].kind} overlaps ${main[i].kind}`);
+ const main=sc.filter(e=>e.kind!=='ptear'&&e.kind!=='pintro').sort((a,b)=>a.start-b.start);for(let i=1;i<main.length;i++)assert.ok(main[i].start>=main[i-1].start+main[i-1].duration-1e-6,`${main[i-1].kind} overlaps ${main[i].kind}`);
+ // a figure gets a stamp, a stressed statement a clipping with the stressed word highlighted
+ {const tx='So here is my story about growing online fast today. It started slowly with almost no views at all for months. We grew to 90% retention in a month with one change. You must never post without a hook at the start of a reel. That is the whole thing really.';let tt=.3;const ws=tx.split(' ').map(w=>{const o={w,t:+tt.toFixed(2),d:.26};tt+=/[.?]$/.test(w)?.55:.29;return o});
+  const t2=Catalog.sanitize(Catalog.build('paper-archive',{duration:tt+1.5,words:ws})),f=k=>t2.elements.find(e=>e.kind===k);
+  assert.equal(f('pstamp')?.text,'90%');assert.ok(f('pnote')?.text.includes('never'),'clipping holds the statement');assert.deepEqual(f('pnote').items,['never'])}
  // nothing invented without a transcript, and Lavender scenes never appear in this theme
  assert.equal(Catalog.build('paper-archive',{duration:10,words:[]}).elements.filter(e=>e.type==='scene').length,0);
  assert.ok(!sc.some(e=>['intro','outro','hero','steps'].includes(e.kind)));

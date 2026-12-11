@@ -7,7 +7,7 @@
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
 const ELEMENT_TYPES=['captions','scene'];
 // Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
-const SCENE_KINDS=['ptitle','pcollage','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
+const SCENE_KINDS=['ptitle','pcollage','pintro','pstamp','pnote','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -31,6 +31,7 @@ const THEME_RECIPES={
   captions:{design:'label',position:'lower',maxWords:4},
   scenes:{title:{dur:3.6,within:9,kind:/^(effect|rule|law|method|principle|trick|secret|paradox|bias|mistake|problem|hack|system|framework|theory|test|habit|technique|strategy|formula|myth|truth|lesson|reason|way|mindset)$/i},
    strips:{tail:1.8,maxGap:1.6},collage:{lead:4.5,tail:1.6,halo:/^(positive|good|great|perfect|best|kind|nice|trust|trusted|beautiful|attractive|handsome|pretty|halo|angel|honest|smart|talented|gifted|likeable|likable|cool)$/i},doodle:{dur:2.6,max:2},outline:{dur:2.2,max:2,power:/^(charismatic|confident|powerful|attractive|successful|famous|rich|viral|million|millions|billion|best|secret|important|genius|smart|intelligent|beautiful|strong|perfect|huge|massive|incredible|amazing)$/i},
+   intro:{dur:.9,min:3},stamp:{dur:1.7,max:2},note:{max:2,gap:8,trigger:/^(never|always|remember|important|secret|truth|biggest|must|nobody|everyone|everything|nothing|guaranteed|proven|mistake)$/i},
    tear:{dur:.95,max:2,pivot:/^(but|so|however|now|instead|actually|okay|ok|lekin|toh|par)$/i}}},
  'lavender-editorial':{version:1,
   palette:{violet:'#8b5cf6',violetDeep:'#6d3ef0',lilac:'#c9b8ff',paper:'#fbfaff',ink:'#1d1a24',charcoal:'#17161b'},
@@ -282,7 +283,7 @@ function bindArchive(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[
  {let k=-1,len=0;for(let i=0;i<W.length&&W[i].t<S.title.within;i++){const c=cleanW(W[i].w);if(S.title.kind.test(c)&&i>0&&strong(W[i-1].w)){k=cleanW(W[i-2]?.w)==='the'?i-2:i-1;len=i-k+1;break}}
   if(k<0)for(let i=1;i<W.length&&W[i].t<S.title.within;i++){const r=raw(W[i].w);if(/^[A-Z][a-z]+/.test(r)&&!ends(W[i-1].w)&&cleanW(r)!=='i'){k=i;len=1;if(W[i+1]&&/^[A-Z][a-z]+/.test(raw(W[i+1].w)))len=2;break}}
   if(k<0){const c=[];for(let i=0;i<W.length&&c.length<2&&W[i].t<6;i++){if(strong(W[i].w))c.push(i);if(ends(W[i].w)&&c.length)break}if(c.length){k=c[0];len=c.at(-1)-c[0]+1;if(len>3){len=1}}}
-  if(k>=0){const words=W.slice(k,k+len).map(x=>raw(x.w)),t0=W[k].t,a=t0<1.4?0:Math.max(0,t0-.3),b=Math.min(D,a+S.title.dur);
+  if(k>=0){const words=W.slice(k,k+len).map(x=>raw(x.w)),t0=W[k].t,op=D>=S.intro.min?.5:0,a=t0<1.4?op:Math.max(op,t0-.3),b=Math.min(D,(t0<1.4?0:a)+S.title.dur);// it rips in as the opening's hole clears
    if(b-a>=1.6){out.push(el('scene',a,b-a,{kind:'ptitle',theme:id,behind:true,text:words.join(' ')}));take(a,b)}}}
  // 2. word strips: a list of qualities ("intelligent, kind and successful"), else the key words said close together
  {let best=null;for(let i=0;i<W.length;i++){if(!item(W[i].w)||!comma(W[i].w))continue;const items=[i];let j=i;
@@ -300,11 +301,14 @@ function bindArchive(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[
    if(b-a>=3&&W[f].t-a>=1&&room(a,b)){let cue=-1;for(let i=st;i<f;i++)if(W[i].t>=a+.6&&S.collage.halo.test(cleanW(W[i].w))){cue=W[i].t-a;break}if(cue<0)cue=Math.max(.8,W[f].t-a-.7);
     out.push(el('scene',a,b-a,{kind:'pcollage',theme:id,behind:true,value:round(cue),items:best.map(i=>raw(W[i].w).toLowerCase()).slice(0,4),beats:best.map(i=>round(W[i].t-a)).slice(0,4)}));take(a,b);hosted=true}}
   // no list: the collage still comes once, straight after the title, on the next thing said, with its key words on the strips
-  if(!hosted){const tl=out.find(e=>e.kind==='ptitle'),a=tl?tl.start+tl.duration:(W.find(x=>x.t>=3)||{}).t;if(a!=null&&a<D-4){let j=W.findIndex(x=>x.t>=a),b=a;let sent=0;
+  // it skips a stretch that has a figure or a stressed statement in it: those get their own stamp or clipping
+  const material=(a,b)=>W.some(x=>x.t>=a&&x.t<b&&(/^[$₹]?\d[\d,.]*(%|x|k|m)?$/i.test(raw(x.w))||S.note.trigger.test(cleanW(x.w))));
+  if(!hosted){const tl=out.find(e=>e.kind==='ptitle');const starts=[tl?tl.start+tl.duration:(W.find(x=>x.t>=3)||{}).t];for(let i=1;i<W.length&&starts.length<5;i++)if(ends(W[i-1].w)&&W[i].t>starts[0]+.5)starts.push(W[i].t-.1);
+   for(const a of starts){if(hosted||a==null||a>=D-4)continue;{let j=W.findIndex(x=>x.t>=a),b=a;let sent=0;
     for(let i=Math.max(0,j);i<W.length&&W[i].t<a+6;i++){b=W[i].t+W[i].d;if(ends(W[i].w)&&W[i].t>=a+3.2&&++sent)break}b=Math.min(D,Math.max(a+3.6,b+.5),a+6);
     const pick=[],seen=new Set();for(let i=Math.max(0,j);i<W.length&&W[i].t<b-.9;i++){const c=cleanW(W[i].w);if(W[i].t<a+1.6||!strong(W[i].w)||c.length<4||seen.has(c))continue;seen.add(c);pick.push(i);if(pick.length>=3)break}
-    if(b-a>=3.4&&room(a,b)){let cue=-1;for(let i=Math.max(0,j);i<W.length&&W[i].t<b-1;i++)if(W[i].t>=a+.6&&S.collage.halo.test(cleanW(W[i].w))){cue=W[i].t-a;break}if(cue<0)cue=1;
-     out.push(el('scene',a,b-a,{kind:'pcollage',theme:id,behind:true,value:round(cue),items:pick.map(i=>raw(W[i].w).toLowerCase()),beats:pick.map(i=>round(Math.max(cue+.7,W[i].t-a)))}));take(a,b);hosted=true}}}
+    if(b-a>=3.4&&room(a,b)&&!material(a,b)){let cue=-1;for(let i=Math.max(0,j);i<W.length&&W[i].t<b-1;i++)if(W[i].t>=a+.6&&S.collage.halo.test(cleanW(W[i].w))){cue=W[i].t-a;break}if(cue<0)cue=1;
+     out.push(el('scene',a,b-a,{kind:'pcollage',theme:id,behind:true,value:round(cue),items:pick.map(i=>raw(W[i].w).toLowerCase()),beats:pick.map(i=>round(Math.max(cue+.7,W[i].t-a)))}));take(a,b);hosted=true}}}}
   if(best&&!hosted){const a=Math.max(0,W[best[0]].t-.25),b=Math.min(D,W[best.at(-1)].t+S.strips.tail);if(b-a>=1.6&&room(a,b)){out.push(el('scene',a,b-a,{kind:'pstrips',theme:id,items:best.map(i=>raw(W[i].w).toLowerCase()).slice(0,4),beats:best.map(i=>round(W[i].t-a)).slice(0,4)}));take(a,b)}}}
  // 4. a white hand-drawn outline around the speaker on a power word
  {let n=0;for(let i=0;i<W.length&&n<S.outline.max;i++){if(!S.outline.power.test(cleanW(W[i].w)))continue;const a=Math.max(0,W[i].t-.15),b=Math.min(D,a+S.outline.dur);
@@ -313,6 +317,18 @@ function bindArchive(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[
  {let n=0,st=0;for(let i=0;i<W.length&&n<S.doodle.max;i++){if(i>0&&ends(W[i-1].w))st=i;if(!/\?$/.test(W[i].w))continue;
    const a=Math.max(0,W[st].t-.1),b=Math.min(D,Math.max(a+S.doodle.dur,W[i].t+1));const items=W.slice(st,i+1).filter(x=>strong(x.w)).map(x=>raw(x.w).toLowerCase()).slice(-2);
    if(room(a,b)){out.push(el('scene',a,b-a,{kind:'pdoodle',theme:id,items}));take(a,b);n++}}}
+ // 6. a rubber stamp on a figure the speaker says ("90%", "10x", "3 steps", "2 million")
+ {const unit=/^(percent|x|times|million|billion|thousand|k|steps|ways|days|years|hours|minutes|months|weeks|people|followers|views|dollars|rupees|lakh|crore|seconds|subscribers|clients|sales|brands)$/;let n=0;
+  for(let i=0;i<W.length&&n<S.stamp.max;i++){const r=raw(W[i].w),c=cleanW(W[i].w);let txt='',end=i;
+   if(/^[$₹]?\d[\d,.]*(%|x|k|m)?$/i.test(r)&&!/^(19|20)\d\d$/.test(r)){txt=r;const nx=W[i+1]&&cleanW(W[i+1].w);if(nx&&unit.test(nx)){txt+=' '+raw(W[i+1].w);end=i+1}}
+   else if(/^(million|billion|thousand|lakh|crore|hundred)$/.test(c)&&i>0&&/^(\d|one|two|three|four|five|six|seven|eight|nine|ten|a)/.test(cleanW(W[i-1].w))){txt=raw(W[i-1].w)+' '+r}
+   if(!txt||W[i].t<2.5||/^[01]$/.test(txt))continue;const a=Math.max(0,W[i].t-.08),b=Math.min(D,a+S.stamp.dur);
+   if(room(a,b,.25)){out.push(el('scene',a,b-a,{kind:'pstamp',theme:id,text:txt.replace(/[.,!?;:]+$/,'')}));take(a,b);n++;i=end+2}}}
+ // 7. a newspaper clipping with a statement the speaker stresses ("you must never…"), the stressed word highlighted in gold
+ {let n=0,st=0,last=-99;for(let i=0;i<W.length&&n<S.note.max;i++){if(i>0&&ends(W[i-1].w))st=i;if(!ends(W[i].w)&&i<W.length-1)continue;
+   const sent=W.slice(st,i+1);let ti=sent.findIndex(x=>/^(never|always|nobody|nothing|everyone|everything|secret|truth|mistake|biggest)$/.test(cleanW(x.w)));if(ti<0)ti=sent.findIndex(x=>S.note.trigger.test(cleanW(x.w)));if(ti<0||sent.length<4||sent[0].t<3||sent[0].t-last<S.note.gap)continue;
+   let lo=0,hi=sent.length;if(hi>8){lo=Math.max(0,Math.min(ti-2,hi-7));hi=lo+7}const pick=sent.slice(lo,hi),a=Math.max(0,pick[0].t-.15),b=Math.min(D,Math.max(a+2.4,Math.min(a+3.8,pick.at(-1).t+1)));
+   if(room(a,b,.3)){out.push(el('scene',a,b-a,{kind:'pnote',theme:id,text:pick.map(x=>raw(x.w)).join(' '),items:[raw(sent[ti].w).toLowerCase()]}));take(a,b);n++;last=sent[0].t}}}
  // 5. torn-paper transitions on the turns of the talk ("But…", "So…"), never during another graphic
  {let n=0,last=-99;for(let i=1;i<W.length&&n<S.tear.max;i++){if(!ends(W[i-1].w)||!S.tear.pivot.test(cleanW(W[i].w))||W[i].t<4||W[i].t-last<8)continue;const a=Math.max(0,W[i].t-.35),b=Math.min(D,a+S.tear.dur);
    // it may cut a graphic short once that graphic has finished revealing: the graphic then ends as the paper covers the frame
@@ -320,6 +336,8 @@ function bindArchive(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[
    const B=Math.min(D,A+S.tear.dur),hit=out.filter(e=>e.start<B+.1&&e.start+e.duration>A),ok=A<=W[i].t+.45&&B-A>=.4&&hit.every(e=>A>=ready(e)-1e-6);
    if(ok){const a=A,b=B;for(const e of hit){e.duration=round(Math.max(.3,a+.35-e.start));const bi=busy.findIndex(([x])=>Math.abs(x-e.start)<1e-6);if(bi>=0)busy[bi][1]=e.start+e.duration}
     out.push(el('scene',a,b-a,{kind:'ptear',theme:id}));take(a,b);last=W[i].t;n++}}}
+ // 0. the opening: the frame starts covered in dark paper and a hole tears open from the middle to reveal the video
+ if(D>=S.intro.min)out.unshift(el('scene',0,Math.min(S.intro.dur,D),{kind:'pintro',theme:id}));
  return out}
 
 /* ---------- Validation ---------- */
