@@ -892,9 +892,27 @@ function drawFlare(c,w,h,k,x0,y0,S,ring=0){// a warm light leak: an orange wash 
  const ra=S*(.55+ring*.5);c.strokeStyle='rgba(255,170,90,.55)';c.lineWidth=S*.006;c.beginPath();c.arc(x0-S*.1,y0+S*.35,ra,-Math.PI*.95,-Math.PI*.15);c.stroke();
  c.strokeStyle='rgba(255,230,200,.35)';c.lineWidth=S*.0025;c.beginPath();c.arc(x0-S*.1,y0+S*.35,ra*1.04,-Math.PI*.9,-Math.PI*.2);c.stroke();
  g=c.createRadialGradient(x0,y0,0,x0,y0,S*.12);g.addColorStop(0,'rgba(255,255,245,1)');g.addColorStop(1,'rgba(255,230,200,0)');c.fillStyle=g;c.beginPath();c.arc(x0,y0,S*.12,0,7);c.fill();c.restore()}
+// The glow cards' page: near-white, with a soft orange glow rising from the bottom whose ragged edge keeps changing shape,
+// like light through smoke. Drawn small and scaled up, so its edges are soft on every browser (no canvas filters).
+let glowBuf=null;
+// how much of the numbered point's box the speaker covers: behind them only while most of the number still shows. Decided once
+// per point (from its first frames with a cut-out), so it never jumps between behind and in front
+const numHideMemo=new WeakMap();let numProbe=null;
+function numHidden(cut,x,y,bw,bh,e){if(numHideMemo.has(e))return numHideMemo.get(e);if(!cut)return true;
+ try{if(!numProbe)numProbe=document.createElement('canvas');numProbe.width=24;numProbe.height=16;const p=numProbe.getContext('2d',{willReadFrequently:true});p.clearRect(0,0,24,16);p.drawImage(cut,x,y,bw,bh,0,0,24,16);
+  const d=p.getImageData(0,0,24,16).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>128)n++;const hid=n/(24*16)>.35;numHideMemo.set(e,hid);return hid}catch{return true}}
+function glowPage(c,w,h,t,S){
+ c.fillStyle='#fffcf7';c.fillRect(0,0,w,h);
+ const bw=Math.max(16,Math.round(w/32)),bh=Math.max(28,Math.round(h/32));if(!glowBuf)glowBuf=document.createElement('canvas');if(glowBuf.width!==bw||glowBuf.height!==bh){glowBuf.width=bw;glowBuf.height=bh}
+ const g=glowBuf.getContext('2d');g.clearRect(0,0,bw,bh);
+ const layer=(base,amp,col,ph,sp)=>{g.beginPath();g.moveTo(0,bh);for(let i=0;i<=24;i++){const x=i/24,y=base-(1-x)*.07// higher on the left
+   +amp*(Math.sin(x*7.1+t*sp+ph)*.5+Math.sin(x*13.3-t*sp*1.6+ph*2)*.3+Math.sin(x*3.2+t*sp*.7)*.4);g.lineTo(x*bw,y*bh)}g.lineTo(bw,bh);g.closePath();g.fillStyle=col;g.fill()};
+ layer(.62,.06,'rgba(255,226,190,.7)',0,1.1);layer(.72,.07,'rgba(255,180,105,.75)',1.7,1.4);layer(.82,.06,'rgba(255,135,40,.85)',3.1,1.8);layer(.92,.05,'rgba(255,112,10,.95)',4.4,2.2);
+ c.save();c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.globalAlpha=.55;c.drawImage(glowBuf,0,0,bw,bh,-w*.03,-h*.015,w*1.06,h*1.04);c.drawImage(glowBuf,0,0,bw,bh,-w*.06,h*.012,w*1.1,h*1.03);c.globalAlpha=.5;c.drawImage(glowBuf,0,0,bw,bh,w*.01,h*.025,w*1.02,h*1.0);c.restore();// twice, offset: softer
+ const rg=c.createRadialGradient(w*.12,h*.08,0,w*.12,h*.08,S*.5);rg.addColorStop(0,'rgba(255,255,255,.95)');rg.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=rg;c.fillRect(0,0,w,h)}
 function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=info.src,g=info.geom;
  if(e.kind==='gzoom'){// a jump-cut punch-in: the frame cuts to a closer framing for this sentence (around the face), and back on the next
-  if(!src||!g)return;const z=Math.min(1.3,Math.max(1.04,+e.value||1.14)),px=w/2,py=h*.36,drift=1+.012*clamp(t/Math.max(.5,D));c.save();c.beginPath();c.rect(0,0,w,h);c.clip();c.fillStyle='#000';c.fillRect(0,0,w,h);c.drawImage(src,px+(g.x-px)*z*drift,py+(g.y-py)*z*drift,g.dw*z*drift,g.dh*z*drift);c.restore();return}
+  if(!src||!g||info.hasBehind)return;const z=Math.min(1.3,Math.max(1.04,+e.value||1.14)),px=w/2,py=h*.36,drift=1+.012*clamp(t/Math.max(.5,D));c.save();c.beginPath();c.rect(0,0,w,h);c.clip();c.fillStyle='#000';c.fillRect(0,0,w,h);c.drawImage(src,px+(g.x-px)*z*drift,py+(g.y-py)*z*drift,g.dw*z*drift,g.dh*z*drift);c.restore();return}
  if(e.kind==='gfollow'){// a follow card pops up at the lower right: a live avatar of you, your call to action, a Follow button that a red box
   // draws itself around, then a hand cursor taps it and it turns into "Following"
   const inK=easeBack(clamp(t/.35)),outK=clamp((t-(D-.3))/.3),cw=Math.min(w*.7,S*.78),ch=cw*.32,x=w*.95-cw,y=h*.73,r2=ch*.36;
@@ -916,10 +934,10 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
   const pk=.38,k=t<D*pk?easeOut(t/(D*pk)):1-easeInOut((t-D*pk)/(D*(1-pk))),T=clamp(t/D);drawFlare(c,w,h,k*1.15,w*(.62+.2*T),h*(.12+.08*T),S*1.3,T);return}
  if(e.kind==='gnumber'){// a giant outlined number pops in, then the point's name slams over it and the number steps back
   const outK=clamp((t-(D-.25))/.25),nk=easeBack(clamp(t/.3)),at=+e.value||.4,ik=clamp((t-at)/.2),cy=h*.62,num=String(e.sub||'#1');
-  c.save();c.globalAlpha*=1-outK;c.translate(0,-outK*S*.03);
-  let nf=S*.34;c.font=`400 ${Math.round(nf)}px ${FONT_STACK.condensed}`;const nw=c.measureText(num).width;c.save();c.translate(w*.43,cy-S*.02);c.scale(.6+.4*nk,.6+.4*nk);c.globalAlpha*=clamp(t/.12)*(ik>0?1-.45*ease(ik):1);
-  c.textAlign='center';c.textBaseline='alphabetic';c.lineWidth=Math.max(1.2,S*.0045);c.strokeStyle='#fff3e6';c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=S*.01;c.strokeText(num,0,0);c.restore();
-  if(ik>0){const txt=String(e.text||'').toUpperCase();let f=S*.15;c.font=`400 ${Math.round(f)}px ${FONT_STACK.condensed}`;let tw=c.measureText(txt).width;if(tw>w*.88){f*=w*.88/tw;c.font=`400 ${Math.round(f)}px ${FONT_STACK.condensed}`}
+  c.save();c.globalAlpha*=1-outK;c.translate(0,-outK*S*.03);const nx=w*.43,ny=cy-S*.02,hide=info.behindPass||info.frontPass?numHidden(info.cut,nx-S*.2,ny-S*.26,S*.4,S*.28,e):false,drawNum=hide?info.frontPass:!info.frontPass,drawWord=!info.behindPass;// with a cut-out: the number behind the speaker, the name in front
+  if(drawNum){let nf=S*.34;c.font=`400 ${Math.round(nf)}px ${FONT_STACK.condensed}`;const nw=c.measureText(num).width;c.save();c.translate(nx,ny);c.scale(.6+.4*nk,.6+.4*nk);c.globalAlpha*=clamp(t/.12)*(ik>0?1-.45*ease(ik):1);
+  c.textAlign='center';c.textBaseline='alphabetic';c.lineWidth=Math.max(1.2,S*.0045);c.strokeStyle='#fff3e6';c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=S*.01;c.strokeText(num,0,0);c.restore()}
+  if(ik>0&&drawWord){const txt=String(e.text||'').toUpperCase();let f=S*.15;c.font=`400 ${Math.round(f)}px ${FONT_STACK.condensed}`;let tw=c.measureText(txt).width;if(tw>w*.88){f*=w*.88/tw;c.font=`400 ${Math.round(f)}px ${FONT_STACK.condensed}`}
    const words=txt.split(' ');const lines=words.length>1&&c.measureText(txt).width>w*.6?words:[txt];const lh=f*.95,y0=cy-(lines.length-1)*lh*.5+f*.08;
    [1,.5,.25].forEach((gw,j)=>{const sc=1+(1-easeOut(ik))*(.6+j*.15);c.save();c.globalAlpha*=clamp(ik*2.5)*(j?gw*(1-ik):1);c.textAlign='center';c.fillStyle='#ffffff';c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=f*.15;c.shadowOffsetY=f*.03;
     lines.forEach((L,li)=>{c.save();c.translate(w/2,y0+li*lh);c.scale(sc,sc);c.fillText(L,0,0);c.shadowColor='transparent';c.lineJoin='round';c.lineWidth=f*.03;c.strokeStyle='#ffffff';c.strokeText(L,0,0);c.restore()});c.restore()})}
@@ -928,8 +946,7 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
   // one, each a live crop of the video with a phrase that is being said and the moment it was said
   const GLOWT=.4,CD=D-GLOWT;if(t>=CD){const q=(t-CD)/GLOWT;drawFlare(c,w,h,(1-easeOut(q))*1.1,w*.08,h*.62,S*1.4,1);return}// cut back to the footage under an orange glow that fades off
   const inK=clamp(t/.18),outK=clamp((t-(CD-.32))/.32);c.save();
-  const bg=c.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#fffaf3');bg.addColorStop(.55,'#ffe8cf');bg.addColorStop(.82,'#ffb46a');bg.addColorStop(1,'#ff7a1a');c.fillStyle=bg;c.fillRect(0,0,w,h);
-  c.save();c.globalCompositeOperation='screen';[[.15,.12,.12,'rgba(255,255,255,.75)'],[.2+.05*Math.sin(t),.95,.5,'rgba(255,110,20,.8)'],[.95,.85+.03*Math.cos(t*1.3),.4,'rgba(255,140,40,.6)']].forEach(([x,y,r,col])=>{const rg=c.createRadialGradient(w*x,h*y,0,w*x,h*y,S*r*1.6);rg.addColorStop(0,col);rg.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=rg;c.fillRect(0,0,w,h)});c.restore();
+  glowPage(c,w,h,t,S);
   const items=(e.items||[]).slice(0,3),rh=Math.min(h*.13,S*.24),gap=rh*.2,total=items.length*rh+(items.length-1)*gap,top=h*.44-total/2,x0=w*.09,cw=w*1.05-x0;
   // the stack pushes in slowly from its left edge
   const push=1+.08*easeInOut(clamp(t/CD));c.save();c.translate(x0,h*.44);c.scale(push,push);c.translate(-x0,-h*.44);
@@ -1265,11 +1282,12 @@ function drawUnder(c,info){
  const noPerson=e=>e.kind==='hero'&&depth&&!head&&Seg.seen&&info.personPeak!=null&&info.personPeak<.04;
  // a mask that covers (nearly) the whole frame is a broken cutout (seen in Safari): pasting it back would hide everything behind it
  const bogus=depth&&info.personCover!=null&&info.personCover>.9;
- const behind=depth&&!bogus?els.filter(e=>e.behind&&(BEHIND_OK.has(e.type)||e.type==='scene'&&(e.kind==='hero'||e.kind==='poutline'||e.kind==='ptitle')&&!e.off)&&((e.type!=='headline'&&e.type!=='keyword')||(head?mode(e)==='behind':!tooHidden(e,cut,info)))):[];
+ const behind=depth&&!bogus?els.filter(e=>e.behind&&(BEHIND_OK.has(e.type)||e.type==='scene'&&(e.kind==='hero'||e.kind==='poutline'||e.kind==='ptitle'||e.kind==='gnumber')&&!e.off)&&((e.type!=='headline'&&e.type!=='keyword')||(head?mode(e)==='behind':!tooHidden(e,cut,info)))):[];
+info.hasBehind=behind.length>0;
  for(const e of behind){info.headY=head&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero')?head.y:null;info.behindPass=true;R[e.type]?.(c,e,info.time-e.start,info)}info.headY=null;info.behindPass=false;
  if(depth&&!bogus&&(behind.length||s.backdrop>.01)){c.save();c.globalAlpha=clamp(1-(info.fade||0));c.drawImage(cut,0,0);c.restore()}
  // the near half of things that wrap around the speaker (the title's halo)
- for(const e of behind)if(e.kind==='ptitle'){info.frontPass=true;R.scene(c,e,info.time-e.start,info);info.frontPass=false}
+ for(const e of behind)if(e.kind==='ptitle'||e.kind==='gnumber'){info.frontPass=true;R.scene(c,e,info.time-e.start,info);info.frontPass=false}
  drawVignette(c,s,w,h);
  const outroOn=els.some(e=>e.kind==='outro'&&!e.off),rank=e=>e.kind==='gzoom'?-1:e.kind==='intro'?0:e.kind==='outro'?2:outroOn&&e.type==='captions'?3:1;
  for(const e of [...els].sort((x,y)=>rank(x)-rank(y)))if(!behind.includes(e)&&e.type!=='flash'&&!noPerson(e)){info.faceSafeY=head&&e.behind&&mode(e)==='front'?h*.6:null;R[e.type]?.(c,e,info.time-e.start,info)}info.faceSafeY=null;

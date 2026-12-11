@@ -372,7 +372,7 @@ function bindGlow(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[],D
   pts.push({n,t:W[i].t,i,item,it:W[k].t})}
  if(pts.length<2)pts.length=0;// a lone "first" is just a word, not a list
  pts.forEach((p,x)=>{const a=Math.max(0,p.t-.1),next=pts[x+1]?pts[x+1].t-.25:D,b=Math.min(D,next,Math.max(a+S.number.min,p.it+S.number.dur-.4));if(b-a<S.number.min-.01||!room(a,b))return;
-  out.push(el('scene',a,b-a,{kind:'gnumber',theme:id,text:p.item,sub:'#'+p.n,value:round(Math.max(.25,p.it-a))}));take(a,b);p.end=b});
+  out.push(el('scene',a,b-a,{kind:'gnumber',theme:id,behind:true,text:p.item,sub:'#'+p.n,value:round(Math.max(.25,p.it-a))}));take(a,b);p.end=b});
  // 2. glowing cards: the phrases said right after a point (every other point, or two moments when nothing is numbered)
  const phrases=a0=>{const res=[];let cur=[],lead=0;for(let i=0;i<W.length;i++){const x=W[i];if(x.t<a0)continue;if(!res.length&&!cur.length&&i>0&&!/[.!?,;]$/.test(W[i-1].w)&&lead<3){lead++;continue}// start on a phrase boundary
   cur.push(x);if(((ends(x.w)||/[,;]$/.test(x.w))&&cur.length>=3)||cur.length>=S.cards.phrase){if(cur.some(y=>strong(y.w)&&cleanW(y.w).length>=4))res.push(cur);cur=[];if(res.length>=3)break}}return res};
