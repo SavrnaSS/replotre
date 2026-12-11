@@ -217,7 +217,9 @@ test('Paper Archive: title, word strips, outline, doodle and torn paper all come
  const col=by('pcollage'),pos=words.find(x=>x.w==='positive');assert.ok(Math.abs(col.start+col.value-pos.t)<.01,'the halo lands on "positive"');assert.ok(col.beats[0]>=1&&col.duration>=3,'the collage opens before the list');
  assert.equal(by('poutline').text,'charismatic');assert.equal(by('poutline').behind,true);
  assert.ok(by('ptear'),'torn paper on the turn ("But…")');assert.ok(by('pdoodle'),'question doodle');assert.deepEqual(by('pdoodle').items,['why','happen']);
- const main=sc.filter(e=>e.kind!=='ptear'&&e.kind!=='pintro').sort((a,b)=>a.start-b.start);for(let i=1;i<main.length;i++)assert.ok(main[i].start>=main[i-1].start+main[i-1].duration-1e-6,`${main[i-1].kind} overlaps ${main[i].kind}`);
+ const end=by('pend');assert.ok(end&&Math.abs(end.start+end.duration-(t+1.5))<.02,'paper ending closes the video');assert.equal(end.text,'The Halo Effect');
+ assert.ok(sc.every(e=>e===end||e.start+e.duration<=end.start+.75+1e-6),'graphics finish as the ending paper covers the frame');
+ const main=sc.filter(e=>e.kind!=='ptear'&&e.kind!=='pintro'&&e.kind!=='pend').sort((a,b)=>a.start-b.start);for(let i=1;i<main.length;i++)assert.ok(main[i].start>=main[i-1].start+main[i-1].duration-1e-6,`${main[i-1].kind} overlaps ${main[i].kind}`);
  // a figure gets a stamp, a stressed statement a clipping with the stressed word highlighted
  {const tx='So here is my story about growing online fast today. It started slowly with almost no views at all for months. We grew to 90% retention in a month with one change. You must never post without a hook at the start of a reel. That is the whole thing really.';let tt=.3;const ws=tx.split(' ').map(w=>{const o={w,t:+tt.toFixed(2),d:.26};tt+=/[.?]$/.test(w)?.55:.29;return o});
   const t2=Catalog.sanitize(Catalog.build('paper-archive',{duration:tt+1.5,words:ws})),f=k=>t2.elements.find(e=>e.kind===k);

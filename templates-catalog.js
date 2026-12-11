@@ -7,7 +7,7 @@
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
 const ELEMENT_TYPES=['captions','scene'];
 // Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
-const SCENE_KINDS=['ptitle','pcollage','pintro','pstamp','pnote','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
+const SCENE_KINDS=['ptitle','pcollage','pintro','pend','pstamp','pnote','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -31,7 +31,7 @@ const THEME_RECIPES={
   captions:{design:'label',position:'lower',maxWords:4},
   scenes:{title:{dur:3.6,within:9,kind:/^(effect|rule|law|method|principle|trick|secret|paradox|bias|mistake|problem|hack|system|framework|theory|test|habit|technique|strategy|formula|myth|truth|lesson|reason|way|mindset)$/i},
    strips:{tail:1.8,maxGap:1.6},collage:{lead:4.5,tail:1.6,halo:/^(positive|good|great|perfect|best|kind|nice|trust|trusted|beautiful|attractive|handsome|pretty|halo|angel|honest|smart|talented|gifted|likeable|likable|cool)$/i},doodle:{dur:2.6,max:2},outline:{dur:2.2,max:2,power:/^(charismatic|confident|powerful|attractive|successful|famous|rich|viral|million|millions|billion|best|secret|important|genius|smart|intelligent|beautiful|strong|perfect|huge|massive|incredible|amazing)$/i},
-   intro:{dur:.9,min:3},stamp:{dur:1.7,max:2},note:{max:2,gap:8,trigger:/^(never|always|remember|important|secret|truth|biggest|must|nobody|everyone|everything|nothing|guaranteed|proven|mistake)$/i},
+   intro:{dur:.9,min:3},end:{dur:1.6,min:7},stamp:{dur:1.7,max:2},note:{max:2,gap:8,trigger:/^(never|always|remember|important|secret|truth|biggest|must|nobody|everyone|everything|nothing|guaranteed|proven|mistake)$/i},
    tear:{dur:.95,max:2,pivot:/^(but|so|however|now|instead|actually|okay|ok|lekin|toh|par)$/i}}},
  'lavender-editorial':{version:1,
   palette:{violet:'#8b5cf6',violetDeep:'#6d3ef0',lilac:'#c9b8ff',paper:'#fbfaff',ink:'#1d1a24',charcoal:'#17161b'},
@@ -65,8 +65,8 @@ const TEMPLATES=[
  {id:'paper-archive',name:'Paper Archive',tag:'Theme',ratio:'9:16',desc:'A mixed-media collage reel: white label captions, your topic typed onto torn dark paper with a glowing halo, typewriter word strips, hand-drawn doodles and torn-paper transitions, each placed where your speech calls for it.',caption:'pill',design:'label',theme:'paper-archive',
   thumb:{bg:'linear-gradient(160deg,#2a2a2a,#0e0e0e)',word:'THE IDEA',kicker:'archive',font:'serif'},
   needsSubject:false,
-  style:{accent:'#c99a2e',ink:'#111111',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.12,grain:0.05,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'serif'},
-  grade:{brightness:100,contrast:106,saturation:96,warmth:2}},
+  style:{accent:'#c99a2e',ink:'#111111',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.24,grain:0.13,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'serif'},
+  grade:{brightness:100,contrast:108,saturation:92,warmth:3}},
  {id:'lavender-editorial',name:'Lavender Editorial',tag:'Theme',ratio:'9:16',desc:'An editorial reel built from your own words: compact captions with violet key words, your footage moving into player and list cards, a question panel, emphasis words and a closing title, each placed only where your speech calls for it.',caption:'pill',design:'editorial',theme:'lavender-editorial',
   thumb:{bg:'linear-gradient(160deg,#7c4dff,#2a1a5e)',word:'my time',kicker:'to spend all of',font:'sans'},
   needsSubject:false,
@@ -337,6 +337,10 @@ function bindArchive(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[
    if(ok){const a=A,b=B;for(const e of hit){e.duration=round(Math.max(.3,a+.35-e.start));const bi=busy.findIndex(([x])=>Math.abs(x-e.start)<1e-6);if(bi>=0)busy[bi][1]=e.start+e.duration}
     out.push(el('scene',a,b-a,{kind:'ptear',theme:id}));take(a,b);last=W[i].t;n++}}}
  // 0. the opening: the frame starts covered in dark paper and a hole tears open from the middle to reveal the video
+ // 8. the ending mirrors it: the paper closes in over the last moments and the file is stamped shut; graphics still on screen
+ // then are cut short so they finish as the paper covers them
+ if(D>=S.end.min){const a=D-S.end.dur,cover=a+.75;for(let i=out.length-1;i>=0;i--){const e=out[i];if(e.start>=cover-.3){out.splice(i,1);continue}if(e.start+e.duration>cover)e.duration=round(Math.max(.3,cover-e.start))}
+  const tl=out.find(e=>e.kind==='ptitle');out.push(el('scene',a,S.end.dur,{kind:'pend',theme:id,text:tl?tl.text:''}))}
  if(D>=S.intro.min)out.unshift(el('scene',0,Math.min(S.intro.dur,D),{kind:'pintro',theme:id}));
  return out}
 
