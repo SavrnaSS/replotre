@@ -242,3 +242,9 @@ test('Glow List: numbered points, glow cards and flares come from the speaker’
  let u=.3;const lone='At first I did not know what to do with my channel at all.'.split(' ').map(w=>{const o={w,t:+u.toFixed(2),d:.26};u+=.29;return o});
  assert.equal(Catalog.build('glow-list',{duration:u+1,words:lone}).elements.filter(e=>e.kind==='gnumber').length,0);
 });
+
+test('Glow cards keep per-row edits: thumbnail words, library images and word styles, aligned with the rows',()=>{
+ const t=Catalog.sanitize({id:'glow-list',name:'Glow List',style:{},elements:[{type:'scene',kind:'gcards',theme:'glow-list',start:1,duration:3,text:'my topic',sub:'My channel',items:['First title','Second title'],thumbs:['BIG','',' extra '],images:['media_1','bad id/../x','media_3'],looks:[0,7,2]}]});
+ const e=t.elements.find(x=>x.kind==='gcards');
+ assert.deepEqual(e.thumbs,['BIG','']);assert.deepEqual(e.images,['media_1','']);assert.deepEqual(e.looks,[0,-1]);assert.equal(e.text,'my topic');assert.equal(e.sub,'My channel');
+});

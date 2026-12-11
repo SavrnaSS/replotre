@@ -435,7 +435,7 @@ const DESIGNS=['glow','label','pop','jump','slab','karaoke','sticker','tall','ne
 function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.includes(e.type))return null;
  const start=num(e.start,0,limit,0),duration=num(e.duration,.3,Math.max(.3,limit-start||.3),3);
  const out={id:str(e.id,60)||`tpl_${i}_${e.type}`,type:e.type,start:round(start),duration:round(duration),text:str(e.text,160),sub:str(e.sub,90),
-  items:Array.isArray(e.items)?e.items.slice(0,8).map(x=>str(x,40)).filter(Boolean):[],emphasis:Array.isArray(e.emphasis)?e.emphasis.slice(0,16).map(x=>str(x,40).toLowerCase()).filter(Boolean):[],
+  items:Array.isArray(e.items)?e.items.slice(0,8).map(x=>str(x,e.kind==='gcards'?70:40)).filter(Boolean):[],emphasis:Array.isArray(e.emphasis)?e.emphasis.slice(0,16).map(x=>str(x,40).toLowerCase()).filter(Boolean):[],
   value:num(e.value,-1e6,1e6,0),behind:e.behind===true,position:pick(e.position,POSITIONS,'center'),variant:pick(e.variant==='standard'?'pill':e.variant,VARIANTS,'pill')};
  if(typeof e.design==='string'&&DESIGNS.includes(e.design))out.design=e.design;
  if(Number.isFinite(e.y))out.y=round(Math.min(.94,Math.max(.06,e.y)));
@@ -445,6 +445,8 @@ function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.i
  if(out.type==='captions'&&e.off===true)out.off=true;
  if(out.type==='scene'){if(!SCENE_KINDS.includes(e.kind))return null;out.kind=e.kind;if(e.kind==='intro'&&e.edited!==true&&Math.abs(out.duration-.55)<.01)out.duration=round(Math.min(1.25,Math.max(.3,limit-start||.3)));out.theme=THEME_RECIPES[e.theme]?e.theme:'lavender-editorial';if(e.off===true)out.off=true;if(e.edited===true)out.edited=true;if(e.kind==='poutline'||e.kind==='pcollage')out.behind=true;if(e.kind==='ptitle')out.behind=e.behind!==false;if(e.kind==='hero'){out.behind=e.behind!==false;out.anim=[0,1,2].includes(e.anim)?e.anim:0}}
  if(out.type==='keyword'&&out.items.length){const strong=out.items.filter(x=>{const w=String(x).toLowerCase().replace(/[^a-z0-9'’-]/g,'');return w.length>=3&&!STOP.has(w)});if(strong.length)out.items=strong}
+ // glow cards, per row: the thumbnail word, an image from the project's library (media id), the thumbnail style
+ if(out.type==='scene'&&out.kind==='gcards'){const n=out.items.length;if(Array.isArray(e.thumbs))out.thumbs=e.thumbs.slice(0,n).map(x=>str(x,24).trim());if(Array.isArray(e.images))out.images=e.images.slice(0,n).map(x=>/^[\w.:-]{1,80}$/.test(String(x||''))?String(x):'');if(Array.isArray(e.looks))out.looks=e.looks.slice(0,n).map(x=>[0,1,2].includes(x)?x:-1)}
  if(Array.isArray(e.beats))out.beats=e.beats.filter(t=>typeof t==='number'&&Number.isFinite(t)&&t>=0&&t<=3600).slice(0,200).map(round);
  if(Array.isArray(e.words))out.words=e.words.filter(w=>Array.isArray(w)&&(w.length===3||w.length===4)&&typeof w[1]==='number'&&typeof w[2]==='number'&&Number.isFinite(w[1])&&Number.isFinite(w[2])).slice(0,600).map(w=>{const o=[str(w[0],40),round(Math.max(0,w[1])),round(num(w[2],.02,10,.3))];if(w[3]===1)o.push(1);return o});// a 4th value of 1 marks the last word of a line the user edited
  return out}

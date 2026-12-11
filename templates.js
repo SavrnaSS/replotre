@@ -895,6 +895,10 @@ function drawFlare(c,w,h,k,x0,y0,S,ring=0){// a warm light leak: an orange wash 
 // The glow cards' page: near-white, with a soft orange glow rising from the bottom whose ragged edge keeps changing shape,
 // like light through smoke. Drawn small and scaled up, so its edges are soft on every browser (no canvas filters).
 let glowBuf=null;
+// Images people choose for glow card rows: media ids from the project's library, loaded once, then redrawn
+const glowImgs=new Map();let glowImgRev=0;
+function glowImage(id){if(!id)return null;let it=glowImgs.get(id);if(!it){const m=(window.ReplotreEditor?.media?.()||[]).find(x=>x.id===id&&x.kind==='image');if(!m?.url)return null;const img=new Image();img.decoding='async';it={img,ok:false};glowImgs.set(id,it);
+  img.onload=()=>{it.ok=true;glowImgRev++;try{window.ReplotreEditor?.redraw?.()}catch{}};img.onerror=()=>{glowImgs.delete(id)};img.src=m.url}return it.ok?it.img:null}
 // how much of the numbered point's box the speaker covers: behind them only while most of the number still shows. Decided once
 // per point (from its first frames with a cut-out), so it never jumps between behind and in front
 const numHideMemo=new WeakMap();let numProbe=null;
@@ -973,16 +977,18 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
    c.strokeStyle='rgba(0,0,0,.55)';c.lineWidth=Math.max(1,S*.003);rr(c,x0,y,cw,rh,R0);c.stroke();
    if(onK>0){c.save();c.globalAlpha*=onK;c.strokeStyle='#ff7a1a';c.lineWidth=Math.max(2,S*.006);c.shadowColor='rgba(255,122,26,.9)';c.shadowBlur=S*.03;rr(c,x0,y,cw,rh,R0);c.stroke();c.restore()}// the row being said glows
    const tw=rh*1.78;c.save();rr(c,x0,y,tw,rh,R0);c.clip();c.fillStyle='#2a2a2a';c.fillRect(x0,y,tw,rh);
-   if(src&&g){const vw=src.videoWidth||src.width,vh=src.videoHeight||src.height,f=[.62,.9,.75][i],sw2=Math.min(vw,vw*f),sh2=Math.min(vh,sw2*rh/tw),cx3=vw*[.5,.5,.55][i],cy3=vh*.43,sx2=Math.max(0,Math.min(vw-sw2,cx3-sw2/2)),sy2=Math.max(0,Math.min(vh-sh2,cy3-sh2/2));
+   const cimg=glowImage(e.images?.[i]),said0=t-beat(i),pz0=1+(i===act?.06*clamp(said0/2):0);
+   if(cimg){const iw=cimg.naturalWidth,ih=cimg.naturalHeight,sc2=Math.max(tw/iw,rh/ih)*pz0,dw=iw*sc2,dh=ih*sc2;c.drawImage(cimg,x0+tw/2-dw/2,y+rh/2-dh/2,dw,dh)}// the image chosen for this row, cover-fit, with the same push
+   else if(src&&g){const vw=src.videoWidth||src.width,vh=src.videoHeight||src.height,f=[.62,.9,.75][i],sw2=Math.min(vw,vw*f),sh2=Math.min(vh,sw2*rh/tw),cx3=vw*[.5,.5,.55][i],cy3=vh*.43,sx2=Math.max(0,Math.min(vw-sw2,cx3-sw2/2)),sy2=Math.max(0,Math.min(vh-sh2,cy3-sh2/2));
     // face-centred, with a slow push while it plays
     const pz=1+(on?.06*clamp(said/2):0);c.drawImage(src,sx2+sw2*(1-1/pz)/2,sy2+sh2*(1-1/pz)/2,sw2/pz,sh2/pz,x0,y,tw,rh);
     if(i===2){c.globalCompositeOperation='saturation';c.fillStyle='#808080';c.fillRect(x0,y,tw,rh);c.globalCompositeOperation='source-over'}}
    // the thumbnail's big word, in one of three thumbnail styles
-   const ws=String(it).split(/\s+/).map(x=>x.replace(/[^\p{L}\p{N}'’₹%-]/gu,'')).filter(Boolean),big=(ws.filter(x=>x.length>=4&&!GLOW_WEAK.test(x.toLowerCase())).sort((p,q)=>q.length-p.length)[0]||ws[0]||'').toUpperCase();
+   const ws=String(it).split(/\s+/).map(x=>x.replace(/[^\p{L}\p{N}'’₹%-]/gu,'')).filter(Boolean),big=(e.thumbs?.[i]||ws.filter(x=>x.length>=4&&!GLOW_WEAK.test(x.toLowerCase())).sort((p,q)=>q.length-p.length)[0]||ws[0]||'').toUpperCase(),lk=[0,1,2].includes(e.looks?.[i])?e.looks[i]:i;
    if(big){let tf=rh*.36;c.font=`400 ${Math.round(tf)}px ${FONT_STACK.condensed}`;const bw2=c.measureText(big).width;if(bw2>tw*.55){tf*=tw*.55/bw2;c.font=`400 ${Math.round(tf)}px ${FONT_STACK.condensed}`}
-    const bx=i===1?x0+tw*.06:x0+tw*.94,by=y+rh*(i===1?.36:.5);c.textAlign=i===1?'left':'right';c.textBaseline='middle';c.lineJoin='round';c.save();c.translate(bx,by);c.rotate(i===0?-.05:0);
-    if(i===0){const mw=c.measureText(big).width;c.fillStyle='#ff7a1a';c.fillRect(-mw-tf*.15,-tf*.5,mw+tf*.3,tf*1.0);c.fillStyle='#fff';c.fillText(big,0,tf*.04)}
-    else if(i===1){c.lineWidth=tf*.16;c.strokeStyle='#000';c.strokeText(big,0,0);c.fillStyle='#ffe14d';c.fillText(big,0,0)}
+    const bx=lk===1?x0+tw*.06:x0+tw*.94,by=y+rh*(lk===1?.36:.5);c.textAlign=lk===1?'left':'right';c.textBaseline='middle';c.lineJoin='round';c.save();c.translate(bx,by);c.rotate(lk===0?-.05:0);
+    if(lk===0){const mw=c.measureText(big).width;c.fillStyle='#ff7a1a';c.fillRect(-mw-tf*.15,-tf*.5,mw+tf*.3,tf*1.0);c.fillStyle='#fff';c.fillText(big,0,tf*.04)}
+    else if(lk===1){c.lineWidth=tf*.16;c.strokeStyle='#000';c.strokeText(big,0,0);c.fillStyle='#ffe14d';c.fillText(big,0,0)}
     else{c.lineWidth=tf*.14;c.strokeStyle='#d61f26';c.strokeText(big,0,0);c.fillStyle='#fff';c.fillText(big,0,0)}c.restore()}
    if(onK>0){c.save();c.globalAlpha*=onK;const bx3=x0+rh*.08,by3=y+rh*.86,bw3=rh*.035;c.fillStyle='rgba(0,0,0,.55)';rr(c,bx3-rh*.03,by3-rh*.2,bw3*4*1.6+rh*.03,rh*.24,rh*.03);c.fill();c.fillStyle='#ff7a1a';for(let k=0;k<4;k++){const hh=rh*(.05+.12*Math.abs(Math.sin(t*9+k*1.7)));c.fillRect(bx3+k*bw3*1.6,by3-hh,bw3,hh)}c.restore()}
    const st=Math.max(0,(e.start||0)+at),mm=Math.floor(st/60),ss=String(Math.floor(st%60)).padStart(2,'0'),lab=`${mm}:${ss}`;c.font=`600 ${Math.round(rh*.085)}px 'Inter',Arial,sans-serif`;const lw=c.measureText(lab).width+rh*.07;
@@ -1342,7 +1348,7 @@ function drawOver(c,info){const t=info.template;if(!t)return;const s=t.style,{w,
  for(const e of active(t,info))if(e.type==='flash')R.flash(c,e,info.time-e.start,info);
  drawScanlines(c,s,w,h);drawGrain(c,s,w,h,info.time,info.playing||info.exporting);drawLetterbox(c,s,w,h,info.time);c.restore()}
 /** A key that changes whenever the template layer would paint differently (used by the preview's paint cache). */
-function frameKey(info){const t=info.template;if(!t)return '';const animated=t.elements.some(e=>info.time>=e.start-.05&&info.time<e.start+spanOf(e)+.05)||t.style.grain>0||t.style.flicker||t.style.leak>0;return `${templateRevision}:${Seg.version}:${paperReady}:${animated?Math.round(info.time*60):'s'}`}
+function frameKey(info){const t=info.template;if(!t)return '';const animated=t.elements.some(e=>info.time>=e.start-.05&&info.time<e.start+spanOf(e)+.05)||t.style.grain>0||t.style.flicker||t.style.leak>0;return `${templateRevision}:${Seg.version}:${paperReady}:${glowImgRev}:${animated?Math.round(info.time*60):'s'}`}
 let templateRevision=0;
 
 /* ---------- Thumbnails & previews (real renderer over a stand-in subject) ---------- */
@@ -1423,7 +1429,7 @@ function activeMarkup(t){const types=Catalog.ELEMENT_TYPES;const s=t.style;const
   <button class="tpl-icon" type="button" data-tpl-action="remove" title="Remove captions" aria-label="Remove captions">${ico('trash-2')}</button></div>
  ${txStripMarkup()}${section('look','Look',look)}${section('effects','Effects',fx)}${section('elements',t.elements.some(e=>e.type==='scene')?'Captions & scenes':'Captions',els)}${claudeReady()&&t.id!=='custom'?section('refit','Refine with AI',refit):''}
  </section>`}
-function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['streaks','flash'].includes(e.type);const hasItems=['steps','chips','keyword'].includes(e.type)||(e.type==='scene'&&SCENE_ITEMS.has(e.kind));
+function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['streaks','flash'].includes(e.type);const hasItems=['steps','chips','keyword'].includes(e.type)||(e.type==='scene'&&SCENE_ITEMS.has(e.kind)&&e.kind!=='gcards');
  const total=Math.max(.1,E()?.template?.context?.().duration||e.start+e.duration),a=Math.min(100,e.start/total*100),w=Math.max(2,Math.min(100-a,e.duration/total*100));
  const title=e.type==='captions'?(e.off?'Captions hidden':e.words?.length?`${e.words.length} timed words`:'Waiting for transcript'):e.type==='scene'?`${SCENE_LABEL[e.kind]||'Scene'}${e.text?` · “${e.text}”`:''}${e.off?' · hidden':''}`:(e.text||e.items.join(' · ')||ELEMENT_LABEL[e.type]);
  return `<li class="tpl-el${open?' is-open':''}${e.type==='captions'&&!e.words?.length?' is-empty':''}" data-el="${i}"><button class="tpl-el-row" type="button" data-tpl-action="select-element" data-index="${i}" aria-expanded="${open}"><span class="tpl-el-ico" aria-hidden="true">${ico(EL_ICON[e.type]||'layers')}</span><span class="tpl-el-main"><span class="tpl-el-text">${esc(title)}</span><span class="tpl-el-sub">${esc(ELEMENT_LABEL[e.type]||e.type)}${e.behind?' · Behind':''} · ${e.start.toFixed(1)}–${(e.start+e.duration).toFixed(1)}s</span><span class="tpl-el-span" aria-hidden="true"><i style="left:${a.toFixed(1)}%;width:${w.toFixed(1)}%"></i></span></span><span class="tpl-el-chev" aria-hidden="true">${ico('chevron-down')}</span></button>
@@ -1432,6 +1438,7 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
   ${e.type==='scene'||e.type==='captions'?`<label class="tpl-el-check"><input type="checkbox" ${e.off?'':'checked'} data-tpl-el="show" data-index="${i}"> ${e.type==='captions'?'Show captions':'Show this scene'}</label>`:''}
   ${hasText&&e.type!=='captions'&&!(e.type==='scene'&&!SCENE_TEXT.has(e.kind))?`<label>${e.type==='scene'&&(e.kind==='list'||e.kind==='steps')?'Heading':e.type==='scene'&&e.kind==='title'?'Title (both layers)':'Text'}<input type="text" maxlength="160" value="${esc(e.text)}" data-tpl-el="text" data-index="${i}"></label>`:''}
   ${['headline','keyword','glassCard','phoneCard','lowerThird','quote','counter','dateStamp'].includes(e.type)||(e.type==='scene'&&SCENE_SUB.has(e.kind))?`<label>${e.type==='scene'?(e.kind==='question'?'Answer line':e.kind==='emph'||e.kind==='hero'?'Line above':'Follow-up line'):'Small line'}<input type="text" maxlength="90" value="${esc(e.sub)}" data-tpl-el="sub" data-index="${i}"></label>`:''}
+  ${e.type==='scene'&&e.kind==='gcards'?glowCardsEditor(e,i):''}
   ${hasItems?`<label>Items <small>comma separated</small><input type="text" value="${esc(e.items.join(', '))}" data-tpl-el="items" data-index="${i}"></label>`:''}
   ${['headline','captions'].includes(e.type)||(e.type==='scene'&&['player','search','statement'].includes(e.kind))?`<label>Accent words<input type="text" value="${esc(e.emphasis.join(', '))}" data-tpl-el="emphasis" data-index="${i}"></label>`:''}
   ${e.type==='counter'?`<label>Count to<input type="number" value="${e.value}" data-tpl-el="value" data-index="${i}"></label>`:''}
@@ -1441,6 +1448,35 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
   ${BEHIND_OK.has(e.type)?`<label class="tpl-check"><input type="checkbox" ${e.behind?'checked':''} data-tpl-el="behind" data-index="${i}"> Place behind the person</label>`:''}
   <div class="tpl-el-actions"><button type="button" data-tpl-action="seek-element" data-index="${i}">${ico('play')} Preview</button><button type="button" data-tpl-action="delete-element" data-index="${i}">${ico('trash-2')} Remove</button></div>
  </div>`:''}</li>`}
+/* Glow cards editor: the search text, the channel name, then one block per row: its image (upload, drop, pick from the library,
+   or the live video), its title, the word on its thumbnail and that word's style; rows can be added (up to 3), moved and removed. */
+const GC_LOOKS=[['-1','Auto'],['0','Orange box'],['1','Yellow, black edge'],['2','White, red edge']];
+function glowCardsEditor(e,i){const imgs=(E()?.media?.()||[]).filter(m=>m.kind==='image'),url=id=>imgs.find(m=>m.id===id)?.url||'';
+ const rows=e.items.map((title,r)=>{const mid=e.images?.[r]||'',u=url(mid),open=ui.gcPick===`${e.id}:${r}`,lk=String([0,1,2].includes(e.looks?.[r])?e.looks[r]:-1);
+  return `<li class="gc-row" data-row="${r}">
+   <div class="gc-thumb${u?' has-img':''}" data-gc-drop data-index="${i}" data-row="${r}" title="Drop an image here">${u?`<img src="${esc(u)}" alt="">`:`<span>${ico('film')}<small>Live video</small></span>`}<b class="gc-num">${r+1}</b></div>
+   <div class="gc-fields">
+    <label>Title<input type="text" maxlength="70" value="${esc(title)}" data-gc="title" data-index="${i}" data-row="${r}"></label>
+    <div class="gc-pair"><label>Thumbnail word<input type="text" maxlength="24" placeholder="Auto" value="${esc(e.thumbs?.[r]||'')}" data-gc="word" data-index="${i}" data-row="${r}"></label>
+    <label>Word style<select data-gc="look" data-index="${i}" data-row="${r}">${GC_LOOKS.map(([v,l])=>`<option value="${v}" ${v===lk?'selected':''}>${l}</option>`).join('')}</select></label></div>
+    <div class="gc-acts"><label class="gc-btn gc-up">${ico('image')} Upload<input type="file" accept="image/*" hidden data-gc-upload data-index="${i}" data-row="${r}"></label>
+     <button type="button" class="gc-btn${open?' is-on':''}" data-tpl-action="gc-pick" data-index="${i}" data-row="${r}" ${imgs.length?'':'disabled title="No images in this project yet"'}>${ico('grid')} Library</button>
+     ${mid?`<button type="button" class="gc-btn" data-tpl-action="gc-live" data-index="${i}" data-row="${r}">${ico('film')} Live</button>`:''}
+     <span class="gc-move"><button type="button" class="gc-ico" data-tpl-action="gc-move" data-dir="-1" data-index="${i}" data-row="${r}" ${r?'':'disabled'} aria-label="Move up">↑</button><button type="button" class="gc-ico" data-tpl-action="gc-move" data-dir="1" data-index="${i}" data-row="${r}" ${r<e.items.length-1?'':'disabled'} aria-label="Move down">↓</button><button type="button" class="gc-ico" data-tpl-action="gc-del" data-index="${i}" data-row="${r}" ${e.items.length>1?'':'disabled'} aria-label="Remove row">${ico('trash-2')}</button></span></div>
+    ${open?`<div class="gc-lib" role="listbox" aria-label="Images in this project">${imgs.map(m=>`<button type="button" role="option" aria-selected="${m.id===mid}" class="${m.id===mid?'is-on':''}" data-tpl-action="gc-set" data-media="${esc(m.id)}" data-index="${i}" data-row="${r}" title="${esc(m.name||'Image')}"><img src="${esc(m.url)}" alt="${esc(m.name||'')}" loading="lazy"></button>`).join('')}</div>`:''}
+   </div></li>`}).join('');
+ return `<div class="gc-ed">
+  <div class="gc-pair"><label>Search bar text<input type="text" maxlength="160" placeholder="The topic" value="${esc(e.text)}" data-tpl-el="text" data-index="${i}"></label>
+  <label>Channel name<input type="text" maxlength="90" placeholder="Your channel" value="${esc(e.sub)}" data-tpl-el="sub" data-index="${i}"></label></div>
+  <ol class="gc-rows">${rows}</ol>
+  ${e.items.length<3?`<button type="button" class="gc-add" data-tpl-action="gc-add" data-index="${i}">${ico('plus')} Add a row</button>`:''}
+  <p class="gc-tip">Drop an image on a thumbnail, upload one, or pick from your library. Rows without an image use your live video.</p></div>`}
+// keep the per-row arrays in step with the titles
+function gcRows(e){const n=e.items.length;for(const k of ['thumbs','images','looks']){const a=Array.isArray(e[k])?e[k].slice(0,n):[];while(a.length<n)a.push(k==='looks'?-1:'');e[k]=a}return e}
+function gcSetImage(i,r,id){editTemplate(t=>{const e=t.elements[i];if(!e)return;gcRows(e);e.images[r]=id||'';e.edited=true},{label:id?'Card image':'Card back to live video',final:true});ui.gcPick=null;rerender()}
+async function gcUpload(i,r,file){if(!file)return;if(!/^image\//.test(file.type||'')){E().notify?.('Choose an image file (JPG, PNG, WebP or GIF)');return}
+ const th=panelRoot?.querySelector(`.gc-thumb[data-index="${i}"][data-row="${r}"]`);th?.classList.add('is-busy');
+ try{const id=await E().importImage(file);gcSetImage(i,r,id);E().notify?.('Image added to the card')}catch(err){th?.classList.remove('is-busy');E().notify?.(err?.message||'Couldn’t add that image')}}
 const AI_IDEAS=['Neon night drive','Warm film look','Bold creator captions','Plum studio, serif titles','Keyword behind me on the beat'];
 function aiMarkup(){const ready=claudeReady(),signedIn=!!Cloud()?.isConnected?.();
  if(!ready&&signedIn)return '';if(!ready)return `<section class="tpl-ai tpl-ai-locked"><span class="tpl-ai-mark" aria-hidden="true">${ico('sparkles')}</span><div class="tpl-ai-copy"><strong>Design with AI</strong><small>${signedIn?(ui.status?.claudeIssue==='key-rejected'?'AI unavailable right now':'Not set up on this server'):'Sign in to unlock'}</small></div>
@@ -1719,6 +1755,12 @@ let liveRaf=0;function refreshLive(){if(liveRaf)return;liveRaf=requestAnimationF
 function onClick(ev){const a=ev.target.closest('[data-tpl-action]');if(!a)return;const act=a.dataset.tplAction,idx=Number(a.dataset.index);
  if(a.tagName==='SELECT'||a.type==='checkbox')return;
  switch(act){
+  case 'gc-pick':{const k=`${E().template.get()?.elements[idx]?.id}:${a.dataset.row}`;ui.gcPick=ui.gcPick===k?null:k;rerender();break}
+  case 'gc-set':gcSetImage(idx,Number(a.dataset.row),a.dataset.media);break;
+  case 'gc-live':gcSetImage(idx,Number(a.dataset.row),'');break;
+  case 'gc-move':{const r=Number(a.dataset.row),d=Number(a.dataset.dir);editTemplate(t=>{const e=t.elements[idx];if(!e)return;gcRows(e);const j=r+d;if(j<0||j>=e.items.length)return;for(const k of ['items','thumbs','images','looks','beats'])if(Array.isArray(e[k])&&e[k].length>Math.max(r,j))[e[k][r],e[k][j]]=[e[k][j],e[k][r]];e.edited=true},{label:'Move card row',final:true});ui.gcPick=null;rerender();break}
+  case 'gc-del':{const r=Number(a.dataset.row);editTemplate(t=>{const e=t.elements[idx];if(!e||e.items.length<2)return;gcRows(e);for(const k of ['items','thumbs','images','looks','beats'])if(Array.isArray(e[k]))e[k].splice(r,1);e.edited=true},{label:'Remove card row',final:true});ui.gcPick=null;rerender();break}
+  case 'gc-add':editTemplate(t=>{const e=t.elements[idx];if(!e||e.items.length>=3)return;gcRows(e);e.items.push('Your title here');e.thumbs.push('');e.images.push('');e.looks.push(-1);if(Array.isArray(e.beats))e.beats.push(Math.min(e.duration-.6,(e.beats.at(-1)||0)+.8));e.edited=true},{label:'Add card row',final:true});rerender();break;
   case 'apply-graphics':ev.stopPropagation();applyTemplate(a.dataset.id,{graphicsOnly:true});break;
   case 'apply':ev.stopPropagation();ui.pendingTune=a.dataset.from==='detail'&&(ui.tryAccent||ui.tryFont)?{id:a.dataset.id,accent:ui.tryAccent,font:ui.tryFont}:null;applyTemplate(a.dataset.id);break;
   case 'try-accent':ui.tryAccent=a.dataset.value===Catalog.get(document.querySelector('.tpl-detail')?.dataset.id)?.style.accent.toLowerCase()?null:a.dataset.value;refreshTry();pulseSwatch();break;
@@ -1756,11 +1798,17 @@ if(el.type==='color')el.parentElement?.style.setProperty('--c',el.value);
  if(el.matches('[data-tpl-action="toggle-claude"]')){ui.claudeOn=el.checked;return}
  if(el.matches('[data-tpl-action="add-element"]')){const type=el.value;if(!type)return;const ctx=timelineCtx(),now=E().template.playhead();editTemplate(t=>{const d=Math.min(4,Math.max(.5,ctx.duration-now));const base={type,start:Math.max(0,Math.min(now,ctx.duration-.5)),duration:type==='captions'||type==='streaks'?ctx.duration-now:d,text:{headline:'Your headline',keyword:'',glassCard:'A thought worth keeping',phoneCard:'Type something',lowerThird:'Your name',cta:'Learn more',badge:'+',quote:'Say the important thing.',counter:'',dateStamp:''}[type]||'',sub:'',items:type==='steps'?['Start','Build','Ship']:type==='chips'?['Idea','Draft']:type==='keyword'?['BOLD','LOUD']:[],emphasis:[],value:type==='counter'?10:0,behind:false,position:'center',variant:type==='captions'?'box':'minimal'};if(type==='keyword'||type==='flash')base.beats=Catalog.beatsIn({beats:[]},base.start,base.start+base.duration,.6);if(type==='captions')base.text=ctx.script?.slice(0,160)||'Your words appear here as captions';base.id=`tpl_${Date.now().toString(36)}`;t.elements.push(base);ui.selected=base.id},{label:`Add ${type}`,final:true});rerender();return}
  const sk=el.dataset.tplStyle;if(sk){editTemplate(t=>{let v;if(el.type==='checkbox')v=el.checked;else if(el.type==='range')v=Number(el.value)/100;else v=el.value;t.style[sk]=v;if(sk==='washA'){const n=parseInt(v.slice(1),16),f=x=>Math.round(x*.3).toString(16).padStart(2,'0');t.style.washB=`#${f(n>>16&255)}${f(n>>8&255)}${f(n&255)}`}},{label:'Template style',final});const out=el.parentElement?.querySelector('output');if(out)out.textContent=el.value;return}
+ if(el.matches('[data-gc-upload]')){if(final&&el.files?.[0]){const f=el.files[0];el.value='';gcUpload(Number(el.dataset.index),Number(el.dataset.row),f)}return}
+ const gk=el.dataset.gc;if(gk){const i=Number(el.dataset.index),r=Number(el.dataset.row);if(gk==='look'&&!final)return;editTemplate(t=>{const e=t.elements[i];if(!e)return;gcRows(e);if(gk==='title'){e.items[r]=el.value.trim()||e.items[r]}else if(gk==='word')e.thumbs[r]=el.value.trim();else if(gk==='look')e.looks[r]=Number(el.value);e.edited=true},{label:'Edit card row',final});return}
  const ek=el.dataset.tplEl;if(ek){const i=Number(el.dataset.index);editTemplate(t=>{const e=t.elements[i];if(!e)return;if(ek==='items'||ek==='emphasis')e[ek]=el.value.split(',').map(x=>x.trim()).filter(Boolean);else if(ek==='behind')e.behind=el.checked;else if(ek==='show'){if(el.checked)delete e.off;else e.off=true}else if(['start','duration','value'].includes(ek)){const n=Number(el.value);if(Number.isFinite(n))e[ek]=n}else e[ek]=el.value;if(ek==='text'&&e.type==='keyword'&&!e.items.length)e.items=[el.value];if(e.type==='scene')e.edited=true},{label:'Edit template element',final});
   if(final&&['start','duration','position','variant','behind'].includes(ek))rerender();return}}
 function onOver(ev){if(ev.pointerType==='touch')return;const card=ev.target.closest?.('.tpl-card');if(card&&card!==hoverAnim?.card)startHover(card)}
 function onOut(ev){const card=ev.target.closest?.('.tpl-card');if(card&&!card.contains(ev.relatedTarget))stopHover()}
-function bind(root){if(root._tplBound)return;root._tplBound=true;root.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.matches?.('[data-tpl-brief="create"]')&&!e.target.value.trim()){e.preventDefault();ui.aiOpen=false;ui.brief='';rerender();panelRoot?.querySelector('[data-tpl-action="ai-open"]')?.focus();return}if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.target.matches?.('[data-tpl-brief="create"],[data-tpl-brief="refit"]')){e.preventDefault();e.target.closest('.tpl-ai,.tpl-refit')?.querySelector('[data-tpl-action="create"],[data-tpl-action="refit"]')?.click()}});root.addEventListener('click',onClick);root.addEventListener('input',onChange);root.addEventListener('change',onChange);root.addEventListener('pointerover',onOver);root.addEventListener('pointerout',onOut);root.addEventListener('focusin',onOver);root.addEventListener('focusout',onOut)}
+function bind(root){if(root._tplBound)return;root._tplBound=true;root.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.matches?.('[data-tpl-brief="create"]')&&!e.target.value.trim()){e.preventDefault();ui.aiOpen=false;ui.brief='';rerender();panelRoot?.querySelector('[data-tpl-action="ai-open"]')?.focus();return}if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.target.matches?.('[data-tpl-brief="create"],[data-tpl-brief="refit"]')){e.preventDefault();e.target.closest('.tpl-ai,.tpl-refit')?.querySelector('[data-tpl-action="create"],[data-tpl-action="refit"]')?.click()}});root.addEventListener('click',onClick);root.addEventListener('input',onChange);root.addEventListener('change',onChange);root.addEventListener('pointerover',onOver);root.addEventListener('pointerout',onOut);root.addEventListener('focusin',onOver);root.addEventListener('focusout',onOut);
+ // drop an image on a glow card thumbnail
+ root.addEventListener('dragover',e=>{const th=e.target.closest?.('[data-gc-drop]');if(!th||![...(e.dataTransfer?.types||[])].includes('Files'))return;e.preventDefault();th.classList.add('is-drop')});
+ root.addEventListener('dragleave',e=>{const th=e.target.closest?.('[data-gc-drop]');if(th&&!th.contains(e.relatedTarget))th.classList.remove('is-drop')});
+ root.addEventListener('drop',e=>{const th=e.target.closest?.('[data-gc-drop]');if(!th)return;e.preventDefault();th.classList.remove('is-drop');const f=[...(e.dataTransfer?.files||[])].find(x=>/^image\//.test(x.type));if(f)gcUpload(Number(th.dataset.index),Number(th.dataset.row),f);else E().notify?.('Drop an image file')})}
 
 let lastConnected=null;window.addEventListener('replotre:cloud',()=>{const c=!!Cloud()?.isConnected?.();if(c!==lastConnected){lastConnected=c;rerender()}});
 /* ---------- Template captions for MP4 export ----------

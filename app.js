@@ -2552,6 +2552,8 @@ window.ReplotreEditor={ready:false,
  refreshAssets:()=>renderAssetPanel(),showIntelligence:()=>chooseTool('intelligence'),
  seekSource:(id,time)=>{let cursor=0;for(const c of state.clips){if(c.mediaId===id&&time>=c.in&&time<c.out){state.selectedClipId=c.id;seek(cursor+(time-c.in)/c.speed);renderTimeline();return}cursor+=clipDuration(c)}toast('This moment is outside the timeline. Add this scene to view it.')},
  addSourceRange:(id,start,end)=>{const media=getMedia(id);if(!media||media.kind!=='video')return;applyMutation(()=>{const c={id:uid('clip'),name:media.name,kind:'video',mediaId:id,in:Math.max(0,start),out:Math.min(media.duration,end),speed:1,volume:1,brightness:100,saturation:100};state.clips.push(c);state.selectedClipId=c.id},'Scene added to timeline')},
+ // add an image to the project's library (not the timeline) and resolve with its media id, for template graphics that show it
+ importImage:async file=>{if(!file||mediaKindOf(file)!=='image')throw Error('Choose an image file (JPG, PNG, WebP or GIF)');await importFiles([file],{library:true});const job=importJobs.find(j=>j.file===file);if(!job)throw Error('Couldn’t add that image');while(!['done','error','cancelled'].includes(job.status))await new Promise(r=>setTimeout(r,200));if(job.status!=='done'||!job.media)throw Error(job.error||'Couldn’t upload that image');return job.media.id},
  notify:toast,closeModal,checkAI,saveLocal:saveState,downloadProject,defaultData:()=>JSON.parse(snapshot()),
  redraw:()=>{lastPreviewKey='';drawPreview()},fx:fxApi,
  template:{
