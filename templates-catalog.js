@@ -31,7 +31,7 @@ const THEME_RECIPES={
   captions:{design:'label',position:'lower',maxWords:4},
   scenes:{title:{dur:3.6,within:9,kind:/^(effect|rule|law|method|principle|trick|secret|paradox|bias|mistake|problem|hack|system|framework|theory|test|habit|technique|strategy|formula|myth|truth|lesson|reason|way|mindset)$/i},
    strips:{tail:1.8,maxGap:1.6},doodle:{dur:2.6,max:2},outline:{dur:2.2,max:2,power:/^(charismatic|confident|powerful|attractive|successful|famous|rich|viral|million|millions|billion|best|secret|important|genius|smart|intelligent|beautiful|strong|perfect|huge|massive|incredible|amazing)$/i},
-   tear:{dur:.7,max:2,pivot:/^(but|so|however|now|instead|actually|okay|ok|lekin|toh|par)$/i}}},
+   tear:{dur:.95,max:2,pivot:/^(but|so|however|now|instead|actually|okay|ok|lekin|toh|par)$/i}}},
  'lavender-editorial':{version:1,
   palette:{violet:'#8b5cf6',violetDeep:'#6d3ef0',lilac:'#c9b8ff',paper:'#fbfaff',ink:'#1d1a24',charcoal:'#17161b'},
   type:{caption:'sans',display:'sans'},

@@ -651,33 +651,67 @@ function headTop(info){const cut=info.cut;if(!cut)return null;const key=`${info.
  const G=40,H2=72;let k=headTop.cv;if(!k){k=headTop.cv=document.createElement('canvas');k.width=G;k.height=H2}const x=k.getContext('2d',{willReadFrequently:true});x.clearRect(0,0,G,H2);x.drawImage(cut,0,0,G,H2);
  const d=x.getImageData(0,0,G,H2).data;let v=null;for(let y=0;y<H2&&!v;y++){let n=0,sx=0;for(let i=Math.floor(G*.15);i<G*.85;i++){const a=d[(y*G+i)*4+3];if(a>140){n++;sx+=i}}if(n>=3)v={x:(sx/n+.5)/G*info.w,y:y/H2*info.h}}
  headProbe={key,v};return v}
+// a torn paper edge profile: big irregular chunks plus fine fibre jitter (seeded, 0..1 across the width)
+const tearCache=new Map();
+function tearProfile(seed,n=90){let p=tearCache.get(seed);if(p)return p;let sd=seed*7919+13;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};p=[];let u=0,lvl=(rnd()-.5)*2;
+ while(u<=1.0001){const len=.04+rnd()*.1,next=(rnd()-.5)*2;const steps=Math.max(2,Math.round(len*n));for(let i=0;i<steps&&u<=1.0001;i++){const f=i/steps;p.push([u,lvl+(next-lvl)*f*f*(3-2*f)+(rnd()-.5)*.35]);u+=1/n}lvl=next}
+ tearCache.set(seed,p);return p}
+// a band of dark crumpled paper hanging from the top, its torn bottom edge at edgeY(u) (u = 0..1 across the frame)
+function drawRipBand(c,w,h,edgeY,amp,seed,tone=28){const prof=tearProfile(seed),pts=prof.map(([u,v])=>[u*w,edgeY(u)+v*amp]),tex=paperTexture(w,h,tone);
+ c.save();c.beginPath();c.moveTo(-2,-2);pts.forEach(([x,y])=>c.lineTo(x,y));c.lineTo(w+2,-2);c.closePath();c.shadowColor='rgba(0,0,0,.6)';c.shadowBlur=amp*2.2;c.shadowOffsetY=amp*.7;c.fillStyle='#1c1c1c';c.fill();c.shadowColor='transparent';
+ c.clip();c.drawImage(tex,0,0,w,h);c.restore();
+ // the torn fringe: a ragged strip of lighter paper fibres just under the edge
+ c.save();c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));for(let i=pts.length-1;i>=0;i--){const [x,y]=pts[i];c.lineTo(x,y+amp*(.35+.45*Math.abs(Math.sin(i*1.31+seed))))}c.closePath();c.fillStyle='rgba(226,222,212,.9)';c.fill();
+ c.strokeStyle='rgba(255,255,255,.5)';c.lineWidth=Math.max(1,amp*.08);c.beginPath();pts.forEach(([x,y],i)=>{const o=amp*(.5+.4*Math.sin(i*2.7+seed*3));i?c.lineTo(x,y+o):c.moveTo(x,y+o)});c.stroke();c.restore()}
+// newspaper print (columns of text lines and a few headline letters), used on crumpled paper pieces
+const newsprintCv={};
+function newsprint(ink='#000'){if(newsprintCv[ink])return newsprintCv[ink];const cv=document.createElement('canvas');cv.width=cv.height=512;const c=cv.getContext('2d');let sd=3;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+ c.fillStyle=ink;for(let col=0;col<4;col++){const x0=12+col*126;let y=14;while(y<500){if(rnd()<.025){c.font=`700 ${16+rnd()*10|0}px Georgia,serif`;c.fillText(['THE','NEWS','DAILY','TIMES','OF'][rnd()*5|0],x0,y+18);y+=26;continue}
+  const lw=90+rnd()*24;c.globalAlpha=.5+rnd()*.5;c.fillRect(x0,y,lw*(rnd()<.15?.5:1),2);c.globalAlpha=1;y+=6}}newsprintCv[ink]=cv;return cv}
+// one crumpled sheet: an irregular polygon with faceted shading, creases and newsprint
+function drawCrumple(c,R,seed,light){let sd=seed*48271+11;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};const M=11,vs=[];for(let i=0;i<M;i++){const a=i/M*Math.PI*2+(rnd()-.5)*.4,r=R*(.62+rnd()*.42);vs.push([Math.cos(a)*r,Math.sin(a)*r])}
+ const cx=(rnd()-.5)*R*.3,cy=(rnd()-.5)*R*.3,base=light?218:44;c.save();c.beginPath();vs.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=R*.12;c.shadowOffsetY=R*.04;c.fillStyle=`rgb(${base},${base},${base})`;c.fill();c.shadowColor='transparent';c.clip();
+ for(let i=0;i<M;i++){const a=vs[i],b=vs[(i+1)%M],m=[(a[0]+b[0])/2*(.55+rnd()*.3),(a[1]+b[1])/2*(.55+rnd()*.3)],v=base+(rnd()-.5)*(light?50:46);
+  [[a,m],[m,b]].forEach(([p1,p2])=>{const vv=Math.max(0,Math.min(255,v+(rnd()-.5)*24));c.fillStyle=`rgb(${vv|0},${vv|0},${vv|0})`;c.beginPath();c.moveTo(cx,cy);c.lineTo(...p1);c.lineTo(...p2);c.closePath();c.fill()})}
+ c.globalAlpha=light?.38:.1;c.globalCompositeOperation=light?'multiply':'screen';const np2=newsprint(light?'#000':'#fff'),tile=R*1.1;for(let ty=-R;ty<R;ty+=tile)for(let tx=-R;tx<R;tx+=tile)c.drawImage(np2,tx,ty,tile,tile);c.globalCompositeOperation='source-over';c.globalAlpha=1;
+ c.lineWidth=Math.max(1,R*.012);for(let i=0;i<M;i+=2){c.strokeStyle=light?'rgba(0,0,0,.18)':'rgba(255,255,255,.14)';c.beginPath();c.moveTo(cx,cy);c.lineTo(vs[i][0]*.95,vs[i][1]*.95);c.stroke()}c.restore();
+ if(!light){c.save();c.strokeStyle='rgba(225,222,214,.55)';c.lineWidth=Math.max(1,R*.018);c.beginPath();vs.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.stroke();c.restore()}}
+const bandMemo=new Map();// a title's band height, decided once from where the speaker's head first shows
 function typeLetters(c,txt,x,y,k,spacing=0){// letters appear one after another; returns the width
  let cx=x;const chars=[...txt],n=chars.length;chars.forEach((ch,i)=>{if(i<Math.floor(k*n+1e-6))c.fillText(ch,cx,y);cx+=c.measureText(ch).width+spacing});return cx-x}
 function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),seed=[...String(e.id||e.kind)].reduce((a,ch)=>a*31+ch.charCodeAt(0)>>>0,5);
  const rnd=k=>{const x=Math.sin(seed*.001+k*12.9898)*43758.5453;return x-Math.floor(x)},gold=P.gold||'#c99a2e';
- if(e.kind==='ptitle'){// torn dark paper drops over the top of the frame; the title's letters fly in from all around and lock into place
-  const IN=.35,OUT=.4,inK=easeOut(clamp(t/IN)),outK=easeInOut(clamp((t-(D-OUT))/OUT)),bandY=h*.4*(inK-outK*1.05);if(bandY<=-h*.02)return;
-  c.save();c.translate(0,0);drawTornBand(c,w,bandY,S*.018,seed%97);
+ if(e.kind==='ptitle'){// torn dark paper rips down over the top of the frame (left to right); a halo spins in over the speaker's head and the
+  // title's letters orbit around it in depth before landing in their rows; the key word gets a gold block wiped in behind it
+  const OUT=.42,outK=clamp((t-(D-OUT))/OUT),hd=headTop(info);
+  let bandH=bandMemo.get(e.id);if(bandH==null){bandH=hd?clamp(hd.y+S*.05,h*.3,h*.44):h*.4;if(hd||t>.6){bandMemo.set(e.id,bandH);if(bandMemo.size>40)bandMemo.delete(bandMemo.keys().next().value)}}
+  const amp=S*.03,edge=u=>{const pin=clamp((t-u*.16)/.32),din=pin<1?1-Math.pow(1-pin,3)*Math.cos(pin*3.2)*(1-pin*.2):1,pout=clamp((outK*1.25)-(1-u)*.25);return bandH*din*(1-easeInOut(pout))+(1-din)*-amp*2-easeInOut(pout)*amp*3};
+  if(edge(0)<-amp*2&&edge(1)<-amp*2)return;
+  c.save();drawRipBand(c,w,h,edge,amp,seed%997+3);
   const words=String(e.text||'').trim().split(/\s+/).filter(Boolean);if(!words.length){c.restore();return}
   let top='',mid='',bot='';if(words.length===1)mid=words[0];else if(/^the$/i.test(words[0])){top=words[0];mid=words[1]||'';bot=words.slice(2).join(' ')}else if(words.length===2){mid=words[0];bot=words[1]}else{let li=1;words.forEach((x,i)=>{if(x.length>words[li].length)li=i});top=words.slice(0,li).join(' ');mid=words[li];bot=words.slice(li+1).join(' ')}
-  const small=S*.058,bigF=S*.14,serif=FONT_STACK.serif,cx=w/2,baseY=bandY-h*.4;
-  const lines=[];if(top)lines.push({txt:top.toUpperCase(),size:small,sp:small*.42,y:h*.075,weight:500});lines.push({txt:mid.toUpperCase(),size:bigF,sp:bigF*.04,y:h*.075+(top?small*1.55:0)+bigF*.55,weight:800,box:true});
-  if(bot)lines.push({txt:bot.toUpperCase(),size:small,sp:small*.42,y:lines.at(-1).y+bigF*.55+small*.95,weight:500});
-  // fit the widest line
-  let fit=1;for(const L of lines){c.font=`${L.weight} ${Math.round(L.size)}px ${serif}`;const tw=[...L.txt].reduce((a,ch)=>a+c.measureText(ch).width+L.sp,0)-L.sp;fit=Math.min(fit,w*.84/Math.max(1,tw+(L.box?L.size*.4:0)))}
+  const small=S*.058,bigF=S*.14,serif=FONT_STACK.serif,cx=w/2,top0=Math.max(h*.04,bandH*.16);
+  const lines=[];if(top)lines.push({txt:top.toUpperCase(),size:small,sp:small*.42,y:top0,weight:500,ord:1});lines.push({txt:mid.toUpperCase(),size:bigF,sp:bigF*.04,y:top0+(top?small*1.55:0)+bigF*.55,weight:800,box:true,ord:0});
+  if(bot)lines.push({txt:bot.toUpperCase(),size:small,sp:small*.42,y:lines.at(-1).y+bigF*.55+small*.95,weight:500,ord:2});
+  let fit=1;for(const L of lines){c.font=`${L.weight} ${Math.round(L.size)}px ${serif}`;const tw=[...L.txt].reduce((a2,ch)=>a2+c.measureText(ch).width+L.sp,0)-L.sp;fit=Math.min(fit,w*.84/Math.max(1,tw+(L.box?L.size*.4:0)))}
+  // the halo: over the head when the cutout finds one, else just under the torn edge
+  const hx=hd?hd.x:w/2,hy=(hd?hd.y-S*.035:bandH+h*.04)+Math.sin(info.time*2.2)*S*.006;
   // keep the title clear of the halo over a tall speaker: lift it, then shrink it if it still won't fit
-  const hd0=headTop(info);if(hd0){const limit=hd0.y-S*.1,bottom=L=>L.y+L.size*fit*.6;let over=bottom(lines.at(-1))-limit;if(over>0){const lift=Math.min(over,lines[0].y-h*.03);lines.forEach(L=>L.y-=lift);over-=lift;
+  {const limit=hy-S*.07,bottom=L=>L.y+L.size*fit*.6;let over=bottom(lines.at(-1))-limit;if(over>0){const lift=Math.min(over,lines[0].y-h*.03);lines.forEach(L=>L.y-=lift);over-=lift;
    if(over>0){const span=bottom(lines.at(-1))-lines[0].y,k2=Math.max(.6,(span-over)/span);fit*=k2;const y0=lines[0].y;lines.forEach(L=>L.y=y0+(L.y-y0)*k2)}}}
-  c.textBaseline='middle';c.textAlign='left';let li=0;
-  for(const L of lines){const size=L.size*fit,sp=L.sp*fit;c.font=`${L.weight} ${Math.round(size)}px ${serif}`;const chars=[...L.txt],ws=chars.map(ch=>c.measureText(ch).width),tw=ws.reduce((a,b)=>a+b+sp,0)-sp,x0=cx-tw/2,y=baseY+L.y*(1)+h*.4*0+L.y*0;
-   const yy=bandY-h*.4+L.y+h*.0;
-   if(L.box){const bk=easeOut(clamp((t-.42)/.3))*(1-outK);if(bk>0){c.fillStyle=gold;const pw=size*.22,bx=x0-pw,bw2=(tw+pw*2)*bk;c.fillRect(bx,yy-size*.56,bw2,size*1.08)}}
-   let x=x0;chars.forEach((ch,i)=>{const n=li*7+i,st=.12+n*.025,k=easeBack(clamp((t-st)/.45)),ang=rnd(n)*Math.PI*2,rad=S*(.3+rnd(n+50)*.25),fx=cx+Math.cos(ang)*rad,fy=bandY*.5+Math.sin(ang)*rad*.6,
-     ox=x+ws[i]/2,px2=fx+(ox-fx)*k,py2=fy+(yy-fy)*k,rot=(rnd(n+90)-.5)*3.2*(1-clamp(k));const sc2=.6+.4*clamp(k);
-    if(t>st){c.save();c.globalAlpha*=clamp((t-st)/.12)*(1-outK);c.translate(px2,py2);c.rotate(rot);c.scale(sc2,sc2);c.fillStyle='#f3efe6';c.textAlign='center';c.fillText(ch,0,0);c.restore()}x+=ws[i]+sp});li++}
-  // a glowing halo just below the torn edge, over the speaker's head
-  const hk=easeOut(clamp((t-.55)/.35))*(1-clamp((t-(D-OUT-.25))/.3)),hd=headTop(info);if(hk>0){const hy=(hd?hd.y-S*.035:bandY+h*.045)+Math.sin(info.time*2.2)*S*.006,rx=S*.2*(.7+.3*hk),ry=S*.03,hx=hd?hd.x:w/2;c.save();c.globalAlpha*=hk;
-   c.strokeStyle='#fffdf5';c.lineWidth=S*.011;c.shadowColor='rgba(255,250,225,.95)';c.shadowBlur=S*.035;c.beginPath();c.ellipse(hx,hy,rx,ry,0,0,7);c.stroke();c.shadowBlur=S*.012;c.lineWidth=S*.005;c.strokeStyle='#ffffff';c.stroke();c.restore()}
+  // letters: they appear on an elliptical orbit around the halo (nearer ones larger and brighter), then land in order: key word first
+  const glyphs=[];for(const L of lines){const size=L.size*fit,sp=L.sp*fit;c.font=`${L.weight} ${Math.round(size)}px ${serif}`;const chars=[...L.txt],ws=chars.map(ch=>c.measureText(ch).width),tw=ws.reduce((a2,b2)=>a2+b2+sp,0)-sp;let x=cx-tw/2;
+   chars.forEach((ch,i)=>{if(ch!==' ')glyphs.push({ch,font:c.font,x:x+ws[i]/2,y:L.y,ord:L.ord,i,box:L.box,size});x+=ws[i]+sp});L.tw=tw;L.size2=size}
+  glyphs.sort((p,q)=>p.ord-q.ord||p.i-q.i);const N=glyphs.length,ocx=hx,ocy=hy-S*.13,Rx=S*.34,Ry=S*.1;
+  const boxL=lines.find(L=>L.box),boxAt=.62+glyphs.filter(g=>g.box).length*.028+.18,bk=easeOut(clamp((t-boxAt)/.28))*(1-outK);
+  if(bk>0&&boxL){const pw=boxL.size2*.22,bx=cx-boxL.tw/2-pw;c.fillStyle=gold;c.fillRect(bx,boxL.y-boxL.size2*.56,(boxL.tw+pw*2)*bk,boxL.size2*1.08)}
+  c.textBaseline='middle';c.textAlign='center';
+  glyphs.forEach((g,n)=>{const born=.28+n*.012;if(t<born)return;const th=n/N*Math.PI*2+t*3.6,depth=Math.sin(th),ox=ocx+Math.cos(th)*Rx,oy=ocy+depth*Ry,land=easeInOut(clamp((t-(.62+n*.028))/.42));
+   const x=ox+(g.x-ox)*land,y=oy+(g.y-oy)*land,sc=(.62+.22*(depth+1))*(1-land)+land,rot=(th+Math.PI/2)*(1-land)*.35;
+   c.save();c.globalAlpha*=clamp((t-born)/.15)*((.55+.45*(depth+1)/2)*(1-land)+land)*(1-outK);c.font=g.font;c.translate(x,y);c.rotate(rot);c.scale(sc,sc);c.fillStyle='#f3efe6';c.fillText(g.ch,0,0);c.restore()});
+  // the halo spins in like a ring tossed onto the head, settles flat and glows
+  const sp2=clamp((t-.4)/.6),hk=clamp((t-.4)/.12)*(1-clamp((t-(D-OUT-.2))/.3));if(hk>0){const tilt=1-easeOut(sp2),rx=S*.2*(.45+.55*easeOut(sp2)),ry=S*.03+(rx-S*.03)*tilt*Math.abs(Math.cos(sp2*Math.PI*2.5)),rot=tilt*.7*Math.sin(sp2*Math.PI*3);
+   c.save();c.globalAlpha*=hk;c.strokeStyle='#fffdf5';c.lineWidth=S*.011;c.shadowColor='rgba(255,250,225,.95)';c.shadowBlur=S*.035;c.beginPath();c.ellipse(hx,hy-tilt*S*.05,rx,ry,rot,0,7);c.stroke();c.shadowBlur=S*.012;c.lineWidth=S*.005;c.strokeStyle='#ffffff';c.stroke();c.restore()}
   c.restore();return}
  if(e.kind==='pstrips'){// white paper strips with typewriter words, each pops in when said and types itself; they stack beside the speaker
   const items=(e.items||[]).slice(0,4);if(!items.length)return;const OUT=.3,outK=clamp((t-(D-OUT))/OUT),fs=S*.052,mono=FONT_STACK.mono;
@@ -710,12 +744,13 @@ function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),s
   for(let i=0;i<12;i++){const a=i/12*Math.PI*2,j=1+((Math.sin(boil*3.1+i)*.5+.5)*.35);r.drawImage(cut,Math.cos(a)*R2*j,Math.sin(a)*R2*j)}
   r.globalCompositeOperation='destination-out';r.drawImage(cut,0,0);r.globalCompositeOperation='source-in';r.fillStyle='#ffffff';r.fillRect(0,0,W2,H2);r.globalCompositeOperation='source-over';
   c.save();c.globalAlpha*=k;c.shadowColor='rgba(255,255,255,.6)';c.shadowBlur=S*.012;c.drawImage(ring,0,0,w,h);c.restore();return}
- if(e.kind==='ptear'){// a torn sheet of black paper rips across the frame, right to left
-  const k=easeInOut(clamp(t/D)),pw=w*1.5,x=w-k*(w+pw),tex=paperTexture(w,h,18),amp=S*.03;
-  c.save();c.beginPath();const ptsT=[],ptsB=[];for(let i=0;i<=16;i++){const yy=h*i/16;ptsT.push([x+(rnd(i)-.5)*amp*2.2,yy]);ptsB.push([x+pw+(rnd(i+30)-.5)*amp*2.2,yy])}
-  c.moveTo(...ptsT[0]);ptsT.forEach(p=>c.lineTo(...p));for(let i=ptsB.length-1;i>=0;i--)c.lineTo(...ptsB[i]);c.closePath();c.shadowColor='rgba(0,0,0,.6)';c.shadowBlur=amp*2;c.fillStyle='#121212';c.fill();c.shadowColor='transparent';
-  c.save();c.clip();c.drawImage(tex,x,0,pw,h);c.restore();
-  c.strokeStyle='rgba(230,228,220,.75)';c.lineWidth=Math.max(1,amp*.18);[ptsT,ptsB].forEach(pp=>{c.beginPath();pp.forEach(([px,py],i)=>i?c.lineTo(px+amp*.15*Math.sin(i*2.1),py):c.moveTo(px,py));c.stroke()});
+ if(e.kind==='ptear'){// crumpled paper bursts in from the left: sheets unfold and spin as they fly in until they cover the frame, then carry on off to the right
+  const T=clamp(t/D),N=8,big=Math.max(w,h);c.save();
+  const cover=clamp((T-.38)/.1)*(1-clamp((T-.62)/.1));if(cover>0){c.globalAlpha=cover;c.drawImage(paperTexture(w,h,22),0,0,w,h);c.globalAlpha=1}
+  for(let j=0;j<N;j++){const a0=j*.045,p=clamp((T-a0)/.42),q=clamp((T-.6-j*.025)/.34);if(p<=0||q>=1)continue;const pe=1-Math.pow(1-p,3),qe=q*q;
+   const sx=-w*(.25+rnd(j)*.3),sy=h*(.15+rnd(j+20)*.7),ex=w*(.12+((j*.37)%1)*.76),ey=h*((j+.5)/N)+(rnd(j+40)-.5)*h*.08;
+   const x=sx+(ex-sx)*pe+qe*w*1.5,y=sy+(ey-sy)*pe-qe*h*.1*(rnd(j+60)-.5),R=big*(.1+.22*pe)*(1+.2*rnd(j+80)),rot=(rnd(j+5)-.5)*2.4*(1-pe)+(rnd(j+7)-.5)*.5+qe*(rnd(j+9)-.5)*1.5;
+   c.save();c.translate(x,y);c.rotate(rot);c.scale(1,.75+.25*pe);drawCrumple(c,R,seed+j*31,j%4===2);c.restore()}
   c.restore();return}
 }
 let introCover={at:-1,k:0};// how much of the frame the intro's white wipe covers right now (captions fade under it)
