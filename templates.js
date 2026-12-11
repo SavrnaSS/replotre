@@ -651,7 +651,7 @@ let introCover={at:-1,k:0};// how much of the frame the intro's white wipe cover
 R.scene=function(c,e,lt,info){if(e.off)return;const {w,h}=info,P=THEME_PAL(e.theme),D=e.duration,t=lt;
  if(e.kind==='intro'){introCover={at:info.time,k:0};// opening: a tight violet duotone of the speaker with white light sweeps, a curved white wipe with a lavender ring,
   // then a cut to full colour that eases out from a close zoom with motion blur. Captions keep playing on top.
-  const k=D/1.25,T=t/k,src=info.src&&info.geom?info.src:null,cx=w*.5,cy=h*.46,deep=P.violetDeep||'#6d28d9';if(T>=1.25)return;
+  const k=Math.max(D,1.25)/1.25,T=t/k,src=info.src&&info.geom?info.src:null,cx=w*.5,cy=h*.46,deep=P.violetDeep||'#6d28d9';if(T>=1.25)return;
   const vid=(z,al=1)=>{if(!src)return;c.save();c.globalAlpha*=al;c.translate(cx,cy);c.scale(z,z);c.translate(-cx,-cy);try{drawGeom(c,src,info.geom)}catch{}c.restore()};
   const band=(y0,y1,tilt,al,soft)=>{c.save();c.globalAlpha*=al;const g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(soft,'rgba(255,255,255,1)');g.addColorStop(1,'rgba(255,255,255,1)');
    c.fillStyle=g;c.beginPath();c.moveTo(-w*.1,y0+tilt);c.quadraticCurveTo(w*.5,y0-tilt*.6,w*1.1,y0-tilt);c.lineTo(w*1.1,y1+h);c.lineTo(-w*.1,y1+h);c.closePath();c.fill();
@@ -709,7 +709,9 @@ const easeInOut=t=>{t=clamp(t);return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2};
 {const draw=R.captions;R.captions=function(c,e,lt,info){if(e.off)return;if(info.template?.elements?.some(x=>x.type==='scene'&&!x.off&&CAPTION_QUIET.has(x.kind)&&info.time>=x.start+(x.kind==='emph'?0:.3)&&info.time<x.start+x.duration-(x.kind==='emph'?0:.35)))return;const dx=Number.isFinite(e.x)&&Math.abs(e.x-.5)>1e-3,sc=Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3;if(!dx&&!sc)return draw.call(this,c,e,lt,info);c.save();if(dx)c.translate((e.x-.5)*info.w,0);if(sc){const cx=info.w/2,cy=posY(e)*info.h;c.translate(cx,cy);c.scale(e.scale,e.scale);c.translate(-cx,-cy)}try{return draw.call(this,c,e,lt,info)}finally{c.restore()}}}
 /* ---------- Frame composition ---------- */
 const BEHIND_OK=new Set(['headline','keyword','glassCard','phoneCard']);
-function active(t,info){return t.elements.filter(e=>info.time>=e.start&&info.time<e.start+e.duration)}
+// an intro saved before the full opening existed (0.55s) still plays its whole 1.25s sequence
+const spanOf=e=>e.kind==='intro'?Math.max(e.duration,1.25):e.duration;
+function active(t,info){return t.elements.filter(e=>info.time>=e.start&&info.time<e.start+spanOf(e))}
 const hiddenCache=new Map();
 /** Fraction of the element's text band covered by the person; decided once per element so text never flickers between layers. */
 function tooHidden(e,cut,info){const key=`${templateRevision}:${e.id}:${e.start}:${e.position}`;if(hiddenCache.has(key))return hiddenCache.get(key);
@@ -781,7 +783,7 @@ function drawOver(c,info){const t=info.template;if(!t)return;const s=t.style,{w,
  for(const e of active(t,info))if(e.type==='flash')R.flash(c,e,info.time-e.start,info);
  drawScanlines(c,s,w,h);drawGrain(c,s,w,h,info.time,info.playing||info.exporting);drawLetterbox(c,s,w,h,info.time);c.restore()}
 /** A key that changes whenever the template layer would paint differently (used by the preview's paint cache). */
-function frameKey(info){const t=info.template;if(!t)return '';const animated=t.elements.some(e=>info.time>=e.start-.05&&info.time<e.start+e.duration+.05)||t.style.grain>0||t.style.flicker||t.style.leak>0;return `${templateRevision}:${Seg.version}:${animated?Math.round(info.time*60):'s'}`}
+function frameKey(info){const t=info.template;if(!t)return '';const animated=t.elements.some(e=>info.time>=e.start-.05&&info.time<e.start+spanOf(e)+.05)||t.style.grain>0||t.style.flicker||t.style.leak>0;return `${templateRevision}:${Seg.version}:${animated?Math.round(info.time*60):'s'}`}
 let templateRevision=0;
 
 /* ---------- Thumbnails & previews (real renderer over a stand-in subject) ---------- */
