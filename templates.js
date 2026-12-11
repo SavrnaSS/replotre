@@ -32,14 +32,16 @@ function wrap(c,text,maxW,maxLines=3){const out=[];for(const para of String(text
 const cleanWord=w=>String(w).toLowerCase().replace(/[^a-z0-9'’-]/g,'');
 
 /* ---------- On-device subject segmentation (MediaPipe selfie segmenter, vendored) ---------- */
-const Seg={status:'idle',segmenter:null,mask:null,maskCtx:null,tmp:null,tmpCtx:null,key:'',lastTs:0,lastRun:0,version:0,error:'',listeners:new Set()};
+const Seg={status:'idle',segmenter:null,mask:null,maskCtx:null,tmp:null,tmpCtx:null,key:'',lastTs:0,lastRun:0,version:0,seen:false,error:'',listeners:new Set()};
 async function loadSegmenter(){
  if(Seg.status!=='idle')return;Seg.status='loading';notifySeg();
  try{
   const vision=await import('/vendor/mediapipe/vision_bundle.mjs');
   const files=await vision.FilesetResolver.forVisionTasks('/vendor/mediapipe/wasm');
   const opts=delegate=>({baseOptions:{modelAssetPath:'/vendor/mediapipe/selfie_segmenter.tflite',delegate},runningMode:'VIDEO',outputCategoryMask:false,outputConfidenceMasks:true});
-  try{Seg.segmenter=await vision.ImageSegmenter.createFromOptions(files,opts('GPU'))}catch{Seg.segmenter=await vision.ImageSegmenter.createFromOptions(files,opts('CPU'))}
+  // WebKit's GPU path tends to hand back empty masks, so Safari runs the (small) selfie model on the CPU
+  const webkit=/^((?!chrome|chromium|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent||'');
+  try{if(webkit)throw 0;Seg.segmenter=await vision.ImageSegmenter.createFromOptions(files,opts('GPU'))}catch{Seg.segmenter=await vision.ImageSegmenter.createFromOptions(files,opts('CPU'))}
   Seg.status='ready';
  }catch(e){console.warn('Subject segmentation unavailable',e);Seg.status='failed';Seg.error=String(e?.message||e)}
  notifySeg();E()?.redraw?.();
@@ -579,7 +581,7 @@ function probeHead(cut,info){
  const x0=Math.round(PW*.2),x1=Math.round(PW*.8),need=Math.max(4,Math.round((x1-x0)*.13));// head-wide, so a raised arm or hat brim doesn't count
  const tx0=Math.round(PW*.06),tx1=Math.round(PW*.94),rows=new Float32Array(PH);let top=null;// rows: share of the text's width the person covers
  for(let y=0;y<PH;y++){let n=0,m=0;for(let x=tx0;x<tx1;x++)if(d[(y*PW+x)*4+3]>140){m++;if(x>=x0&&x<x1)n++}rows[y]=m/(tx1-tx0);if(top==null&&n>=need)top=y/PH*info.h}
- let peak=0;for(let y=0;y<PH;y++)if(rows[y]>peak)peak=rows[y];lastPersonPeak=peak;
+ let peak=0;for(let y=0;y<PH;y++)if(rows[y]>peak)peak=rows[y];lastPersonPeak=peak;if(peak>.12)Seg.seen=true;
  return top==null||top>=info.h*.72?null:{top,rows}}
 /** Share of a horizontal band [y0,y1] (canvas px) the person covers, from the last probe. */
 function bandCover(rows,y0,y1,h){const n=rows.length,a=Math.max(0,Math.floor(y0/h*n)),b=Math.min(n-1,Math.ceil(y1/h*n));let s=0,k=0;for(let i=a;i<=b;i++){s+=rows[i];k++}return k?s/k:0}
@@ -616,7 +618,8 @@ function drawUnder(c,info){
  info.personPeak=null;const big=depth?els.filter(e=>e.behind&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero')):[],head=big.length?headY(cut,info):null;
  const mode=e=>head?depthMode(e,head,info):null;
  // a hero word only plays while a person is on screen: on a cut to a screen recording or b-roll it steps aside
- const noPerson=e=>e.kind==='hero'&&depth&&!head&&info.personPeak!=null&&info.personPeak<.04;
+ // only once the cutout has proven it finds people here (some browsers return empty masks): otherwise the word stays
+ const noPerson=e=>e.kind==='hero'&&depth&&!head&&Seg.seen&&info.personPeak!=null&&info.personPeak<.04;
  const behind=depth?els.filter(e=>e.behind&&(BEHIND_OK.has(e.type)||e.type==='scene'&&e.kind==='hero'&&!e.off)&&((e.type!=='headline'&&e.type!=='keyword')||(head?mode(e)==='behind':!tooHidden(e,cut,info)))):[];
  for(const e of behind){info.headY=head&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero')?head.y:null;info.behindPass=true;R[e.type]?.(c,e,info.time-e.start,info)}info.headY=null;info.behindPass=false;
  if(depth&&(behind.length||s.backdrop>.01)){c.save();c.globalAlpha=clamp(1-(info.fade||0));c.drawImage(cut,0,0);c.restore()}
