@@ -277,7 +277,7 @@ function captionTrack(tpl,ctx){const D=ctx.duration,R=tpl.theme&&THEME_RECIPES[t
 function bindArchive(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[],D=ctx.duration,out=[],busy=[];if(!W.length)return out;
  const raw=w=>String(w||'').replace(/^["“'(]+|[.,!?;:"”')]+$/g,''),ends=w=>/[.!?]$/.test(w||''),comma=w=>/[,;]$/.test(w||''),strong=w=>{const c=cleanW(w);return c.length>=3&&!STOP.has(c)};
  const item=w=>{const c=cleanW(w);return c.length>=3&&!/^(the|and|but|you|your|this|that|with|for|are|was|were|have|has|had|they|them|its|our|out|can|not|all|any|just|like|very|really|also|then|than|who|what|when|why|how|she|her|his|him|hai|hain|aur|toh)$/.test(c)};
- const room=(a,b,gap=.35)=>busy.every(([x,y])=>b+gap<=x||a>=y+gap),take=(a,b)=>busy.push([a,b]);
+ const room=(a,b,gap=.35)=>busy.every(([x,y])=>b+gap<=x||a>=y+gap||(Math.abs(a-y)<1e-6&&out.some(e=>e.kind==='ptitle'&&Math.abs(e.start+e.duration-a)<1e-6))),take=(a,b)=>busy.push([a,b]);
  // 1. the title: the idea the video is about ("the halo effect"), else a name said early, else the first strong words
  {let k=-1,len=0;for(let i=0;i<W.length&&W[i].t<S.title.within;i++){const c=cleanW(W[i].w);if(S.title.kind.test(c)&&i>0&&strong(W[i-1].w)){k=cleanW(W[i-2]?.w)==='the'?i-2:i-1;len=i-k+1;break}}
   if(k<0)for(let i=1;i<W.length&&W[i].t<S.title.within;i++){const r=raw(W[i].w);if(/^[A-Z][a-z]+/.test(r)&&!ends(W[i-1].w)&&cleanW(r)!=='i'){k=i;len=1;if(W[i+1]&&/^[A-Z][a-z]+/.test(raw(W[i+1].w)))len=2;break}}
@@ -296,8 +296,15 @@ function bindArchive(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[
   // their head on a word like "positive" and the list types itself beside them; the footage punches back in after the last item
   let hosted=false;if(best&&listFound){const f=best[0],l=best.at(-1);let st=f;while(st>0&&!ends(W[st-1].w)&&W[f].t-W[st-1].t<=S.collage.lead)st--;
    let a=Math.max(0,Math.min(W[st].t-.1,W[f].t-1.4));const b=Math.min(D,W[l].t+S.collage.tail);for(const [x,y] of busy)if(y>a-.35&&x<W[f].t)a=Math.max(a,y+.35);
+   const tl=out.find(e=>e.kind==='ptitle'),te=tl?tl.start+tl.duration:-9;if(a-te>=0&&a-te<=1.2)a=te;// right after the title: its paper covers the frame and the collage takes over
    if(b-a>=3&&W[f].t-a>=1&&room(a,b)){let cue=-1;for(let i=st;i<f;i++)if(W[i].t>=a+.6&&S.collage.halo.test(cleanW(W[i].w))){cue=W[i].t-a;break}if(cue<0)cue=Math.max(.8,W[f].t-a-.7);
     out.push(el('scene',a,b-a,{kind:'pcollage',theme:id,behind:true,value:round(cue),items:best.map(i=>raw(W[i].w).toLowerCase()).slice(0,4),beats:best.map(i=>round(W[i].t-a)).slice(0,4)}));take(a,b);hosted=true}}
+  // no list: the collage still comes once, straight after the title, on the next thing said, with its key words on the strips
+  if(!hosted){const tl=out.find(e=>e.kind==='ptitle'),a=tl?tl.start+tl.duration:(W.find(x=>x.t>=3)||{}).t;if(a!=null&&a<D-4){let j=W.findIndex(x=>x.t>=a),b=a;let sent=0;
+    for(let i=Math.max(0,j);i<W.length&&W[i].t<a+6;i++){b=W[i].t+W[i].d;if(ends(W[i].w)&&W[i].t>=a+3.2&&++sent)break}b=Math.min(D,Math.max(a+3.6,b+.5),a+6);
+    const pick=[],seen=new Set();for(let i=Math.max(0,j);i<W.length&&W[i].t<b-.9;i++){const c=cleanW(W[i].w);if(W[i].t<a+1.6||!strong(W[i].w)||c.length<4||seen.has(c))continue;seen.add(c);pick.push(i);if(pick.length>=3)break}
+    if(b-a>=3.4&&room(a,b)){let cue=-1;for(let i=Math.max(0,j);i<W.length&&W[i].t<b-1;i++)if(W[i].t>=a+.6&&S.collage.halo.test(cleanW(W[i].w))){cue=W[i].t-a;break}if(cue<0)cue=1;
+     out.push(el('scene',a,b-a,{kind:'pcollage',theme:id,behind:true,value:round(cue),items:pick.map(i=>raw(W[i].w).toLowerCase()),beats:pick.map(i=>round(Math.max(cue+.7,W[i].t-a)))}));take(a,b);hosted=true}}}
   if(best&&!hosted){const a=Math.max(0,W[best[0]].t-.25),b=Math.min(D,W[best.at(-1)].t+S.strips.tail);if(b-a>=1.6&&room(a,b)){out.push(el('scene',a,b-a,{kind:'pstrips',theme:id,items:best.map(i=>raw(W[i].w).toLowerCase()).slice(0,4),beats:best.map(i=>round(W[i].t-a)).slice(0,4)}));take(a,b)}}}
  // 4. a white hand-drawn outline around the speaker on a power word
  {let n=0;for(let i=0;i<W.length&&n<S.outline.max;i++){if(!S.outline.power.test(cleanW(W[i].w)))continue;const a=Math.max(0,W[i].t-.15),b=Math.min(D,a+S.outline.dur);

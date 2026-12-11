@@ -697,16 +697,17 @@ function sticker(cut,key){const W2=cut.width,H2=cut.height;if(stickerCv&&key&&st
    list types itself beside them on strips, then the footage punches back in with a zoom blur. Without a cutout the frame itself becomes
    a black-and-white print pinned to the paper. */
 function collage(c,e,t,info,P){const {w,h,S,D,seed}=P,cut=info.cut,src=info.src,g=info.geom,OUT=.42,ex=clamp((t-(D-OUT))/OUT),amp=S*.03;
- c.save();c.drawImage(paperTexture(w,h,22),0,0,w,h);
+ const hand=!!info.template?.elements?.some(x=>x.kind==='ptitle'&&!x.off&&Math.abs(x.start+x.duration-e.start)<.06);
+ c.save();c.drawImage(paperTexture(w,h,28),0,0,w,h);
  // a faint torn seam across the paper and dust
  c.save();c.strokeStyle='rgba(220,216,206,.16)';c.lineWidth=Math.max(1,S*.002);c.beginPath();tearProfile(seed+41).forEach(([u,v],i)=>{const y=h*.56+v*S*.006;i?c.lineTo(u*w,y):c.moveTo(u*w,y)});c.stroke();c.restore();
  drawPaperDust(c,w,S,()=>h,info.time,seed+9,1);
  // 1. the footage slides down out of frame (with motion blur) as the torn paper edge sweeps down after it
- const dp=clamp(t/.42),drop=dp*dp*(3-2*dp)*dp;
+ const dp=hand?1:clamp(t/.42),drop=dp*dp*(3-2*dp)*dp;
  if(dp<1){if(src&&g){const off=drop*h*1.05,v=dp*S*.08;for(let j=2;j>=0;j--){c.globalAlpha=j?.28/j:1;c.drawImage(src,g.x,g.y+off-j*v,g.dw,g.dh)}c.globalAlpha=1}
   drawRipBand(c,w,h,u=>drop*h*1.05+(1-u)*amp*1.5,amp,seed%991+7);drawShards(c,w,h,S,u=>drop*h*1.05,u=>.05+u*.1,t,seed+13,22)}
  // 2. the speaker rises from below as a cut-out, swinging up into place
- const hd=cut?headTop(info):null,k=.8,rp=clamp((t-.22)/.55),eb=easeBack(rp);let H=null;
+ const hd=cut?headTop(info):null,k=.8,rp=clamp((t-(hand?-.08:.22))/(hand?.5:.55)),eb=easeBack(rp);let H=null;
  if(cut&&hd){const st=sticker(cut,info.srcKey||''),hx0=hd.x,targetY=h*.3,dy=clamp(targetY-(h+(hd.y-h)*k),-h*.08,0),tx=w/2-hx0*k,ty=h-h*k+dy,pose=r=>{const b=easeBack(clamp(r));return {lift:(1-b)*h*.75,rot:(1-b)*-.32}};
   H={x:w/2,y:hd.y*k+ty,k};{const m=haloMemo.get('c'+e.id);if(m&&Math.abs(info.time-m.t)<.25&&Math.abs(H.y-m.y)<h*.12){const q=info.playing?.25:0;H.y=m.y+(H.y-m.y)*q}else if(m&&Math.abs(info.time-m.t)<.25){H.y=m.y}haloMemo.set('c'+e.id,{y:H.y,t:info.time})}
   const put=(al,r)=>{const q=pose(r);c.save();c.globalAlpha=al;c.translate(w/2,h);c.rotate(q.rot);c.translate(-w/2,-h);c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=S*.03;c.shadowOffsetY=S*.012;c.drawImage(st,tx,ty+q.lift,w*k,h*k);c.restore()};
@@ -775,11 +776,15 @@ function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),s
   // and the paper rips back up.
   const OUT=.6,outK=clamp((t-(D-OUT))/OUT),hd=headTop(info);
   let bandH=bandMemo.get(e.id);if(bandH==null){bandH=hd?clamp(hd.y-S*.02,h*.2,h*.42):h*.38;if(hd){bandMemo.set(e.id,bandH);if(bandMemo.size>40)bandMemo.delete(bandMemo.keys().next().value)}}
-  const amp=S*.03,ripOut=clamp((outK-.45)/.55),
-   edge=u=>{const pin=clamp((t-u*.16)/.32),din=pin<1?1-Math.pow(1-pin,3)*Math.cos(pin*3.2)*(1-pin*.2):1,pout=easeInOut(clamp(ripOut*1.3-(1-u)*.3));
+  const hand=!!info.template?.elements?.some(x=>x.kind==='pcollage'&&!x.off&&Math.abs(x.start-(e.start+D))<.06),cov=hand?easeInOut(clamp((outK-.3)/.7)):0;
+  const amp=S*.03,ripOut=hand?0:clamp((outK-.45)/.55),
+   edge=hand&&cov>0?(u=>{const k=easeInOut(clamp(cov*1.25-(1-u)*.25));return bandH+(h*1.06+amp*3-bandH)*k+Math.sin(info.time*1.4+u*7)*amp*.06}):u=>{const pin=clamp((t-u*.16)/.32),din=pin<1?1-Math.pow(1-pin,3)*Math.cos(pin*3.2)*(1-pin*.2):1,pout=easeInOut(clamp(ripOut*1.3-(1-u)*.3));
     return (bandH+Math.sin(info.time*1.4+u*7)*amp*.06)*din*(1-pout)+(1-din)*-amp*2-pout*amp*3};
   if(edge(0)<-amp*2&&edge(1)<-amp*2)return;
-  c.save();drawRipBand(c,w,h,edge,amp,seed%997+3);
+  c.save();
+  // handing over to the collage: the footage slides down out of frame under the paper as it covers everything
+  if(cov>0&&info.src&&info.geom){const g=info.geom,off=edge(.5)-bandH,v=S*.05*Math.sin(cov*Math.PI);for(let j=2;j>=0;j--){c.globalAlpha=j?.3/j:1;c.drawImage(info.src,g.x,g.y+off-j*v,g.dw,g.dh)}c.globalAlpha=1}
+  drawRipBand(c,w,h,edge,amp,seed%997+3);if(cov>0&&cov<1)drawShards(c,w,h,S,u=>edge(u),u=>D-OUT*.9+u*.12,t,seed+21,30);
   drawPaperDust(c,w,S,edge,info.time,seed,clamp(t/.4)*(1-ripOut));
   // shards: torn off as the edge comes in, and again as it rips away
   drawShards(c,w,h,S,u=>edge(u),u=>u*.16+.12,t,seed,34);if(outK>.4)drawShards(c,w,h,S,u=>bandH,u=>D-OUT+OUT*.45+(1-u)*.18,t,seed+5,26);
