@@ -373,6 +373,16 @@ function bindGlow(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[],D
  if(pts.length<2)pts.length=0;// a lone "first" is just a word, not a list
  pts.forEach((p,x)=>{const a=Math.max(0,p.t-.1),next=pts[x+1]?pts[x+1].t-.25:D,b=Math.min(D,next,Math.max(a+S.number.min,p.it+S.number.dur-.4));if(b-a<S.number.min-.01||!room(a,b))return;
   out.push(el('scene',a,b-a,{kind:'gnumber',theme:id,behind:true,text:p.item,sub:'#'+p.n,value:round(Math.max(.25,p.it-a))}));take(a,b);p.end=b});
+ // 1b. name and figure slams (any talk, list or not): a name the speaker introduces ("a platform called Reelencer", a brand in
+ // capitals mid-sentence) or a big quantity ("hazaron followers", "12000 rupees") slams in huge over an outlined echo of itself
+ {const QTY=/^(\d[\d,.]*[k%]?|₹\d[\d,.]*|hazaron|hazaaron|hazar|hazaar|lakhs?|lakho|lakhon|crores?|croron|thousands?|millions?|billions?|hundreds?|sau)$/i,INTRO=/^(called|named|naam|name|platform|app|website|brand|company|channel|tool)$/,COMMONCAP=/^(I|If|In|And|But|So|The|This|That|You|We|My|Our|Hi|Hello|Ok|Okay|Yes|No|Search|Also|Then|Now|Today)$/;
+  const cand=[];for(let i=0;i<W.length;i++){const r=raw(W[i].w),c=cleanW(W[i].w),prevEnd=i===0||ends(W[i-1].w);let text='',kind='';
+   if(QTY.test(r)||QTY.test(c)){const nx=W[i+1];if(nx&&strong(nx.w)&&!ends(W[i].w)&&nx.t-W[i].t<.9){text=r+' '+raw(nx.w);kind='qty'}}
+   else if(/^[A-Z][A-Za-z0-9]{2,}$/.test(r)&&!COMMONCAP.test(r)&&(!prevEnd||(i>0&&INTRO.test(cleanW(W[i-1].w))))){text=r;kind=i>0&&INTRO.test(cleanW(W[i-1].w))?'intro':'cap'}
+   if(text)cand.push({i,t:W[i].t,text,score:kind==='intro'?3:kind==='qty'?2:1})}
+  cand.sort((a,b)=>b.score-a.score||a.t-b.t);const maxN=Math.max(1,Math.round(D/9));let n=0;
+  for(const k of cand){if(n>=maxN)break;const a=Math.max(0,k.t-.12),b=Math.min(D,a+S.number.dur);if(b-a<S.number.min||!room(a,b,.3)||out.some(e=>e.kind==='gnumber'&&Math.abs(e.start-a)<4))continue;
+   out.push(el('scene',a,b-a,{kind:'gnumber',theme:id,text:k.text.toUpperCase(),sub:'',value:.35}));take(a,b);n++}}
  // 2. glowing cards: the phrases said right after a point (every other point, or two moments when nothing is numbered)
  const phrases=a0=>{const res=[];let cur=[],lead=0;for(let i=0;i<W.length;i++){const x=W[i];if(x.t<a0)continue;if(!res.length&&!cur.length&&i>0&&!/[.!?,;]$/.test(W[i-1].w)&&lead<3){lead++;continue}// start on a phrase boundary
   cur.push(x);if(((ends(x.w)||/[,;]$/.test(x.w))&&cur.length>=3)||cur.length>=S.cards.phrase){if(cur.some(y=>strong(y.w)&&cleanW(y.w).length>=4))res.push(cur);cur=[];if(res.length>=3)break}}return res};
@@ -385,6 +395,10 @@ function bindGlow(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[],D
    // it is a transition: its peak lands on the end of that sentence, where the next shot begins
    let j=i;while(j<W.length-1&&!ends(W[j].w)&&W[j+1].t-W[i].t<3)j++;const cut=W[j].t+W[j].d+.05,a=Math.max(0,cut-S.flare.dur*.38);
    if(out.some(e=>e.kind==='gcards'&&a<e.start+e.duration&&a+S.flare.dur>e.start))continue;out.push(el('scene',a,S.flare.dur,{kind:'gflare',theme:id}));last=W[i].t;n++}}
+ // 3b. no big words: flares still mark the cuts, at sentence ends a few seconds apart (one early, as the reference opens with one)
+ {const fl=()=>out.filter(e=>e.kind==='gflare'),want=Math.max(1,Math.min(S.flare.max+1,Math.round(D/8)));
+  for(let i=0;i<W.length-1&&fl().length<want;i++){if(!ends(W[i].w))continue;const cut=W[i].t+W[i].d+.05,a=Math.max(0,cut-S.flare.dur*.38),b=a+S.flare.dur;if(cut<1.2||cut>D-1)continue;
+   if(fl().some(e=>Math.abs(e.start-a)<5)||out.some(e=>(e.kind==='gcards'||e.kind==='gnumber')&&a<e.start+e.duration&&b>e.start))continue;out.push(el('scene',a,S.flare.dur,{kind:'gflare',theme:id}))}}
  // 5. a follow card when the speaker asks for it ("follow me", "subscribe", "comment below", "link in bio")
  {let n=0,last=-99;for(let i=0;i<W.length&&n<(D>40?2:1);i++){const c=cleanW(W[i].w);if(!/^(follow|subscribe|subscribed|comment|bio|share|save)$/.test(c)||W[i].t-last<15)continue;
    let st=i;while(st>0&&i-st<5&&!ends(W[st-1].w))st--;const sub=W.slice(st,Math.min(W.length,i+3)).map(x=>raw(x.w)).join(' '),a=Math.max(0,W[i].t-.35),b=Math.min(D,a+2.8);

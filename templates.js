@@ -935,7 +935,11 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
  if(e.kind==='gnumber'){// a giant outlined number pops in, then the point's name slams over it and the number steps back
   const outK=clamp((t-(D-.25))/.25),nk=easeBack(clamp(t/.3)),at=+e.value||.4,ik=clamp((t-at)/.2),cy=h*.62,num=String(e.sub||'#1');
   c.save();c.globalAlpha*=1-outK;c.translate(0,-outK*S*.03);const nx=w*.43,ny=cy-S*.02,hide=info.behindPass||info.frontPass?numHidden(info.cut,nx-S*.2,ny-S*.26,S*.4,S*.28,e):false,drawNum=hide?info.frontPass:!info.frontPass,drawWord=!info.behindPass;// with a cut-out: the number behind the speaker, the name in front
-  if(drawNum){let nf=S*.34;c.font=`400 ${Math.round(nf)}px ${FONT_STACK.condensed}`;const nw=c.measureText(num).width;c.save();c.translate(nx,ny);c.scale(.6+.4*nk,.6+.4*nk);c.globalAlpha*=clamp(t/.12)*(ik>0?1-.45*ease(ik):1);
+  if(!e.sub&&drawNum){// a name or figure: an outlined echo of it, stacked above and below, pops first; the solid word lands over it
+   const txt=String(e.text||'').toUpperCase();let f=S*.22;c.font=`400 ${Math.round(f)}px ${FONT_STACK.condensed}`;const tw=c.measureText(txt).width;if(tw>w*.96){f*=w*.96/tw;c.font=`400 ${Math.round(f)}px ${FONT_STACK.condensed}`}
+   c.textAlign='center';c.textBaseline='alphabetic';c.lineWidth=Math.max(1.2,S*.004);c.strokeStyle='#fff3e6';c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=S*.01;
+   [-1,0,1].forEach(j=>{const k=easeBack(clamp((t-Math.abs(j)*.06)/.3));if(k<=0)return;c.save();c.globalAlpha*=clamp(t/.12)*(j?.35:.7)*(ik>0?1-.4*ease(ik):1);c.translate(w/2,cy+j*f*.92*k+f*.08);c.scale(.7+.3*k,.7+.3*k);c.strokeText(txt,0,0);c.restore()})}
+  if(e.sub&&drawNum){let nf=S*.34;c.font=`400 ${Math.round(nf)}px ${FONT_STACK.condensed}`;const nw=c.measureText(num).width;c.save();c.translate(nx,ny);c.scale(.6+.4*nk,.6+.4*nk);c.globalAlpha*=clamp(t/.12)*(ik>0?1-.45*ease(ik):1);
   c.textAlign='center';c.textBaseline='alphabetic';c.lineWidth=Math.max(1.2,S*.0045);c.strokeStyle='#fff3e6';c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=S*.01;c.strokeText(num,0,0);c.restore()}
   if(ik>0&&drawWord){const txt=String(e.text||'').toUpperCase();let f=S*.15;c.font=`400 ${Math.round(f)}px ${FONT_STACK.condensed}`;let tw=c.measureText(txt).width;if(tw>w*.88){f*=w*.88/tw;c.font=`400 ${Math.round(f)}px ${FONT_STACK.condensed}`}
    const words=txt.split(' ');const lines=words.length>1&&c.measureText(txt).width>w*.6?words:[txt];const lh=f*.95,y0=cy-(lines.length-1)*lh*.5+f*.08;
