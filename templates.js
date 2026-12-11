@@ -406,10 +406,29 @@ function drawScene2(c,e,t,info,P){const {w,h}=info,D=e.duration;
   if(click>0){for(const [d,mx] of [[0,1],[.12,1.5]]){const k=clamp((click-d)/.6);if(k>0&&k<1){c.strokeStyle=P.violet;c.globalAlpha=clamp(t/.25)*fade*(1-k);c.lineWidth=Math.max(1.5,S*.006);c.beginPath();c.arc(tx,ty,S*.07*mx*ease(k),0,7);c.stroke()}}c.globalAlpha=clamp(t/.25)*fade}
   if(t>.45){const cs=S*.055*press;c.save();c.translate(cx,cy);c.scale(cs/24,cs/24);c.beginPath();c.moveTo(0,0);c.lineTo(0,19);c.lineTo(4.6,14.8);c.lineTo(8,22);c.lineTo(11.2,20.6);c.lineTo(7.8,13.6);c.lineTo(14,13.4);c.closePath();
    c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=6;c.fillStyle='#ffffff';c.fill();c.shadowColor='transparent';c.strokeStyle=P.ink||'#1d1a24';c.lineWidth=1.6;c.lineJoin='round';c.stroke();c.restore()}
-  // the action chip pops above the click point
-  const lab=String(e.sub||'').trim();if(lab&&click>.05){const k=easeBack(clamp((click-.05)/.4)),cf=Math.max(12,S*.042);c.font=font('sans',cf,{weight:700});const tw=c.measureText(lab).width,chw=tw+cf*2.4,chh=cf*2.1,chx=clamp(tx-chw/2,w*.05,w*.95-chw),chy=ty-S*.1-chh;
-   c.save();c.translate(chx+chw/2,chy+chh);c.scale(k,k);c.translate(-(chx+chw/2),-(chy+chh));c.shadowColor='rgba(40,20,90,.35)';c.shadowBlur=S*.04;c.fillStyle=P.violet;rr(c,chx,chy,chw,chh,chh/2);c.fill();c.shadowColor='transparent';
-   c.fillStyle='#fff';c.fillText(lab,chx+cf,chy+chh/2);const ax=chx+chw-cf*1.05,ay=chy+chh/2;c.strokeStyle='#fff';c.lineWidth=Math.max(1.5,cf*.12);c.lineCap='round';c.beginPath();c.moveTo(ax-cf*.25,ay+cf*.25);c.lineTo(ax+cf*.25,ay-cf*.25);c.moveTo(ax-cf*.12,ay-cf*.25);c.lineTo(ax+cf*.25,ay-cf*.25);c.lineTo(ax+cf*.25,ay+cf*.12);c.stroke();c.restore()}
+  // the action chip: a violet glass pill that pops from the click point, with a pointer tail, a small "ON <ADDRESS>" label,
+  // the action wiping in, the arrow in its own pulsing circle, one shine pass; it shrinks back on the way out
+  const lab=String(e.sub||'').trim();if(lab&&click>.05){const k=easeBack(clamp((click-.05)/.42)),out=clamp((t-(D-.45))/.35),sc2=k*(1-.25*ease(out));
+   const cf=Math.max(12,S*.046),kf=Math.max(8,cf*.5),kick=addr?('ON '+addr).toUpperCase():'';c.font=font('sans',cf,{weight:800});const tw=c.measureText(lab).width;
+   const ah=cf*1.55,padL=cf*.95,chh=kick?cf*2.75:cf*2.2,chw=padL+tw+cf*.7+ah+cf*.35,chx=clamp(tx-chw/2,w*.05,w*.95-chw),chy=ty-S*.085-chh;
+   c.save();c.globalAlpha*=1-out;c.translate(tx,ty-S*.02);c.scale(sc2,sc2);c.translate(-tx,-(ty-S*.02));
+   // glow + body (gradient), pointer tail toward the click
+   c.shadowColor='rgba(139,92,246,.55)';c.shadowBlur=S*.06;c.shadowOffsetY=S*.01;const bg=c.createLinearGradient(chx,chy,chx+chw,chy+chh);bg.addColorStop(0,P.violet);bg.addColorStop(1,P.violetDeep||P.violet);c.fillStyle=bg;
+   rr(c,chx,chy,chw,chh,chh/2);c.fill();const tl=Math.min(Math.max(tx,chx+chh*.6),chx+chw-chh*.6);c.beginPath();c.moveTo(tl-cf*.42,chy+chh-1);c.lineTo(tl,chy+chh+cf*.5);c.lineTo(tl+cf*.42,chy+chh-1);c.closePath();c.fill();c.shadowColor='transparent';
+   // glass: top highlight + hairline border
+   c.save();rr(c,chx,chy,chw,chh,chh/2);c.clip();const hl=c.createLinearGradient(0,chy,0,chy+chh*.6);hl.addColorStop(0,'rgba(255,255,255,.28)');hl.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=hl;c.fillRect(chx,chy,chw,chh*.6);
+   // one shine pass across the pill
+   const sp=clamp((click-.45)/.6);if(sp>0&&sp<1){const sx=chx-chw*.3+chw*1.6*ease(sp),sg=c.createLinearGradient(sx-chh,0,sx+chh,0);sg.addColorStop(0,'rgba(255,255,255,0)');sg.addColorStop(.5,'rgba(255,255,255,.35)');sg.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=sg;c.fillRect(chx,chy,chw,chh)}c.restore();
+   c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=Math.max(1,S*.0025);rr(c,chx+.5,chy+.5,chw-1,chh-1,chh/2);c.stroke();
+   // label + action, wiped in from the left
+   const wipe=ease(clamp((click-.15)/.45)),tx0=chx+padL;c.save();c.beginPath();c.rect(chx,chy-cf,(padL+tw+cf*.4)*wipe+cf*.2,chh+cf*2);c.clip();
+   if(kick){c.font=font('sans',kf,{weight:800});c.fillStyle=P.lilac;let x=tx0;for(const ch of kick){c.fillText(ch,x,chy+chh*.3);x+=c.measureText(ch).width+kf*.12}}
+   c.font=font('sans',cf,{weight:800});c.fillStyle='#fff';c.fillText(lab,tx0,kick?chy+chh*.64:chy+chh/2);c.restore();
+   // arrow in a white circle, pulsing ring, a small diagonal nudge
+   const acx=chx+chw-cf*.35-ah/2,acy=chy+chh/2,ak=easeBack(clamp((click-.35)/.4));if(ak>0){const pr=((click-.5)%1.1)/1.1;if(click>.5&&pr>0){c.strokeStyle=`rgba(255,255,255,${.5*(1-pr)})`;c.lineWidth=Math.max(1,S*.003);c.beginPath();c.arc(acx,acy,ah/2*(1+pr*.6),0,7);c.stroke()}
+    c.fillStyle='#fff';c.beginPath();c.arc(acx,acy,ah/2*ak,0,7);c.fill();const nd=Math.sin(Math.max(0,click-.6)*5)*ah*.05,ax=acx+nd,ay=acy-nd,as=ah*.2*ak;c.strokeStyle=P.violetDeep||P.violet;c.lineWidth=Math.max(1.6,ah*.09);c.lineCap='round';c.lineJoin='round';
+    c.beginPath();c.moveTo(ax-as,ay+as);c.lineTo(ax+as,ay-as);c.moveTo(ax-as*.35,ay-as);c.lineTo(ax+as,ay-as);c.lineTo(ax+as,ay+as*.35);c.stroke()}
+   c.restore()}
   c.restore();return}
  if(e.kind==='hero'){// one huge word behind the speaker, in the theme's look: lilac glow, white-to-lilac letters on a violet offset,
   // the line-and-dot label above; three entrances and three matching exits, a slow push-in and a gentle float while it holds
