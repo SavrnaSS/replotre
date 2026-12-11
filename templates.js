@@ -283,7 +283,7 @@ function editorialCaption(c,e,g,info){const {w,h}=info,s=info.template.style,emp
  const heights=L.map(l=>l.some(o=>o.B)?big*1.15*k:unit*1.32*k),total=heights.reduce((a,b)=>a+b,0);
  let top=h*(posY(e)??.5)-total/2;top=Math.max(unit,Math.min(top,h-unit-total));
  const start=words[0].ws,endT=words.at(-1).ws+words.at(-1).d,outK=clamp((t-endT-.02)/.16);if(outK>=1)return;
- c.save();c.textBaseline='middle';c.textAlign='left';
+ c.save();if(introCover.at===t&&introCover.k>0)c.globalAlpha*=1-introCover.k;const capA=c.globalAlpha;c.textBaseline='middle';c.textAlign='left';
  const smearOut=outK*unit*1.2;
  let y=top;L.forEach((l,li)=>{const lw=l.at(-1).x+l.at(-1).ww,x0=w/2-lw/2,yy=y+heights[li]/2;
   for(const o of l){const age=t-o.it.ws+.03;if(age<0&&!settle)continue;if(settle&&age<0)continue;
@@ -305,15 +305,15 @@ function editorialCaption(c,e,g,info){const {w,h}=info,s=info.template.style,emp
     const bz=(u,o=0)=>{const m=1-u;return [m*m*m*P0[0]+3*m*m*u*P1[0]+3*m*u*u*P2[0]+u*u*u*P3[0],m*m*m*P0[1]+3*m*m*u*P1[1]+3*m*u*u*P2[1]+u*u*u*P3[1]+o]};
     const lilac=mixHex(s.accent,'#ffffff',.45),deep=mixHex(s.accent,'#5b21b6',.3);c.save();c.globalAlpha*=1-outK;c.lineCap='round';
     const streak=(off,wMax,alpha,delay)=>{const h2=clamp(hk-delay),t2=tk;if(h2<=t2)return;const N=34;for(let q=0;q<N;q++){const u0=t2+(h2-t2)*q/N,u1=t2+(h2-t2)*(q+1)/N,f=(q+1)/N;
-      const [ax,ay]=bz(u0,off),[bx,by]=bz(u1,off);c.globalAlpha=(1-outK)*alpha*Math.min(1,f*1.6);c.strokeStyle=f>.85?'#ffffff':f>.45?lilac:deep;c.lineWidth=Math.max(1,wMax*(.25+.75*f));c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke()}};
+      const [ax,ay]=bz(u0,off),[bx,by]=bz(u1,off);c.globalAlpha=capA*(1-outK)*alpha*Math.min(1,f*1.6);c.strokeStyle=f>.85?'#ffffff':f>.45?lilac:deep;c.lineWidth=Math.max(1,wMax*(.25+.75*f));c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke()}};
     c.shadowColor=s.accent;c.shadowBlur=unit*.8;streak(0,unit*.14,1,0);c.shadowBlur=unit*.35;streak(unit*.2,unit*.05,.5,.08);c.shadowColor='transparent';
     // comet head while drawing
     if(!settle&&drawK<1&&tk===0){const [hx,hy]=bz(hk),gl=c.createRadialGradient(hx,hy,0,hx,hy,unit*.7);gl.addColorStop(0,'rgba(255,255,255,.95)');gl.addColorStop(.25,`rgba(221,210,255,.55)`);gl.addColorStop(1,'rgba(139,92,246,0)');
-     c.globalAlpha=1-outK;c.fillStyle=gl;c.beginPath();c.arc(hx,hy,unit*.7,0,7);c.fill();
+     c.globalAlpha=capA*(1-outK);c.fillStyle=gl;c.beginPath();c.arc(hx,hy,unit*.7,0,7);c.fill();
      const r=unit*(.32+.12*Math.sin(T0*30)),ro=T0*6;c.fillStyle='#fff';c.beginPath();for(let q=0;q<8;q++){const a=ro+q*Math.PI/4,rr2=q%2?r*.22:r;c.lineTo(hx+Math.cos(a)*rr2,hy+Math.sin(a)*rr2)}c.closePath();c.fill()}
     // particles shed along the path, drifting down and fading
     if(!settle)for(let q=0;q<7;q++){const born=(.06+q*.07)*DR/.55,age=T0-born;if(age<0||age>.7)continue;const u=clamp(born/DR);if(u>hk)continue;const [px,py]=bz(1-Math.pow(1-u,3));
-     const pa=1-age/.7;c.globalAlpha=(1-outK)*pa*.9;c.fillStyle=q%2?'#ffffff':lilac;c.beginPath();c.arc(px+Math.sin(q*2.3)*unit*.25*age,py+unit*.55*age,unit*(.05+.04*(q%3))*pa,0,7);c.fill()}
+     const pa=1-age/.7;c.globalAlpha=capA*(1-outK)*pa*.9;c.fillStyle=q%2?'#ffffff':lilac;c.beginPath();c.arc(px+Math.sin(q*2.3)*unit*.25*age,py+unit*.55*age,unit*(.05+.04*(q%3))*pa,0,7);c.fill()}
     c.restore()}}
   // a skip / play key word gets a violet play-to-end icon after it
   const hk=l.find(o=>o.hero&&o.B);if(hk&&/^(skip|skipping|play|watch|watching|video|videos|fast|forward)$/i.test(hk.it.label)){const ia=settle?1:ease(clamp((t-hk.it.ws-.08)/.2));if(ia>0){
@@ -647,11 +647,37 @@ function sceneLabel(c,e,P,x,y,size,a){const words=String(e.text||'').split(/\s+/
  const parts=words.map(wd=>{const hero=em.has(wd.toLowerCase().replace(/[^\p{L}\p{N}%'’-]/gu,''));c.font=font('sans',hero?size*1.3:size,{weight:hero?700:500});return {wd,hero,ww:c.measureText(wd).width}});
  const gap=size*.3,total=parts.reduce((n,p)=>n+p.ww,0)+gap*(parts.length-1);let cx=x-total/2;c.save();c.globalAlpha*=a;c.textBaseline='alphabetic';c.textAlign='left';
  for(const p of parts){c.font=font('sans',p.hero?size*1.3:size,{weight:p.hero?700:500});c.fillStyle=p.hero?P.violet:P.ink;c.fillText(p.wd,cx,y+(1-a)*size*.4);cx+=p.ww+gap}c.restore()}
+let introCover={at:-1,k:0};// how much of the frame the intro's white wipe covers right now (captions fade under it)
 R.scene=function(c,e,lt,info){if(e.off)return;const {w,h}=info,P=THEME_PAL(e.theme),D=e.duration,t=lt;
- if(e.kind==='intro'){const p=clamp(t/D),a=1-ease(p);if(a<=0)return;c.save();c.globalAlpha=a;
-  const band=(off,wid,fill)=>{c.beginPath();const x0=w*(-.6+p*1.9)+off*w;c.moveTo(x0,0);c.lineTo(x0+wid*w,0);c.lineTo(x0+wid*w-w*.55,h);c.lineTo(x0-w*.55,h);c.closePath();c.fillStyle=fill;c.fill()};
-  const vg=c.createLinearGradient(0,0,w,h);vg.addColorStop(0,P.violetDeep);vg.addColorStop(1,P.violet);c.fillStyle=vg;c.globalAlpha=a*(1-p);c.fillRect(0,0,w,h);c.globalAlpha=a;
-  band(-.15,.9,'rgba(255,255,255,.92)');band(.62,.08,'rgba(255,255,255,.65)');c.restore();return}
+ if(e.kind==='intro'){introCover={at:info.time,k:0};// opening: a tight violet duotone of the speaker with white light sweeps, a curved white wipe with a lavender ring,
+  // then a cut to full colour that eases out from a close zoom with motion blur. Captions keep playing on top.
+  const k=D/1.25,T=t/k,src=info.src&&info.geom?info.src:null,cx=w*.5,cy=h*.46,deep=P.violetDeep||'#6d28d9';if(T>=1.25)return;
+  const vid=(z,al=1)=>{if(!src)return;c.save();c.globalAlpha*=al;c.translate(cx,cy);c.scale(z,z);c.translate(-cx,-cy);try{drawGeom(c,src,info.geom)}catch{}c.restore()};
+  const band=(y0,y1,tilt,al,soft)=>{c.save();c.globalAlpha*=al;const g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(soft,'rgba(255,255,255,1)');g.addColorStop(1,'rgba(255,255,255,1)');
+   c.fillStyle=g;c.beginPath();c.moveTo(-w*.1,y0+tilt);c.quadraticCurveTo(w*.5,y0-tilt*.6,w*1.1,y0-tilt);c.lineTo(w*1.1,y1+h);c.lineTo(-w*.1,y1+h);c.closePath();c.fill();
+   const e2=c.createLinearGradient(0,y0-h*.04,0,y0+h*.06);e2.addColorStop(0,'rgba(139,92,246,0)');e2.addColorStop(.5,'rgba(167,139,250,.75)');e2.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=e2;c.fillRect(-w*.1,y0-tilt-h*.05,w*1.2,h*.14);c.restore()};
+  c.save();
+  if(T<.47){// phase A: tight violet duotone
+   const z=2.25-.35*clamp(T/.47);
+   if(src){vid(z);c.globalCompositeOperation='color';c.fillStyle=deep;c.fillRect(0,0,w,h);c.globalCompositeOperation='screen';c.fillStyle='rgba(109,40,217,.62)';c.fillRect(0,0,w,h);c.globalCompositeOperation='source-over'}
+   else{const g=c.createLinearGradient(0,0,w,h);g.addColorStop(0,deep);g.addColorStop(1,P.violet);c.fillStyle=g;c.fillRect(0,0,w,h)}
+   // a soft white light at the bottom edge at the very start
+   if(T<.1)band(h*.92,h*1.05,-h*.05,1-T/.1,.6);
+   // a diagonal flash across the frame
+   if(T>.05&&T<.15){const f=(T-.05)/.1;c.save();c.globalAlpha*=Math.sin(f*Math.PI);c.translate(w*(-.3+f*1.6),h*.5);c.rotate(-.42);const g=c.createLinearGradient(-w*.45,0,w*.45,0);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.35,'rgba(237,233,254,.85)');g.addColorStop(.5,'#ffffff');g.addColorStop(.65,'rgba(237,233,254,.85)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(-w*.45,-h,w*.9,h*2);c.restore()}
+   // a glowing curved band rises from the bottom and sinks back
+   if(T>.16&&T<.3){const f=(T-.16)/.14;band(h*(1.02-.2*Math.sin(f*Math.PI)),h*1.1,h*.05,.95,.45)}
+   // the curved white wipe takes the whole frame
+   if(T>.3){const f=easeInOut(clamp((T-.3)/.14));introCover.k=clamp((f-.55)/.4);band(h*(1.08-1.3*f),h*1.2,h*.08*(1-f),1,.25)}
+  }else{// phase B: full colour, easing out of a close zoom with a fading motion blur
+   const f=clamp((T-.47)/.78),zk=1-Math.pow(1-f,3),z=1.45-.45*zk,blur=1-clamp(f/.55);
+   if(src){c.fillStyle='#000';c.fillRect(0,0,w,h);if(blur>0){for(let g=3;g>=1;g--)vid(z*(1+.035*g*blur),.22*blur);vid(z,1-.35*blur)}else vid(z)}
+   // the white hold with a lavender ring, dissolving into the picture
+   const wk=1-clamp((T-.47)/.12);introCover.k=wk;if(wk>0){c.save();c.globalAlpha*=wk;c.fillStyle='#fff';c.fillRect(0,0,w,h);
+    c.translate(w*.78,h*.93);c.scale(1,.34);c.lineWidth=w*.07;const rg=c.createLinearGradient(-w*.5,0,w*.5,0);rg.addColorStop(0,'rgba(196,181,253,0)');rg.addColorStop(.4,'rgba(167,139,250,.85)');rg.addColorStop(1,'rgba(221,214,254,.4)');c.strokeStyle=rg;c.shadowColor=P.violet;c.shadowBlur=w*.08;c.beginPath();c.arc(0,0,w*.42,0,7);c.stroke();c.restore()}
+   if(!src&&wk<=0){c.restore();return}
+  }
+  c.restore();return}
  if(e.kind==='line'){const fade=Math.min(clamp(t/.18),clamp((D-t)/.18));if(fade<=0)return;const cap=info.template.elements.find(x=>x.type==='captions'),y=h*((posY(cap)??.5)+.075),x0=w*.2,x1=w*.8,p=easeInOut(clamp((t-.15)/(D-.4))),xd=x0+(x1-x0)*p;
   c.save();c.globalAlpha=fade;c.lineCap='round';c.lineWidth=Math.max(1.5,w*.004);c.strokeStyle='rgba(255,255,255,.55)';c.beginPath();c.moveTo(x0,y);c.lineTo(x1,y);c.stroke();
   const gr=c.createLinearGradient(x0,0,xd,0);gr.addColorStop(0,P.violetDeep);gr.addColorStop(1,P.lilac);c.strokeStyle=gr;c.lineWidth=Math.max(2,w*.006);c.beginPath();c.moveTo(x0,y);c.lineTo(xd,y);c.stroke();
@@ -747,7 +773,7 @@ function drawUnder(c,info){
  for(const e of behind){info.headY=head&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero')?head.y:null;info.behindPass=true;R[e.type]?.(c,e,info.time-e.start,info)}info.headY=null;info.behindPass=false;
  if(depth&&!bogus&&(behind.length||s.backdrop>.01)){c.save();c.globalAlpha=clamp(1-(info.fade||0));c.drawImage(cut,0,0);c.restore()}
  drawVignette(c,s,w,h);
- for(const e of els)if(!behind.includes(e)&&e.type!=='flash'&&!noPerson(e)){info.faceSafeY=head&&e.behind&&mode(e)==='front'?h*.6:null;R[e.type]?.(c,e,info.time-e.start,info)}info.faceSafeY=null;
+ for(const e of [...els].sort((x,y)=>(y.kind==='intro')-(x.kind==='intro')))if(!behind.includes(e)&&e.type!=='flash'&&!noPerson(e)){info.faceSafeY=head&&e.behind&&mode(e)==='front'?h*.6:null;R[e.type]?.(c,e,info.time-e.start,info)}info.faceSafeY=null;
  c.restore();
 }
 /** Over-layer: film treatments that sit on top of everything, including the user's own text layers. */

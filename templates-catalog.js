@@ -28,7 +28,7 @@ const THEME_RECIPES={
   type:{caption:'sans',display:'sans'},
   captions:{design:'editorial',position:'center',maxWords:4},
   scenes:{
-   intro:{dur:.55},
+   intro:{dur:1.25},
    // a concrete action becomes a graphic: the presenter keeps moving inside a small player (watching) or a search field (searching)
    action:{player:/^(watch(?:ing|ed)?|videos?|youtube|tutorials?|reels?|scroll(?:ing|ed)?|stream(?:ing)?|clips?|shows?|vlogs?|dekh(?:na|te|ti|ta)?|dekho)$/i,
     search:/^(search(?:ing|ed)?|googl(?:e|ing|ed)|look(?:ing)?|find(?:ing)?|answers?|research(?:ing)?|dhundh(?:na|te|ta|ti)?|khoj(?:na)?)$/i,minAt:1.2,dur:3.6},
