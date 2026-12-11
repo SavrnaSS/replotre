@@ -895,6 +895,47 @@ function drawFlare(c,w,h,k,x0,y0,S,ring=0){// a warm light leak: an orange wash 
 // The glow cards' page: near-white, with a soft orange glow rising from the bottom whose ragged edge keeps changing shape,
 // like light through smoke. Drawn small and scaled up, so its edges are soft on every browser (no canvas filters).
 let glowBuf=null;
+/* Glow cards, showcase layout: tall rounded cards stacked down the page, a warm gradient with a slow diagonal sheen (or an image you
+   chose under a warm tint), a small label and a big centred title, then a footer with the title, a tags line and a status pill.
+   They rise in one after another; the one being said lifts, glows at the edge, a light sweeps across it, and a cursor taps its pill. */
+const GC_FILLS=[['#2a1c12','#5b4733','#fff'],['#341405','#b0521c','#fff'],['#121214','#3a3a40','#fff'],['#f6e8d4','#dcbb8e','#2b1d12']];
+function glowShowcase(c,e,t,info,CD){const {w,h}=info,S=Math.min(w,h),items=(e.items||[]).slice(0,3),n=items.length;if(!n)return;
+ const beat=i=>Number.isFinite(e.beats?.[i])?Math.max(.35+i*.1,e.beats[i]):.45+i*.8,act=items.reduce((a,_,i)=>t>=beat(i)?i:a,-1);
+ const gap=h*.024,cw=w*.8,chMax=cw*.74,ch=Math.min(chMax,(h*.84-gap*(n-1))/n),total=n*ch+(n-1)*gap,x0=(w-cw)/2,top=(h-total)/2-S*.02*easeInOut(clamp(t/CD)),R=Math.min(cw,ch)*.075;
+ const SANS="'Plus Jakarta Sans','Inter','Helvetica Neue',Arial,sans-serif",label=String(e.text||'').trim();
+ items.forEach((it,i)=>{const at=.05+i*.12,l=t-at;if(l<0)return;const k=easeOut(clamp(l/.45)),on=i===act,onK=on?easeOut(clamp((t-beat(i))/.3)):0,y=top+i*(ch+gap)+(1-k)*ch*.22;
+  const lk=[0,1,2,3].includes(e.looks?.[i])?e.looks[i]:0,[cA,cB,ink]=GC_FILLS[lk],dark=lk!==3,sc=(.94+.06*k)*(1+.025*onK);
+  c.save();c.globalAlpha*=clamp(l/.25);c.translate(x0+cw/2,y+ch/2);c.scale(sc,(.9+.1*k)*(1+.025*onK));c.translate(-cw/2,-ch/2);
+  c.shadowColor=`rgba(60,30,5,${.28+.18*onK})`;c.shadowBlur=S*(.04+.03*onK);c.shadowOffsetY=S*(.014+.01*onK);c.fillStyle=cA;rr(c,0,0,cw,ch,R);c.fill();c.shadowColor='transparent';
+  c.save();rr(c,0,0,cw,ch,R);c.clip();
+  const img=glowImage(e.images?.[i]);let gr=c.createLinearGradient(0,0,cw,ch);gr.addColorStop(0,cA);gr.addColorStop(1,cB);c.fillStyle=gr;c.fillRect(0,0,cw,ch);
+  if(img){const iw=img.naturalWidth,ih=img.naturalHeight,s2=Math.max(cw/iw,ch/ih)*(1+.05*clamp(l/3)),dw=iw*s2,dh=ih*s2;c.drawImage(img,cw/2-dw/2,ch/2-dh/2,dw,dh);
+   gr=c.createLinearGradient(0,0,cw,ch);gr.addColorStop(0,dark?'rgba(30,18,8,.78)':'rgba(246,232,212,.8)');gr.addColorStop(1,dark?'rgba(70,50,30,.5)':'rgba(220,187,142,.55)');c.fillStyle=gr;c.fillRect(0,0,cw,ch)}
+  // fine diagonal streaks drifting slowly, like brushed metal
+  c.strokeStyle=dark?'rgba(255,255,255,.035)':'rgba(80,50,20,.05)';c.lineWidth=Math.max(1,S*.002);const off=(t*S*.02)%(S*.06);for(let x=-ch+off;x<cw+ch;x+=S*.06){c.beginPath();c.moveTo(x,ch);c.lineTo(x+ch*.55,0);c.stroke()}
+  // the light that sweeps across as it is said
+  const sw=t-beat(i);if(on&&sw>=0&&sw<.9){const sx=-cw*.4+(cw*1.8)*easeInOut(sw/.9);gr=c.createLinearGradient(sx-cw*.2,0,sx+cw*.2,ch*.3);gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(.5,'rgba(255,236,210,.22)');gr.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=gr;c.fillRect(0,0,cw,ch)}
+  // the footer band
+  const fy=ch*.74;c.fillStyle=dark?'rgba(0,0,0,.14)':'rgba(255,255,255,.22)';c.fillRect(0,fy,cw,ch-fy);c.restore();
+  if(onK>0){c.save();c.globalAlpha*=onK;c.strokeStyle='#ff9a4d';c.lineWidth=Math.max(1.5,S*.004);c.shadowColor='rgba(255,122,26,.85)';c.shadowBlur=S*.03;rr(c,0,0,cw,ch,R);c.stroke();c.restore()}
+  // centre: small label, big title (up to two lines)
+  const sub=dark?'rgba(255,255,255,.62)':'rgba(43,29,18,.6)',big=String(e.thumbs?.[i]||it);c.textAlign='center';c.textBaseline='middle';
+  const tk=easeOut(clamp((l-.12)/.4));c.save();c.globalAlpha*=tk;c.translate(0,(1-tk)*ch*.04);
+  if(label){c.fillStyle=sub;c.font=`500 ${Math.round(ch*.048)}px ${SANS}`;c.fillText(label,cw/2,ch*.24)}
+  let tf=ch*.095;c.font=`700 ${Math.round(tf)}px ${SANS}`;const maxW=cw*.82,wds=big.split(/\s+/),lines=[''];for(const wd of wds){const tl=(lines.at(-1)+' '+wd).trim();if(c.measureText(tl).width>maxW&&lines.at(-1)){if(lines.length===2){lines[1]+='…';break}lines.push(wd)}else lines[lines.length-1]=tl}
+  c.fillStyle=ink;if(onK>0&&dark){c.shadowColor=`rgba(255,170,100,${.55*onK})`;c.shadowBlur=tf*.5}const ly=ch*(label?.36:.33);lines.forEach((L,j)=>c.fillText(L,cw/2,ly+(j-(lines.length-1)/2)*tf*1.15));c.restore();
+  // footer: title, tags line, status pill
+  const st=Math.max(0,(e.start||0)+beat(i)),lab=`${Math.floor(st/60)}:${String(Math.floor(st%60)).padStart(2,'0')}`,tags=String(e.tags?.[i]||`${String(e.sub||'your channel').toLowerCase()} · said at ${lab}`),bad=String(e.badges?.[i]||'published');
+  c.textAlign='left';c.textBaseline='alphabetic';c.fillStyle=ink;c.font=`600 ${Math.round(ch*.062)}px ${SANS}`;let ft=String(it);const fMax=cw*.62;while(ft.length>3&&c.measureText(ft).width>fMax)ft=ft.slice(0,-2).trimEnd()+'…';c.fillText(ft,cw*.045,ch*.84);
+  c.fillStyle=sub;c.font=`500 ${Math.round(ch*.042)}px ${SANS}`;let tg=tags;while(tg.length>3&&c.measureText(tg).width>cw*.62)tg=tg.slice(0,-2).trimEnd()+'…';c.fillText(tg,cw*.045,ch*.93);
+  const tap=t-beat(i)-.35,pop=on&&tap>0?easeBack(clamp(tap/.3)):0;c.font=`500 ${Math.round(ch*.042)}px ${SANS}`;const pw=c.measureText(bad).width+ch*.08,ph=ch*.085,px=cw*.955-pw,py=ch*.78;
+  c.save();c.translate(px+pw/2,py+ph/2);c.scale(1+.08*Math.sin(pop*Math.PI),1+.08*Math.sin(pop*Math.PI));c.fillStyle=pop>0?`rgba(255,122,26,${.25+.75*pop})`:(dark?'rgba(140,170,195,.16)':'rgba(43,29,18,.1)');rr(c,-pw/2,-ph/2,pw,ph,ph/2);c.fill();
+  c.fillStyle=pop>.4?'#fff':(dark?'#a9c9e2':'#5a4632');c.textAlign='center';c.textBaseline='middle';c.fillText(bad,0,ph*.04);c.restore();
+  c.restore();
+  // the cursor glides in and taps the pill of the card being said
+  if(on){const bx=x0+(cw*.955-pw/2),by=y+ch*.78+ph*.6,mk=easeInOut(clamp((t-beat(i))/.35)),cx=bx+(1-mk)*cw*.18,cy=by+(1-mk)*ch*.3,cs=S*.06,pr=tap>0&&tap<.14?.88:1;
+   c.save();c.globalAlpha*=clamp((t-beat(i))/.15);c.translate(cx,cy);c.scale(pr,pr);if(tap>0&&tap<.45){c.strokeStyle=`rgba(255,255,255,${.9*(1-tap/.45)})`;c.lineWidth=cs*.05;c.beginPath();c.arc(0,0,cs*(.1+tap*.9),0,7);c.stroke()}
+   c.fillStyle='#fff';c.strokeStyle='#111';c.lineWidth=cs*.035;c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=cs*.15;c.beginPath();c.moveTo(0,0);c.lineTo(0,cs*.62);c.lineTo(cs*.15,cs*.48);c.lineTo(cs*.26,cs*.7);c.lineTo(cs*.34,cs*.66);c.lineTo(cs*.23,cs*.44);c.lineTo(cs*.42,cs*.44);c.closePath();c.fill();c.shadowColor='transparent';c.stroke();c.restore()}})}
 // Images people choose for glow card rows: media ids from the project's library, loaded once, then redrawn
 const glowImgs=new Map();let glowImgRev=0;
 function glowImage(id){if(!id)return null;let it=glowImgs.get(id);if(!it){const m=(window.ReplotreEditor?.media?.()||[]).find(x=>x.id===id&&x.kind==='image');if(!m?.url)return null;const img=new Image();img.decoding='async';it={img,ok:false};glowImgs.set(id,it);
@@ -955,6 +996,7 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
   const GLOWT=.4,CD=D-GLOWT;if(t>=CD){const q=(t-CD)/GLOWT;drawFlare(c,w,h,(1-easeOut(q))*1.1,w*.08,h*.62,S*1.4,1);return}// cut back to the footage under an orange glow that fades off
   const inK=clamp(t/.18),outK=clamp((t-(CD-.32))/.32);c.save();
   glowPage(c,w,h,t,S);
+  if(e.layout!=='results')glowShowcase(c,e,t,info,CD);else{// the video-results layout
   const items=(e.items||[]).slice(0,3),rh=Math.min(h*.135,w*.25),gap=rh*.19,total=items.length*rh+(items.length-1)*gap,top=h*.47-total/2,x0=w*.09,cw=w*1.05-x0;
   // the stack pushes in slowly from its left edge
   const push=1+.08*easeInOut(clamp(t/CD));c.save();c.translate(x0,h*.44);c.scale(push,push);c.translate(-x0,-h*.44);
@@ -1012,7 +1054,7 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
   if(act>=0){const ty0=top+act*(rh+gap)+rh*.62,tx0=x0+rh*1.78*.72,prevY=act>0?top+(act-1)*(rh+gap)+rh*.62:top-rh*.3,mk=easeInOut(clamp((t-beat(act)+.25)/.3)),cxp=tx0+(1-mk)*rh*.25,cyp=prevY+(ty0-prevY)*mk,tap=t-beat(act)-.05,ch=rh*.5,sc=tap>0&&tap<.14?.88:1;
    c.save();c.translate(cxp,cyp);c.scale(sc,sc);if(tap>0&&tap<.45){c.strokeStyle=`rgba(255,255,255,${.9*(1-tap/.45)})`;c.lineWidth=ch*.04;c.beginPath();c.arc(0,0,ch*(.1+tap*.9),0,7);c.stroke()}
    c.fillStyle='#ffffff';c.strokeStyle='#111';c.lineWidth=ch*.03;c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=ch*.12;c.beginPath();c.moveTo(0,0);c.lineTo(0,ch*.62);c.lineTo(ch*.15,ch*.48);c.lineTo(ch*.26,ch*.7);c.lineTo(ch*.34,ch*.66);c.lineTo(ch*.23,ch*.44);c.lineTo(ch*.42,ch*.44);c.closePath();c.fill();c.shadowColor='transparent';c.stroke();c.restore()}
-  c.restore();
+  c.restore()}
   if(inK<1){c.fillStyle=`rgba(255,255,255,${1-inK})`;c.fillRect(0,0,w,h)}
   // the way out: an orange lens ring sweeps across the card as the light builds
   if(outK>0){c.save();c.globalCompositeOperation='screen';const rx=w*(1.1-outK*.7),ry=h*.42,rr2=S*(.35+outK*.25);c.strokeStyle=`rgba(255,120,30,${.7*Math.sin(outK*Math.PI*.9)})`;c.lineWidth=S*.02;c.shadowColor='rgba(255,120,30,.8)';c.shadowBlur=S*.04;c.beginPath();c.arc(rx,ry,rr2,0,7);c.stroke();c.restore();drawFlare(c,w,h,easeIn(outK)*1.1,w*.15,h*.7,S*1.3,outK)}
@@ -1451,28 +1493,33 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
 /* Glow cards editor: the search text, the channel name, then one block per row: its image (upload, drop, pick from the library,
    or the live video), its title, the word on its thumbnail and that word's style; rows can be added (up to 3), moved and removed. */
 const GC_LOOKS=[['-1','Auto'],['0','Orange box'],['1','Yellow, black edge'],['2','White, red edge']];
-function glowCardsEditor(e,i){const imgs=(E()?.media?.()||[]).filter(m=>m.kind==='image'),url=id=>imgs.find(m=>m.id===id)?.url||'';
- const rows=e.items.map((title,r)=>{const mid=e.images?.[r]||'',u=url(mid),open=ui.gcPick===`${e.id}:${r}`,lk=String([0,1,2].includes(e.looks?.[r])?e.looks[r]:-1);
+const GC_FILL_LABELS=[['0','Warm brown'],['1','Ember'],['2','Charcoal'],['3','Cream']];
+function glowCardsEditor(e,i){const imgs=(E()?.media?.()||[]).filter(m=>m.kind==='image'),url=id=>imgs.find(m=>m.id===id)?.url||'',show=e.layout!=='results';
+ const rows=e.items.map((title,r)=>{const mid=e.images?.[r]||'',u=url(mid),open=ui.gcPick===`${e.id}:${r}`,lk=String([0,1,2,3].includes(e.looks?.[r])?e.looks[r]:show?0:-1);
+  const opts=show?GC_FILL_LABELS:GC_LOOKS,lkv=show&&lk==='-1'?'0':lk;
   return `<li class="gc-row" data-row="${r}">
-   <div class="gc-thumb${u?' has-img':''}" data-gc-drop data-index="${i}" data-row="${r}" title="Drop an image here">${u?`<img src="${esc(u)}" alt="">`:`<span>${ico('film')}<small>Live video</small></span>`}<b class="gc-num">${r+1}</b></div>
+   <div class="gc-thumb${u?' has-img':''}${show?' is-show':''}" data-gc-drop data-index="${i}" data-row="${r}" title="Drop an image here">${u?`<img src="${esc(u)}" alt="">`:`<span>${ico(show?'image':'film')}<small>${show?'Gradient':'Live video'}</small></span>`}<b class="gc-num">${r+1}</b></div>
    <div class="gc-fields">
     <label>Title<input type="text" maxlength="70" value="${esc(title)}" data-gc="title" data-index="${i}" data-row="${r}"></label>
-    <div class="gc-pair"><label>Thumbnail word<input type="text" maxlength="24" placeholder="Auto" value="${esc(e.thumbs?.[r]||'')}" data-gc="word" data-index="${i}" data-row="${r}"></label>
-    <label>Word style<select data-gc="look" data-index="${i}" data-row="${r}">${GC_LOOKS.map(([v,l])=>`<option value="${v}" ${v===lk?'selected':''}>${l}</option>`).join('')}</select></label></div>
+    <div class="gc-pair"><label>${show?'Big centre text':'Thumbnail word'}<input type="text" maxlength="${show?60:24}" placeholder="${show?'Same as title':'Auto'}" value="${esc(e.thumbs?.[r]||'')}" data-gc="word" data-index="${i}" data-row="${r}"></label>
+    <label>${show?'Card colour':'Word style'}<select data-gc="look" data-index="${i}" data-row="${r}">${opts.map(([v,l])=>`<option value="${v}" ${v===lkv?'selected':''}>${l}</option>`).join('')}</select></label></div>
+    ${show?`<div class="gc-pair"><label>Tags line<input type="text" maxlength="60" placeholder="Auto: channel · time" value="${esc(e.tags?.[r]||'')}" data-gc="tags" data-index="${i}" data-row="${r}"></label>
+    <label>Status pill<input type="text" maxlength="24" placeholder="published" value="${esc(e.badges?.[r]||'')}" data-gc="badge" data-index="${i}" data-row="${r}"></label></div>`:''}
     <div class="gc-acts"><label class="gc-btn gc-up">${ico('image')} Upload<input type="file" accept="image/*" hidden data-gc-upload data-index="${i}" data-row="${r}"></label>
      <button type="button" class="gc-btn${open?' is-on':''}" data-tpl-action="gc-pick" data-index="${i}" data-row="${r}" ${imgs.length?'':'disabled title="No images in this project yet"'}>${ico('grid')} Library</button>
-     ${mid?`<button type="button" class="gc-btn" data-tpl-action="gc-live" data-index="${i}" data-row="${r}">${ico('film')} Live</button>`:''}
+     ${mid?`<button type="button" class="gc-btn" data-tpl-action="gc-live" data-index="${i}" data-row="${r}">${ico(show?'x':'film')} ${show?'No image':'Live'}</button>`:''}
      <span class="gc-move"><button type="button" class="gc-ico" data-tpl-action="gc-move" data-dir="-1" data-index="${i}" data-row="${r}" ${r?'':'disabled'} aria-label="Move up">↑</button><button type="button" class="gc-ico" data-tpl-action="gc-move" data-dir="1" data-index="${i}" data-row="${r}" ${r<e.items.length-1?'':'disabled'} aria-label="Move down">↓</button><button type="button" class="gc-ico" data-tpl-action="gc-del" data-index="${i}" data-row="${r}" ${e.items.length>1?'':'disabled'} aria-label="Remove row">${ico('trash-2')}</button></span></div>
     ${open?`<div class="gc-lib" role="listbox" aria-label="Images in this project">${imgs.map(m=>`<button type="button" role="option" aria-selected="${m.id===mid}" class="${m.id===mid?'is-on':''}" data-tpl-action="gc-set" data-media="${esc(m.id)}" data-index="${i}" data-row="${r}" title="${esc(m.name||'Image')}"><img src="${esc(m.url)}" alt="${esc(m.name||'')}" loading="lazy"></button>`).join('')}</div>`:''}
    </div></li>`}).join('');
  return `<div class="gc-ed">
-  <div class="gc-pair"><label>Search bar text<input type="text" maxlength="160" placeholder="The topic" value="${esc(e.text)}" data-tpl-el="text" data-index="${i}"></label>
+  <div class="gc-layout" role="radiogroup" aria-label="Card style">${[['showcase','Showcase cards'],['results','Video results']].map(([v,l])=>`<button type="button" role="radio" aria-checked="${(show?'showcase':'results')===v}" class="${(show?'showcase':'results')===v?'is-on':''}" data-tpl-action="gc-layout" data-value="${v}" data-index="${i}"><i class="gc-lay gc-lay-${v}" aria-hidden="true"></i>${l}</button>`).join('')}</div>
+  <div class="gc-pair"><label>${show?'Small label':'Search bar text'}<input type="text" maxlength="160" placeholder="${show?'Above every title':'The topic'}" value="${esc(e.text)}" data-tpl-el="text" data-index="${i}"></label>
   <label>Channel name<input type="text" maxlength="90" placeholder="Your channel" value="${esc(e.sub)}" data-tpl-el="sub" data-index="${i}"></label></div>
   <ol class="gc-rows">${rows}</ol>
-  ${e.items.length<3?`<button type="button" class="gc-add" data-tpl-action="gc-add" data-index="${i}">${ico('plus')} Add a row</button>`:''}
-  <p class="gc-tip">Drop an image on a thumbnail, upload one, or pick from your library. Rows without an image use your live video.</p></div>`}
+  ${e.items.length<3?`<button type="button" class="gc-add" data-tpl-action="gc-add" data-index="${i}">${ico('plus')} Add a ${show?'card':'row'}</button>`:''}
+  <p class="gc-tip">${show?'Drop an image on a card to use it as its background (it gets a warm tint so the text stays readable).':'Drop an image on a thumbnail, upload one, or pick from your library. Rows without an image use your live video.'}</p></div>`}
 // keep the per-row arrays in step with the titles
-function gcRows(e){const n=e.items.length;for(const k of ['thumbs','images','looks']){const a=Array.isArray(e[k])?e[k].slice(0,n):[];while(a.length<n)a.push(k==='looks'?-1:'');e[k]=a}return e}
+function gcRows(e){const n=e.items.length;for(const k of ['thumbs','images','looks','tags','badges']){const a=Array.isArray(e[k])?e[k].slice(0,n):[];while(a.length<n)a.push(k==='looks'?-1:'');e[k]=a}return e}
 function gcSetImage(i,r,id){editTemplate(t=>{const e=t.elements[i];if(!e)return;gcRows(e);e.images[r]=id||'';e.edited=true},{label:id?'Card image':'Card back to live video',final:true});ui.gcPick=null;rerender()}
 async function gcUpload(i,r,file){if(!file)return;if(!/^image\//.test(file.type||'')){E().notify?.('Choose an image file (JPG, PNG, WebP or GIF)');return}
  const th=panelRoot?.querySelector(`.gc-thumb[data-index="${i}"][data-row="${r}"]`);th?.classList.add('is-busy');
@@ -1757,10 +1804,11 @@ function onClick(ev){const a=ev.target.closest('[data-tpl-action]');if(!a)return
  switch(act){
   case 'gc-pick':{const k=`${E().template.get()?.elements[idx]?.id}:${a.dataset.row}`;ui.gcPick=ui.gcPick===k?null:k;rerender();break}
   case 'gc-set':gcSetImage(idx,Number(a.dataset.row),a.dataset.media);break;
+  case 'gc-layout':editTemplate(t=>{const e=t.elements[idx];if(!e)return;e.layout=a.dataset.value==='results'?'results':'showcase';e.looks=[];e.edited=true},{label:'Card style',final:true});rerender();break;
   case 'gc-live':gcSetImage(idx,Number(a.dataset.row),'');break;
-  case 'gc-move':{const r=Number(a.dataset.row),d=Number(a.dataset.dir);editTemplate(t=>{const e=t.elements[idx];if(!e)return;gcRows(e);const j=r+d;if(j<0||j>=e.items.length)return;for(const k of ['items','thumbs','images','looks','beats'])if(Array.isArray(e[k])&&e[k].length>Math.max(r,j))[e[k][r],e[k][j]]=[e[k][j],e[k][r]];e.edited=true},{label:'Move card row',final:true});ui.gcPick=null;rerender();break}
-  case 'gc-del':{const r=Number(a.dataset.row);editTemplate(t=>{const e=t.elements[idx];if(!e||e.items.length<2)return;gcRows(e);for(const k of ['items','thumbs','images','looks','beats'])if(Array.isArray(e[k]))e[k].splice(r,1);e.edited=true},{label:'Remove card row',final:true});ui.gcPick=null;rerender();break}
-  case 'gc-add':editTemplate(t=>{const e=t.elements[idx];if(!e||e.items.length>=3)return;gcRows(e);e.items.push('Your title here');e.thumbs.push('');e.images.push('');e.looks.push(-1);if(Array.isArray(e.beats))e.beats.push(Math.min(e.duration-.6,(e.beats.at(-1)||0)+.8));e.edited=true},{label:'Add card row',final:true});rerender();break;
+  case 'gc-move':{const r=Number(a.dataset.row),d=Number(a.dataset.dir);editTemplate(t=>{const e=t.elements[idx];if(!e)return;gcRows(e);const j=r+d;if(j<0||j>=e.items.length)return;for(const k of ['items','thumbs','images','looks','tags','badges','beats'])if(Array.isArray(e[k])&&e[k].length>Math.max(r,j))[e[k][r],e[k][j]]=[e[k][j],e[k][r]];e.edited=true},{label:'Move card row',final:true});ui.gcPick=null;rerender();break}
+  case 'gc-del':{const r=Number(a.dataset.row);editTemplate(t=>{const e=t.elements[idx];if(!e||e.items.length<2)return;gcRows(e);for(const k of ['items','thumbs','images','looks','tags','badges','beats'])if(Array.isArray(e[k]))e[k].splice(r,1);e.edited=true},{label:'Remove card row',final:true});ui.gcPick=null;rerender();break}
+  case 'gc-add':editTemplate(t=>{const e=t.elements[idx];if(!e||e.items.length>=3)return;gcRows(e);e.items.push('Your title here');e.thumbs.push('');e.images.push('');e.looks.push(-1);e.tags.push('');e.badges.push('');if(Array.isArray(e.beats))e.beats.push(Math.min(e.duration-.6,(e.beats.at(-1)||0)+.8));e.edited=true},{label:'Add card row',final:true});rerender();break;
   case 'apply-graphics':ev.stopPropagation();applyTemplate(a.dataset.id,{graphicsOnly:true});break;
   case 'apply':ev.stopPropagation();ui.pendingTune=a.dataset.from==='detail'&&(ui.tryAccent||ui.tryFont)?{id:a.dataset.id,accent:ui.tryAccent,font:ui.tryFont}:null;applyTemplate(a.dataset.id);break;
   case 'try-accent':ui.tryAccent=a.dataset.value===Catalog.get(document.querySelector('.tpl-detail')?.dataset.id)?.style.accent.toLowerCase()?null:a.dataset.value;refreshTry();pulseSwatch();break;
@@ -1799,7 +1847,7 @@ if(el.type==='color')el.parentElement?.style.setProperty('--c',el.value);
  if(el.matches('[data-tpl-action="add-element"]')){const type=el.value;if(!type)return;const ctx=timelineCtx(),now=E().template.playhead();editTemplate(t=>{const d=Math.min(4,Math.max(.5,ctx.duration-now));const base={type,start:Math.max(0,Math.min(now,ctx.duration-.5)),duration:type==='captions'||type==='streaks'?ctx.duration-now:d,text:{headline:'Your headline',keyword:'',glassCard:'A thought worth keeping',phoneCard:'Type something',lowerThird:'Your name',cta:'Learn more',badge:'+',quote:'Say the important thing.',counter:'',dateStamp:''}[type]||'',sub:'',items:type==='steps'?['Start','Build','Ship']:type==='chips'?['Idea','Draft']:type==='keyword'?['BOLD','LOUD']:[],emphasis:[],value:type==='counter'?10:0,behind:false,position:'center',variant:type==='captions'?'box':'minimal'};if(type==='keyword'||type==='flash')base.beats=Catalog.beatsIn({beats:[]},base.start,base.start+base.duration,.6);if(type==='captions')base.text=ctx.script?.slice(0,160)||'Your words appear here as captions';base.id=`tpl_${Date.now().toString(36)}`;t.elements.push(base);ui.selected=base.id},{label:`Add ${type}`,final:true});rerender();return}
  const sk=el.dataset.tplStyle;if(sk){editTemplate(t=>{let v;if(el.type==='checkbox')v=el.checked;else if(el.type==='range')v=Number(el.value)/100;else v=el.value;t.style[sk]=v;if(sk==='washA'){const n=parseInt(v.slice(1),16),f=x=>Math.round(x*.3).toString(16).padStart(2,'0');t.style.washB=`#${f(n>>16&255)}${f(n>>8&255)}${f(n&255)}`}},{label:'Template style',final});const out=el.parentElement?.querySelector('output');if(out)out.textContent=el.value;return}
  if(el.matches('[data-gc-upload]')){if(final&&el.files?.[0]){const f=el.files[0];el.value='';gcUpload(Number(el.dataset.index),Number(el.dataset.row),f)}return}
- const gk=el.dataset.gc;if(gk){const i=Number(el.dataset.index),r=Number(el.dataset.row);if(gk==='look'&&!final)return;editTemplate(t=>{const e=t.elements[i];if(!e)return;gcRows(e);if(gk==='title'){e.items[r]=el.value.trim()||e.items[r]}else if(gk==='word')e.thumbs[r]=el.value.trim();else if(gk==='look')e.looks[r]=Number(el.value);e.edited=true},{label:'Edit card row',final});return}
+ const gk=el.dataset.gc;if(gk){const i=Number(el.dataset.index),r=Number(el.dataset.row);if(gk==='look'&&!final)return;editTemplate(t=>{const e=t.elements[i];if(!e)return;gcRows(e);if(gk==='title'){e.items[r]=el.value.trim()||e.items[r]}else if(gk==='word')e.thumbs[r]=el.value.trim();else if(gk==='tags')e.tags[r]=el.value.trim();else if(gk==='badge')e.badges[r]=el.value.trim();else if(gk==='look')e.looks[r]=Number(el.value);e.edited=true},{label:'Edit card row',final});return}
  const ek=el.dataset.tplEl;if(ek){const i=Number(el.dataset.index);editTemplate(t=>{const e=t.elements[i];if(!e)return;if(ek==='items'||ek==='emphasis')e[ek]=el.value.split(',').map(x=>x.trim()).filter(Boolean);else if(ek==='behind')e.behind=el.checked;else if(ek==='show'){if(el.checked)delete e.off;else e.off=true}else if(['start','duration','value'].includes(ek)){const n=Number(el.value);if(Number.isFinite(n))e[ek]=n}else e[ek]=el.value;if(ek==='text'&&e.type==='keyword'&&!e.items.length)e.items=[el.value];if(e.type==='scene')e.edited=true},{label:'Edit template element',final});
   if(final&&['start','duration','position','variant','behind'].includes(ek))rerender();return}}
 function onOver(ev){if(ev.pointerType==='touch')return;const card=ev.target.closest?.('.tpl-card');if(card&&card!==hoverAnim?.card)startHover(card)}
