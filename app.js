@@ -1096,8 +1096,8 @@ function aiPlanToOps(plan){const out={local:[],server:[]},num=(v,a,b)=>typeof v=
   switch(o.type){
    case 'set_aspect':if(ratioDims[o.value])out.local.push({type:'set_aspect',value:o.value,summary:sum});break;
    case 'style_captions':{const x={type:'style_captions',summary:sum};for(const k of ['style','position','align','textColor','highlightColor','backdropColor','font'])if(typeof o[k]==='string'&&o[k])x[k]=o[k];const z=num(o.size,.6,1.8);if(z!=null)x.size=z;if(typeof o.visible==='boolean')x.visible=o.visible;out.local.push(x);break}
-   case 'add_scene':{const th=state.template?.theme?.id;const kinds=['screen','hero','list','statement','question','title','emph','rows','path','player','search','line'];if(!th||!kinds.includes(o.kind)||!total)break;
-    const st=num(o.start,0,Math.max(0,total-.5))??state.playhead,du=num(o.duration,.8,Math.max(.8,total-st))??({screen:2.8,hero:2.6,list:4.5,statement:3,question:3.5,title:3,emph:1.3,rows:2,path:1.8,player:3.6,search:3.6,line:1.5}[o.kind]);
+   case 'add_scene':{const th=state.template?.theme?.id;const kinds=['steps','screen','hero','list','statement','question','title','emph','rows','path','player','search','line'];if(!th||!kinds.includes(o.kind)||!total)break;
+    const st=num(o.start,0,Math.max(0,total-.5))??state.playhead,du=num(o.duration,.8,Math.max(.8,total-st))??({steps:5,screen:2.8,hero:2.6,list:4.5,statement:3,question:3.5,title:3,emph:1.3,rows:2,path:1.8,player:3.6,search:3.6,line:1.5}[o.kind]);
     const items=Array.isArray(o.items)?o.items.map(v=>String(v).trim().slice(0,40)).filter(Boolean).slice(0,6):[];
     out.local.push({type:'add_scene',kind:o.kind,start:st,duration:Math.min(du,total-st),text:typeof o.text==='string'?o.text.trim().slice(0,160):'',sub:typeof o.sub==='string'?o.sub.trim().slice(0,90):'',items,summary:sum});break}
    case 'edit_scene':{const sc=(state.template?.elements||[]).filter(e=>e.type==='scene');const i=Number.isInteger(o.scene)?o.scene:-1;if(!sc[i]||!total)break;const x={type:'edit_scene',scene:i,summary:sum};
@@ -1154,7 +1154,7 @@ function executeOps(ops){let count=0,lastIns=null;for(const op of ops){try{if(!o
  case 'style_captions':{const d=applyTemplateCaptionChanges(op);if(d.length){count++;op.summary=`${state.template?.name||'Captions'}: ${d.join(', ')}`}break}
    case 'add_scene':{const tpl=state.template;if(!tpl?.theme)break;const next=JSON.parse(JSON.stringify(tpl)),n=op.items?.length||0;
     const el={id:uid('el'),type:'scene',kind:op.kind,theme:tpl.theme.id,start:op.start,duration:op.duration,text:op.text||'',sub:op.sub||'',items:op.items||[],emphasis:[],edited:true};
-    if(op.kind==='list'&&n)el.beats=op.items.map((_,i)=>+(.6+i*Math.max(.35,(op.duration-1.2)/Math.max(1,n))).toFixed(3));
+    if((op.kind==='list'||op.kind==='steps')&&n)el.beats=op.items.map((_,i)=>+(.6+i*Math.max(.35,(op.duration-1.2)/Math.max(1,n))).toFixed(3));
     if(op.kind==='emph'&&op.text)el.emphasis=[op.text.toLowerCase()];if(op.kind==='hero'){el.behind=true;el.anim=tpl.elements.filter(x=>x.kind==='hero').length%3;el.text=String(op.text||'').toUpperCase().split(/\s+/).slice(0,2).join(' ')}
     next.elements.push(el);state.template=window.ReplotreTemplateCatalog?.sanitize(next)||next;window.ReplotreTemplates?.invalidate?.();window.ReplotreTemplates?.rerender?.();count++;break}
    case 'edit_scene':{const next=JSON.parse(JSON.stringify(state.template||{elements:[]})),sc=next.elements.filter(e=>e.type==='scene'),e=sc[op.scene];if(!e)break;const D=totalDuration();

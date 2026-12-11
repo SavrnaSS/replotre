@@ -371,7 +371,7 @@ function captionGroups(e){let g=groupCache.get(e);if(g)return g;g=[];let cur=nul
 const THEME_PAL=id=>Catalog.THEME_RECIPES?.[id]?.palette||{violet:'#8b5cf6',violetDeep:'#6d3ef0',lilac:'#c9b8ff',paper:'#fbfaff',ink:'#1d1a24',charcoal:'#17161b'};
 const COVER_SCENES=new Set(['player','search']);
 // scenes that carry the spoken words themselves: the running captions step aside while they are on screen
-const CAPTION_QUIET=new Set(['player','search','list','statement','question','title','emph']);
+const CAPTION_QUIET=new Set(['steps','player','search','list','statement','question','title','emph']);
 const normW=x=>String(x||'').toLowerCase().replace(/[^\p{L}\p{N}%'’-]/gu,'');
 function wrapLines(c,words,maxW,fontFor){const lines=[];let cur=[],cw=0;for(const wd of words){c.font=fontFor(wd);const ww=c.measureText(wd+' ').width;if(cur.length&&cw+ww>maxW){lines.push(cur);cur=[];cw=0}cur.push(wd);cw+=ww}if(cur.length)lines.push(cur);return lines}
 // draws words centred on several lines; emphasised words in violet and heavier
@@ -389,6 +389,41 @@ function paperBg(c,P,w,h,a,dark){if(a<=0)return;c.save();c.globalAlpha=a;c.fillS
 function presenterCard(c,info,f,w){if(f.rect.h<2)return;c.save();c.shadowColor='rgba(40,20,90,.28)';c.shadowBlur=w*.05;c.shadowOffsetY=w*.015;c.fillStyle='#fff';rr(c,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad);c.fill();c.restore();drawPresenter(c,info,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad)}
 let heroShine=null;
 function drawScene2(c,e,t,info,P){const {w,h}=info,D=e.duration;
+ if(e.kind==='steps'){// a white card floats over a dimmed grid with drifting violet glows; each step arrives (cube icon pops,
+  // letters resolve left to right) when the speaker says it; the card leaves upward with a motion-blur trail
+  const S=Math.min(w,h),items=(e.items||[]).slice(0,6),n=items.length;if(!n)return;
+  const bgIn=ease(clamp(t/.35)),XO=.42,xo=clamp((t-(D-XO))/XO),bgA=bgIn*(1-ease(xo));if(bgA<=0)return;
+  c.save();c.textBaseline='middle';c.textAlign='left';
+  // backdrop: dim, fine grid, two slow glows
+  c.globalAlpha*=bgA;c.fillStyle='rgba(12,10,20,.62)';c.fillRect(0,0,w,h);
+  const gs=S*.075;c.strokeStyle='rgba(201,184,255,.07)';c.lineWidth=1;c.beginPath();for(let x=(w/2)%gs;x<w;x+=gs){c.moveTo(x,0);c.lineTo(x,h)}for(let y=(h/2)%gs;y<h;y+=gs){c.moveTo(0,y);c.lineTo(w,y)}c.stroke();
+  const blob=(x,y,r,col)=>{const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,'rgba(139,92,246,0)');c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2)};
+  blob(w*.1+Math.sin(info.time*.7)*w*.05,h*.16+Math.cos(info.time*.5)*h*.03,S*.55,'rgba(124,58,237,.55)');blob(w*.92+Math.cos(info.time*.6)*w*.04,h*.8+Math.sin(info.time*.8)*h*.03,S*.42,'rgba(201,184,255,.4)');
+  c.globalAlpha/=Math.max(.001,bgA);
+  // card geometry
+  const tf=S*.082,fs=S*.06,rowH=fs*1.8,pad=S*.06,cw=Math.min(w*.76,S*.78),ch=pad*1.05+tf*1.3+n*rowH+pad*.7,cx=(w-cw)/2,cy=clamp(h*.42-ch/2,h*.1,h-ch-h*.08),rad=S*.045;
+  const inK=easeBack(clamp(t/.55)),sc=.86+.14*inK,lift=xo>0?-ease(xo)*S*.35:(1-ease(clamp(t/.45)))*S*.06;
+  const initial=(String(e.text||'').match(/\b(?!How\b)([A-Z])[A-Za-z]+/)||[])[1]||String(e.text||'S').trim().charAt(0).toUpperCase();
+  const card=(dy,al)=>{if(al<=0)return;c.save();c.globalAlpha*=al;const mx=w/2,my=cy+ch/2+dy;c.translate(mx,my);c.scale(sc,sc);c.translate(-mx,-my);
+   c.shadowColor='rgba(40,20,90,.45)';c.shadowBlur=S*.07;c.shadowOffsetY=S*.018;c.fillStyle='#ffffff';rr(c,cx,cy+dy,cw,ch,rad);c.fill();c.shadowColor='transparent';
+   c.save();rr(c,cx,cy+dy,cw,ch,rad);c.clip();const cg=c.createRadialGradient(cx,cy+dy+ch,0,cx,cy+dy+ch,cw*.8);cg.addColorStop(0,'rgba(201,184,255,.6)');cg.addColorStop(1,'rgba(201,184,255,0)');c.fillStyle=cg;c.fillRect(cx,cy+dy,cw,ch);
+   c.font=font('script',ch*.62,{weight:400});c.fillStyle='rgba(23,22,27,.055)';c.textAlign='right';c.fillText(initial,cx+cw-pad*.5,cy+dy+ch*.62);c.textAlign='left';c.restore();
+   // heading: violet gradient, letters fade in left to right
+   const head=String(e.text||'').trim();c.font=font('sans',tf,{weight:800});const hw=c.measureText(head).width,hs=Math.min(1,(cw-pad*2)/Math.max(1,hw));c.font=font('sans',tf*hs,{weight:800});
+   const hg=c.createLinearGradient(cx+pad,0,cx+pad+Math.min(hw*hs,cw),0);hg.addColorStop(0,P.violetDeep||P.violet);hg.addColorStop(.6,P.violet);hg.addColorStop(1,P.lilac);c.fillStyle=hg;
+   {let x=cx+pad;const ty=cy+dy+pad*1.05+tf*.55;[...head].forEach((ch2,k)=>{const a=clamp((t-.15-k*.02)/.25);c.save();c.globalAlpha*=a;c.fillText(ch2,x,ty+(1-a)*tf*.2);c.restore();x+=c.measureText(ch2).width})}
+   // steps
+   items.forEach((it,i)=>{const at=Math.max(+(e.beats?.[i])||0,.45+i*.16),lt=t-at;if(lt<=0)return;const ry=cy+dy+pad*1.05+tf*1.3+i*rowH+rowH*.5,ix=cx+pad+fs*.42;
+    const pk=easeBack(clamp(lt/.35)),r=fs*.42*pk;if(r>0){const hx=(a)=>[ix+Math.cos(a)*r,ry+Math.sin(a)*r];const A=k=>Math.PI/6+k*Math.PI/3;
+     c.beginPath();c.moveTo(ix,ry);[5,0,1].forEach(k=>c.lineTo(...hx(A(k))));c.closePath();c.fillStyle=P.violetDeep||P.violet;c.fill();
+     c.beginPath();c.moveTo(ix,ry);[1,2,3].forEach(k=>c.lineTo(...hx(A(k))));c.closePath();c.fillStyle=P.violet;c.fill();
+     c.beginPath();c.moveTo(ix,ry);[3,4,5].forEach(k=>c.lineTo(...hx(A(k))));c.closePath();c.fillStyle=P.lilac;c.fill()}
+    c.font=font('sans',fs,{weight:500});let x=ix+fs*.85;const txt=String(it);const fit=Math.min(1,(cx+cw-pad*.6-x)/Math.max(1,c.measureText(txt).width));if(fit<1)c.font=font('sans',fs*fit,{weight:500});
+    c.fillStyle=P.ink||'#1d1a24';const base=c.globalAlpha;[...txt].forEach((ch2,k)=>{const a=clamp((lt-.08-k*.022)/.2);if(a>0){if(a<1){c.globalAlpha=base*a*.35;c.fillText(ch2,x-fs*.06*(1-a),ry);c.fillText(ch2,x+fs*.06*(1-a),ry)}c.globalAlpha=base*a;c.fillText(ch2,x,ry+(1-a)*fs*.12);c.globalAlpha=base}x+=c.measureText(ch2).width})});
+   c.restore()};
+  if(xo>0){for(let g=3;g>=1;g--)card(lift+g*S*.035*ease(xo)*3,(1-ease(xo))*.18)}
+  card(lift,clamp(t/.2)*(1-ease(xo)));
+  c.restore();return}
  if(e.kind==='screen'){// browser bar slides down, the address types itself, a cursor glides in and clicks; the action pops as a chip
   const S=Math.min(w,h),inK=easeBack(clamp(t/.5)),fade=1-clamp((t-(D-.4))/.4);if(fade<=0)return;
   const bx=w*.07,bw=w*.86,bh=Math.max(28,S*.095),by=h*.075-(1-inK)*bh*1.6;
@@ -743,7 +778,7 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
  ${open?`<div class="tpl-el-edit">
   ${e.type==='captions'&&!e.words?.length?`<p class="tpl-el-note">Captions appear once the clip is transcribed (Insights → Transcribe) or a script is added. Then re-apply the template.</p>`:''}
   ${e.type==='scene'||e.type==='captions'?`<label class="tpl-el-check"><input type="checkbox" ${e.off?'':'checked'} data-tpl-el="show" data-index="${i}"> ${e.type==='captions'?'Show captions':'Show this scene'}</label>`:''}
-  ${hasText&&e.type!=='captions'&&!(e.type==='scene'&&!SCENE_TEXT.has(e.kind))?`<label>${e.type==='scene'&&e.kind==='list'?'Heading':e.type==='scene'&&e.kind==='title'?'Title (both layers)':'Text'}<input type="text" maxlength="160" value="${esc(e.text)}" data-tpl-el="text" data-index="${i}"></label>`:''}
+  ${hasText&&e.type!=='captions'&&!(e.type==='scene'&&!SCENE_TEXT.has(e.kind))?`<label>${e.type==='scene'&&(e.kind==='list'||e.kind==='steps')?'Heading':e.type==='scene'&&e.kind==='title'?'Title (both layers)':'Text'}<input type="text" maxlength="160" value="${esc(e.text)}" data-tpl-el="text" data-index="${i}"></label>`:''}
   ${['headline','keyword','glassCard','phoneCard','lowerThird','quote','counter','dateStamp'].includes(e.type)||(e.type==='scene'&&SCENE_SUB.has(e.kind))?`<label>${e.type==='scene'?(e.kind==='question'?'Answer line':e.kind==='emph'||e.kind==='hero'?'Line above':'Follow-up line'):'Small line'}<input type="text" maxlength="90" value="${esc(e.sub)}" data-tpl-el="sub" data-index="${i}"></label>`:''}
   ${hasItems?`<label>Items <small>comma separated</small><input type="text" value="${esc(e.items.join(', '))}" data-tpl-el="items" data-index="${i}"></label>`:''}
   ${['headline','captions'].includes(e.type)||(e.type==='scene'&&['player','search','statement'].includes(e.kind))?`<label>Accent words<input type="text" value="${esc(e.emphasis.join(', '))}" data-tpl-el="emphasis" data-index="${i}"></label>`:''}
@@ -787,8 +822,8 @@ function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role
 
 /* ---------- Detail sheet: big preview, what's inside, apply ---------- */
 const VARIANT_LABEL={pill:'Key-word highlight',pillword:'Word-by-word highlight',box:'Box',karaoke:'Karaoke',minimal:'Minimal',outline:'Outline'};
-const SCENE_LABEL={hero:'Hero word',screen:'Browser + cursor',intro:'Opening sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
-const SCENE_TEXT=new Set(['screen','hero','player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question','hero','screen']),SCENE_ITEMS=new Set(['list','carry','rows']);
+const SCENE_LABEL={steps:'Steps card',hero:'Hero word',screen:'Browser + cursor',intro:'Opening sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
+const SCENE_TEXT=new Set(['steps','screen','hero','player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question','hero','screen']),SCENE_ITEMS=new Set(['list','carry','rows','steps']);
 const ELEMENT_LABEL={scene:'Scene',headline:'Kinetic headline',keyword:'Beat keyword',glassCard:'Frosted card',phoneCard:'Phone card',captions:'Captions',steps:'Progress steps',counter:'Counter',chips:'Tag chips',streaks:'Light streaks',lowerThird:'Lower third',cta:'Call to action',badge:'Badge',flash:'Beat flash',quote:'Pull quote',dateStamp:'Date stamp'};
 const EL_ICON={scene:'sparkles',headline:'type',keyword:'zap',glassCard:'layout',phoneCard:'monitor-play',captions:'captions',steps:'sliders-horizontal',counter:'grid',chips:'link',streaks:'sparkles',lowerThird:'overlay',cta:'mouse-pointer-2',badge:'plus',flash:'zap',quote:'pencil',dateStamp:'film'};
 /* Detail sheet: plain-language traits of the design, and a live "Try it" (your words, colour, typeface on the swatch). */

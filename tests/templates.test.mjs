@@ -174,3 +174,11 @@ test('Lavender Editorial: browser bar + cursor when the speaker points at a site
  assert.ok(!build('I love cooking pasta on sundays with my family and friends.').some(e=>e.kind==='screen'),'no site, no browser bar');
  assert.ok(!a.some(e=>e.kind==='rail'),'no progress rail');assert.equal(Catalog.sanitize({...Catalog.build('lavender-editorial',{duration:12,words:[]}),elements:[{type:'scene',kind:'rail',start:0,duration:12,theme:'lavender-editorial'}]}).elements.length,0,'old rails are dropped');
 });
+
+test('Lavender Editorial steps card: three or more actions in a row become a checklist timed to the words',()=>{
+ const build=(text,step=.36)=>{const W=text.split(' ').map((w,i)=>({w,t:+(.3+i*step).toFixed(2),d:step*.85}));return {W,sc:Catalog.sanitize(Catalog.build('lavender-editorial',{duration:W.at(-1).t+1,words:W})).elements.filter(e=>e.type==='scene')}};
+ const {W,sc}=build('Getting paid gigs is simple now. Sign up with your Instagram, pick a brief you like, record the reel, then submit it and withdraw your money every week.');
+ const st=sc.find(e=>e.kind==='steps');assert.ok(st,'steps card');assert.ok(st.items.length>=3&&st.items.length<=4);assert.match(st.items[0],/^Sign up/);
+ assert.equal(st.beats.length,st.items.length);assert.ok(st.beats.every((b,i)=>!i||b>=st.beats[i-1]),'items in spoken order');
+ assert.ok(!build('I love cooking pasta on sundays with my family and friends.').sc.some(e=>e.kind==='steps'),'no actions, no card');
+});

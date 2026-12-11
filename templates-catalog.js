@@ -7,7 +7,7 @@
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
 const ELEMENT_TYPES=['captions','scene'];
 // Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
-const SCENE_KINDS=['intro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','screen'];
+const SCENE_KINDS=['intro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','screen','steps'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -46,6 +46,8 @@ const THEME_RECIPES={
     power:/^(free|paid|money|paisa|paise|kamai|earn|earning|earnings|income|salary|secret|viral|million|millions|lakh|lakhs|crore|crores|growth|results?|followers|views|brands?|gigs?|deals?|hack|mistakes?|never|everything|opportunit(?:y|ies)|success|profit|sales|clients|famous|creators?)$/i},
    // browser bar + animated cursor: the speaker points at a website/app and says what to do there
    screen:{cue:/^(website|site|app|link|page|platform|dashboard|portal)$/i,act:/^(explore|click|tap|open|check|browse|sign|signup|register|apply|download|visit|join|search|find|pick|choose|select)$/i,dur:2.8},
+   // steps card: three or more actions in a row ("explore the gigs, check the requirements, apply…") become a checklist
+   steps:{verb:/^(explore|check|search|find|apply|create|post|upload|sign|signup|register|join|pick|choose|select|submit|send|share|download|install|open|click|tap|follow|subscribe|comment|save|earn|withdraw|record|edit|pitch|reply|browse|filter|deliver|publish)$/i,maxGap:4.5,maxSpan:12,tail:1.6},
    title:{lead:/^(welcome|this|that|thats|that's|it's|its|is|called|to|of|into|was|so|and|do|ye|yeh|hai|ko|ka|ki|bas)$/i,window:5.5}
   }}
 };
@@ -147,12 +149,29 @@ const el=(type,start,duration,extra={})=>({type,start:round(Math.max(0,start)),d
 
 /* Binding a theme to a timeline: scenes are anchored to the speaker's own words, never to fixed reference times.
    Each component is optional; nothing is placed when the transcript doesn't give it a real reason to appear. */
+const cap0=x=>x?x.charAt(0).toUpperCase()+x.slice(1):x;
 const cleanW=w=>String(w||'').toLowerCase().replace(/[^\p{L}\p{N}%'’-]/gu,'');
 function phraseAround(words,i,max=3){const out=[];for(let k=i;k<words.length&&out.length<max;k++){const w=String(words[k].w).replace(/[.,!?;:]+$/,'');if(!w)break;out.push(w);if(/[.,!?;:]$/.test(words[k].w))break}return out}
 function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx.words||[],D=ctx.duration,S=R.scenes,out=[];
  out.push(el('scene',0,Math.min(S.intro.dur,D),{kind:'intro',theme:id}));
  // one action graphic: the first concrete "watching"/"searching" moment after the opening line
  const busy=[[0,S.intro.dur]],free=(a,b)=>busy.every(([x,y])=>b<=x||a>=y);
+ // ---- steps card (before the single-moment graphics, which it summarises): the actions the speaker walks through ----
+ {const rw=w=>String(w||'').replace(/[.,!?;:]+$/,''),en=w=>/[.,!?;:]$/.test(w||''),V=S.steps.verb,isV=i=>V.test(cleanW(W[i].w))&&!/^(to|the|a)$/.test(cleanW(W[i-1]?.w||'')&&false);
+  const vs=[];for(let i=0;i<W.length;i++)if(V.test(cleanW(W[i].w))&&W[i].t>S.intro.dur+.4)vs.push(i);
+  // the longest run of action words with short gaps
+  let best=[];for(let a=0;a<vs.length;a++){const run=[vs[a]];for(let b=a+1;b<vs.length;b++){const p=run.at(-1),q=vs[b];if(W[q].t-W[p].t>S.steps.maxGap||W[q].t-W[run[0]].t>S.steps.maxSpan)break;if(q-p<2)continue;run.push(q)}if(run.length>best.length)best=run}
+  // an ordinal list ("first… second… third…") keeps the list card, which counts the points
+  if(best.length>=3&&W.some(x=>S.list.ordinal.test(cleanW(x.w))&&x.t>=W[best[0]].t-4&&x.t<=W[best.at(-1)].t+1))best=[];
+  if(best.length>=3){const item=k=>{const o=[rw(W[k].w)];if(!en(W[k].w))for(let j=k+1;j<W.length&&o.length<3;j++){const c=cleanW(W[j].w);if(V.test(c)||/^(and|or|then|aur|phir)$/.test(c))break;o.push(rw(W[j].w));if(en(W[j].w))break}
+     while(o.length>1&&STOP.has(cleanW(o.at(-1)))&&!(o.length===2&&/^(up|in|out|on|off)$/i.test(cleanW(o[1]))))o.pop();const t=o.join(' ');return t.charAt(0).toUpperCase()+t.slice(1)};
+   // a website/app moment right before the first step keeps its browser bar; the card then picks up from the next step
+   const name=(()=>{for(let j=1;j<W.length;j++)if(/^(called|named|naam)$/i.test(cleanW(W[j-1].w))&&/^[A-Z][A-Za-z0-9]{2,}/.test(rw(W[j].w)))return rw(W[j].w);return ''})();
+   let steps=best.map(k=>({k,t:W[k].t,text:item(k)}));const lead=steps[0];let cue=-1;for(let j=lead.k-1;j>=Math.max(0,lead.k-8);j--)if(S.screen.cue.test(cleanW(W[j].w))){cue=j;break}
+   if(cue>=0){const a=Math.max(S.intro.dur+.1,W[cue].t-.15),b=Math.min(D-.3,a+S.screen.dur);if(b-a>=1.8&&free(a,b)){out.push(el('scene',a,b-a,{kind:'screen',theme:id,text:(name||cap0(cleanW(W[cue].w))).toLowerCase(),sub:lead.text}));busy.push([a,b]);steps=steps.slice(1)}}
+   if(steps.length>4)steps=[...steps.slice(0,3),{...steps[3],text:steps.slice(3).map((x,j)=>j?x.text.charAt(0).toLowerCase()+x.text.slice(1):x.text).join(' & ')}];
+   const prevEnd=Math.max(...busy.map(([,y])=>y)),a=Math.max(steps[0].t-.35,busy.length>1?prevEnd+.9:0,S.intro.dur+.1),b=Math.min(D-.15,steps.at(-1).t+S.steps.tail);
+   if(steps.length>=3&&b-a>=2.5&&free(a,b)){out.push(el('scene',a,b-a,{kind:'steps',theme:id,text:name?`How ${name} works`:'How it works',items:steps.map(x=>x.text.slice(0,40)),beats:steps.map(x=>+Math.max(0,x.t-a).toFixed(3))}));busy.push([a,b])}}}
  for(let i=0;i<W.length;i++){const w=cleanW(W[i].w),t=W[i].t;if(t<S.action.minAt||t>D-2.2)continue;const kind=S.action.player.test(w)?'player':S.action.search.test(w)?'search':null;if(!kind)continue;
   const a=Math.max(0,t-.15),b=Math.min(D-.4,a+S.action.dur);if(b-a<1.6||!free(a,b))continue;
   // label: the words the speaker says from the action word (e.g. "Watching Videos"); the strongest of them is emphasised
@@ -220,7 +239,7 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
  for(let i=0;i<W.length;i++){const w=cleanW(W[i].w),t=W[i].t;if(!S.line.cue.test(w)||t>D*S.line.maxShare||t<.4)continue;const a=Math.max(S.intro.dur,t-.9),next=Math.min(...busy.map(([x])=>x).filter(x=>x>a),D),b=Math.min(D,t+.6,next-.05);if(b-a<.8||!free(a,b))continue;
   out.push(el('scene',a,b-a,{kind:'line',theme:id,emphasis:[w]}));busy.push([a,b]);break}
  // ---- browser bar + cursor: "in this website you can explore the gigs" -> the address bar slides in, the cursor clicks "Explore the gigs" ----
- for(let i=0;i<W.length;i++){if(!S.screen.cue.test(cleanW(W[i].w))||W[i].t<S.intro.dur+.4)continue;let k=-1;for(let j=i+1;j<W.length&&j<=i+8;j++){if(S.screen.act.test(cleanW(W[j].w))){k=j;break}if(ends(W[j-1].w)&&j>i+1)break}
+ for(let i=0;i<W.length&&!out.some(e=>e.kind==='screen');i++){if(!S.screen.cue.test(cleanW(W[i].w))||W[i].t<S.intro.dur+.4)continue;let k=-1;for(let j=i+1;j<W.length&&j<=i+8;j++){if(S.screen.act.test(cleanW(W[j].w))){k=j;break}if(ends(W[j-1].w)&&j>i+1)break}
   if(k<0)continue;let a=Math.max(S.intro.dur+.1,W[i].t-.15);for(const [x,y] of busy.slice(1))if(x<a&&y+GAP>a)a=y+GAP;if(a>W[k].t)continue;let b=Math.min(D-.3,a+S.screen.dur);for(const [x] of busy.slice(1))if(x>a&&x-GAP<b)b=x-GAP;if(b-a<1.8||!room(a,b))continue;
   const act=itemAt(k,4);let name=(out.find(e=>e.kind==='hero'&&e.start<a+6)?.text||'').toLowerCase();
   // no hero for it: the name they introduced shortly before ("a platform called Relancer")
