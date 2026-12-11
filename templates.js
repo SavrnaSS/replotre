@@ -638,8 +638,14 @@ function sceneLabel(c,e,P,x,y,size,a){const words=String(e.text||'').split(/\s+/
 const easeOut=x=>1-Math.pow(1-clamp(x),3);
 const PAPER_SCENES=new Set(['ptitle','pcollage','pintro','pend','pstamp','pnote','pstrips','pdoodle','poutline','ptear']);
 const paperCache=new Map();
+/* The theme's dark paper: a scanned worn charcoal sheet (folds, specks, a halftone patch). Until it has loaded, the drawn paper stands in. */
+let paperReady=0;const CHARCOAL=typeof Image!=='undefined'?(()=>{const im=new Image();im.decoding='async';im.onload=()=>{paperCache.clear();paperReady=1};im.src='/assets/textures/charcoal-paper.jpg';return im})():null;
 // a sheet of dark crumpled paper (seeded, so it never flickers): speckle, creases and soft blotches
-function paperTexture(w,h,tone=28){const key=`${w}x${h}:${tone}`;let cv=paperCache.get(key);if(cv)return cv;cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(w));cv.height=Math.max(1,Math.round(h));const c=cv.getContext('2d');
+function paperTexture(w,h,tone=28){const key=`${w}x${h}:${tone}:${paperReady}`;let cv=paperCache.get(key);if(cv)return cv;cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(w));cv.height=Math.max(1,Math.round(h));const c=cv.getContext('2d');
+ if(paperReady&&tone<=60&&CHARCOAL?.naturalWidth){// the scanned sheet, cover-fitted (a wide frame crops it; it is never stretched); darker tones dim it a touch
+  const iw=CHARCOAL.naturalWidth,ih=CHARCOAL.naturalHeight,sc=Math.max(cv.width/iw,cv.height/ih),dw=iw*sc,dh=ih*sc;c.drawImage(CHARCOAL,(cv.width-dw)/2,(cv.height-dh)/2,dw,dh);
+  if(tone<28){c.fillStyle=`rgba(0,0,0,${(28-tone)/40})`;c.fillRect(0,0,cv.width,cv.height)}else if(tone>28){c.fillStyle=`rgba(255,255,255,${Math.min(.3,(tone-28)/120)})`;c.globalCompositeOperation='screen';c.fillRect(0,0,cv.width,cv.height);c.globalCompositeOperation='source-over'}
+  paperCache.set(key,cv);if(paperCache.size>8)paperCache.delete(paperCache.keys().next().value);return cv}
  let sd=7;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};c.fillStyle=`rgb(${tone},${tone},${tone})`;c.fillRect(0,0,cv.width,cv.height);
  for(let i=0;i<26;i++){const x=rnd()*cv.width,y=rnd()*cv.height,r=(.15+rnd()*.5)*Math.max(cv.width,cv.height),g=c.createRadialGradient(x,y,0,x,y,r),l=rnd()<.5;g.addColorStop(0,l?'rgba(255,255,255,.05)':'rgba(0,0,0,.18)');g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.fillRect(0,0,cv.width,cv.height)}
  c.lineCap='round';for(let i=0;i<70;i++){let x=rnd()*cv.width,y=rnd()*cv.height,a=rnd()*Math.PI*2;const n=3+Math.floor(rnd()*5),light=rnd()<.55;c.strokeStyle=light?`rgba(255,255,255,${.03+rnd()*.06})`:`rgba(0,0,0,${.15+rnd()*.25})`;c.lineWidth=.6+rnd()*1.6;c.beginPath();c.moveTo(x,y);
@@ -688,6 +694,7 @@ function drawCrumple(c,R,seed,light){let sd=seed*48271+11;const rnd=()=>{sd=(sd*
  const cx=(rnd()-.5)*R*.3,cy=(rnd()-.5)*R*.3,base=light?218:44;c.save();c.beginPath();vs.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=R*.12;c.shadowOffsetY=R*.04;c.fillStyle=`rgb(${base},${base},${base})`;c.fill();c.shadowColor='transparent';c.clip();
  for(let i=0;i<M;i++){const a=vs[i],b=vs[(i+1)%M],m=[(a[0]+b[0])/2*(.55+rnd()*.3),(a[1]+b[1])/2*(.55+rnd()*.3)],v=base+(rnd()-.5)*(light?50:46);
   [[a,m],[m,b]].forEach(([p1,p2])=>{const vv=Math.max(0,Math.min(255,v+(rnd()-.5)*24));c.fillStyle=`rgb(${vv|0},${vv|0},${vv|0})`;c.beginPath();c.moveTo(cx,cy);c.lineTo(...p1);c.lineTo(...p2);c.closePath();c.fill()})}
+ if(!light&&paperReady){c.globalAlpha=.62;const pt=paperTexture(256,456,28),ox=((seed*97)%200)-100;c.drawImage(pt,-R*1.2+ox*R/400,-R*1.6,R*2.4,R*3.2);c.globalAlpha=1}// the scanned charcoal paper, its facets showing through
  c.globalAlpha=light?.38:.1;c.globalCompositeOperation=light?'multiply':'screen';const np2=newsprint(light?'#000':'#fff'),tile=R*1.1;for(let ty=-R;ty<R;ty+=tile)for(let tx=-R;tx<R;tx+=tile)c.drawImage(np2,tx,ty,tile,tile);c.globalCompositeOperation='source-over';c.globalAlpha=1;
  c.lineWidth=Math.max(1,R*.012);for(let i=0;i<M;i+=2){c.strokeStyle=light?'rgba(0,0,0,.18)':'rgba(255,255,255,.14)';c.beginPath();c.moveTo(cx,cy);c.lineTo(vs[i][0]*.95,vs[i][1]*.95);c.stroke()}c.restore();
  if(!light){c.save();c.strokeStyle='rgba(225,222,214,.55)';c.lineWidth=Math.max(1,R*.018);c.beginPath();vs.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.stroke();c.restore()}}
@@ -728,8 +735,7 @@ function collageBody(c,e,t,info,P,ex){const {w,h,S,D,seed}=P,cut=info.cut,src=in
  c.save();
  // the paper drifts very slowly, which gives the still background some depth
  {const z=1.05,ox=Math.sin(info.time*.23+seed)*S*.012,oy=Math.cos(info.time*.19)*S*.01;c.drawImage(paperTexture(w,h,28),-w*(z-1)/2+ox,-h*(z-1)/2+oy,w*z,h*z)}
- c.save();c.strokeStyle='rgba(220,216,206,.16)';c.lineWidth=Math.max(1,S*.002);c.beginPath();tearProfile(seed+41).forEach(([u,v],i)=>{const y=h*.56+v*S*.006;i?c.lineTo(u*w,y):c.moveTo(u*w,y)});c.stroke();c.restore();
- drawPaperDust(c,w,S,()=>h,info.time,seed+9,1);
+ drawPaperDust(c,w,S,()=>h,info.time,seed+9,paperReady?.55:1);
  // 1. the footage slides down out of frame (with motion blur) as the torn paper edge sweeps down after it
  const dp=hand?1:clamp(t/.42),drop=dp*dp*(3-2*dp)*dp;
  if(dp<1){if(src&&g){const off=drop*h*1.05,v=dp*S*.08;for(let j=2;j>=0;j--){c.globalAlpha=j?.28/j:1;c.drawImage(src,g.x,g.y+off-j*v,g.dw,g.dh)}c.globalAlpha=1}
@@ -881,8 +887,7 @@ function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),s
   c.save();c.translate(jolt,0);c.beginPath();c.rect(-S*.05,-S*.05,w+S*.1,h+S*.1);if(R>0){c.moveTo(pts[0][0],pts[0][1]);for(let i=N-1;i>=0;i--)c.lineTo(pts[i][0],pts[i][1]);c.closePath()}
   c.save();c.clip('evenodd');c.drawImage(paperTexture(w,h,28),0,0,w,h);drawPaperDust(c,w,S,()=>h,info.time,seed+3,1);
   // the typed label and a faint crease that the tear follows
-  const la=1-clamp(p*3);if(la>0){c.globalAlpha=la;c.fillStyle='#e9e4d8';c.font=`500 ${Math.round(S*.034)}px ${FONT_STACK.mono}`;c.textAlign='left';c.textBaseline='top';const lab='ARCHIVE  N° 0'+(1+seed%9);c.fillText(lab.slice(0,Math.ceil(lab.length*clamp(t/.25))),w*.07,h*.06);
-   c.strokeStyle='rgba(230,226,216,.25)';c.lineWidth=1;c.beginPath();c.moveTo(w*.1,cy+S*.02);c.lineTo(w*.9,cy-S*.03);c.stroke();c.globalAlpha=1}
+  const la=1-clamp(p*3);if(la>0){c.globalAlpha=la;c.fillStyle='#e9e4d8';c.font=`500 ${Math.round(S*.034)}px ${FONT_STACK.mono}`;c.textAlign='left';c.textBaseline='top';const lab='ARCHIVE  N° 0'+(1+seed%9);c.fillText(lab.slice(0,Math.ceil(lab.length*clamp(t/.25))),w*.07,h*.06);c.globalAlpha=1}
   c.restore();
   if(R>0){// the rim: a light fibrous fringe just outside the hole, with a shadow inside it
    c.save();c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.shadowColor='rgba(0,0,0,.6)';c.shadowBlur=S*.03;c.strokeStyle='rgba(232,228,218,.92)';c.lineWidth=S*.012;c.lineJoin='round';c.stroke();c.shadowColor='transparent';
@@ -1152,7 +1157,7 @@ function drawOver(c,info){const t=info.template;if(!t)return;const s=t.style,{w,
  for(const e of active(t,info))if(e.type==='flash')R.flash(c,e,info.time-e.start,info);
  drawScanlines(c,s,w,h);drawGrain(c,s,w,h,info.time,info.playing||info.exporting);drawLetterbox(c,s,w,h,info.time);c.restore()}
 /** A key that changes whenever the template layer would paint differently (used by the preview's paint cache). */
-function frameKey(info){const t=info.template;if(!t)return '';const animated=t.elements.some(e=>info.time>=e.start-.05&&info.time<e.start+spanOf(e)+.05)||t.style.grain>0||t.style.flicker||t.style.leak>0;return `${templateRevision}:${Seg.version}:${animated?Math.round(info.time*60):'s'}`}
+function frameKey(info){const t=info.template;if(!t)return '';const animated=t.elements.some(e=>info.time>=e.start-.05&&info.time<e.start+spanOf(e)+.05)||t.style.grain>0||t.style.flicker||t.style.leak>0;return `${templateRevision}:${Seg.version}:${paperReady}:${animated?Math.round(info.time*60):'s'}`}
 let templateRevision=0;
 
 /* ---------- Thumbnails & previews (real renderer over a stand-in subject) ---------- */
