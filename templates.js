@@ -684,15 +684,29 @@ function drawCrumple(c,R,seed,light){let sd=seed*48271+11;const rnd=()=>{sd=(sd*
  c.lineWidth=Math.max(1,R*.012);for(let i=0;i<M;i+=2){c.strokeStyle=light?'rgba(0,0,0,.18)':'rgba(255,255,255,.14)';c.beginPath();c.moveTo(cx,cy);c.lineTo(vs[i][0]*.95,vs[i][1]*.95);c.stroke()}c.restore();
  if(!light){c.save();c.strokeStyle='rgba(225,222,214,.55)';c.lineWidth=Math.max(1,R*.018);c.beginPath();vs.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.stroke();c.restore()}}
 const bandMemo=new Map(),haloMemo=new Map();
+/* Paper shards torn off the edge: born where the rip passes, they tumble down and out under gravity, spinning, then fade. */
+function drawShards(c,w,h,S,edgeAt,born,t,seed,count=30){let sd=seed*16807+7;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+ for(let i=0;i<count;i++){const u=rnd(),b=born(u)+rnd()*.08,l=t-b,life=.45+rnd()*.35,sz=S*(.006+rnd()*rnd()*.03),vx=(rnd()-.5)*S*.5,vy=S*(.05+rnd()*.35)*(rnd()<.25?-1:1),spin=(rnd()-.5)*14,light=rnd()<.3,flt=rnd()*6;
+  if(l<0||l>life)continue;const k=l/life,x=u*w+vx*l+Math.sin(l*5+flt)*S*.012,y=edgeAt(u)+vy*l+S*.55*l*l,a=(1-k*k)*clamp(l/.05);if(y>h+sz||x<-sz||x>w+sz)continue;
+  c.save();c.globalAlpha*=a;c.translate(x,y);c.rotate(spin*l+flt);c.scale(1,Math.cos(l*spin*.6+flt)*.8+.2);c.beginPath();
+  const m=5;for(let q=0;q<m;q++){const aa=q/m*Math.PI*2+(rnd()-.5)*.7,rr=sz*(.5+rnd()*.6);q?c.lineTo(Math.cos(aa)*rr,Math.sin(aa)*rr):c.moveTo(Math.cos(aa)*rr,Math.sin(aa)*rr)}c.closePath();
+  c.fillStyle=light?'#e9e5da':'#262626';c.fill();if(!light){c.strokeStyle='rgba(230,226,216,.75)';c.lineWidth=Math.max(.7,sz*.12);c.stroke()}c.restore()}}
+/* Dust on the dark paper: fine pale specks that drift and twinkle. */
+function drawPaperDust(c,w,S,edgeY,time,seed,a){let sd=seed*48271+3;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};c.save();c.fillStyle='#f4f0e6';
+ for(let i=0;i<46;i++){const u=rnd(),v=rnd(),x=(u*w+time*S*.006*(rnd()-.5)*4+w)%w,y=v*edgeY(u)*.94,tw=.35+.65*Math.max(0,Math.sin(time*(1+rnd()*2)+rnd()*9)),r=S*(.0012+rnd()*rnd()*.004);
+  c.globalAlpha=a*tw*(.25+rnd()*.5);c.beginPath();c.arc(x,y,r,0,7);c.fill()}c.restore()}
 /* The halo's pose: over the head (followed smoothly, so it never jumps with the cutout), tossed in with a spin, then flat. */
 function haloState(e,t,D,info,S,bandH){const {w,h}=info,hd=headTop(info),OUT=.42;let tx=hd?hd.x:w/2,ty=hd?hd.y-S*.035:bandH+h*.04;
  const m=haloMemo.get(e.id);if(m&&info.playing&&hd&&Math.abs(info.time-m.time)<.25){const k=clamp(Math.abs(info.time-m.time)*9);tx=m.x+(tx-m.x)*k;ty=m.y+(ty-m.y)*k}
  haloMemo.set(e.id,{x:tx,y:ty,time:info.time});if(haloMemo.size>40)haloMemo.delete(haloMemo.keys().next().value);
- const sp=clamp((t-.4)/.6),tilt=1-easeOut(sp),hk=clamp((t-.4)/.12)*(1-clamp((t-(D-OUT-.2))/.3)),rx=S*.2*(.45+.55*easeOut(sp)),ry=S*.032+(rx-S*.032)*tilt*Math.abs(Math.cos(sp*Math.PI*2.5));
- return {x:tx,y:ty+Math.sin(info.time*2.2)*S*.006-tilt*S*.05,rx,ry,rot:tilt*.7*Math.sin(sp*Math.PI*3)+Math.sin(info.time*1.3)*.025,hk,tilt}}
+ return {...haloPose(tx,ty,t,D,info.time,S),tx,ty}}
+function haloPose(tx,ty,t,D,time,S){const OUT=.6,sp=clamp((t-.3)/.7),ex=clamp((t-(D-OUT))/(OUT*.8)),tilt=Math.max(1-easeOut(sp),ex*ex),hk=clamp((t-.3)/.1)*(1-clamp((ex-.6)/.4)),
+  rx=S*.2*(.4+.6*easeOut(sp))*(1-ex*.4),flip=Math.abs(Math.cos((1-easeOut(sp))*Math.PI*3+ex*ex*Math.PI*3)),ry=S*.032+(rx-S*.032)*tilt*flip;
+ return {x:tx+(tilt-ex*ex)*S*.22+ex*ex*S*.1,y:ty+Math.sin(time*2.2)*S*.006-tilt*S*.16,rx,ry,rot:tilt*.8*Math.sin(sp*Math.PI*3+ex*4)+Math.sin(time*1.3)*.025,hk,tilt}}
 /* A glowing 3D ring: part 'back' (the far half, behind the head), 'front' (the near half with its glint, sparks and the light it
    casts on the hair) or 'all'. */
-function drawHalo(c,H,part,time,S){if(H.hk<=0)return;const {x,y,rx,ry,rot}=H,a=H.hk,front=part!=='back',back=part!=='front';c.save();c.translate(x,y);c.rotate(rot);
+function drawHalo(c,H,part,time,S,ghosts){if(H.hk<=0)return;
+ if(ghosts&&H.tilt>.05)ghosts.forEach((G,i)=>{c.save();c.globalAlpha*=H.hk*H.tilt*(.32-i*.1);c.translate(G.x,G.y);c.rotate(G.rot);c.strokeStyle='#fff6dc';c.lineWidth=S*.012;c.shadowColor='rgba(255,246,214,.8)';c.shadowBlur=S*.03;c.beginPath();c.ellipse(0,0,G.rx,G.ry,0,0,7);c.stroke();c.restore()});const {x,y,rx,ry,rot}=H,a=H.hk,front=part!=='back',back=part!=='front';c.save();c.translate(x,y);c.rotate(rot);
  const arc=(a0,a1,lw,col,blur,al)=>{c.globalAlpha=a*al;c.strokeStyle=col;c.lineWidth=lw;c.shadowColor='rgba(255,246,214,.95)';c.shadowBlur=blur;c.beginPath();c.ellipse(0,0,rx,ry,0,a0,a1);c.stroke()};
  c.lineCap='round';
  if(front&&H.tilt<.5){// warm light falling on the hair just below
@@ -712,38 +726,49 @@ function typeLetters(c,txt,x,y,k,spacing=0){// letters appear one after another;
 function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),seed=[...String(e.id||e.kind)].reduce((a,ch)=>a*31+ch.charCodeAt(0)>>>0,5);
  const rnd=k=>{const x=Math.sin(seed*.001+k*12.9898)*43758.5453;return x-Math.floor(x)},gold=P.gold||'#c99a2e';
  if(e.kind==='ptitle'&&info.behindPass)return;// drawn on top, after the speaker: its torn edge stops above their head
- if(e.kind==='ptitle'){// torn dark paper rips down over the top of the frame (left to right); a halo spins in over the speaker's head and the
-  // title's letters orbit around it in depth before landing in their rows; the key word gets a gold block wiped in behind it
-  const OUT=.42,outK=clamp((t-(D-OUT))/OUT),hd=headTop(info);
-  // decided once, from the first frame where the speaker's head is found (until then a default height)
+ if(e.kind==='ptitle'){// torn dark paper rips down over the top of the frame (left to right), shedding shards; a halo tumbles in over the
+  // speaker's head and the title's letters orbit it in 3D before landing in staggered rows; the key word gets a gold block that opens from
+  // a cursor bar. At the end everything reverses: the block closes, the letters lift back into orbit and scatter, the halo tumbles away
+  // and the paper rips back up.
+  const OUT=.6,outK=clamp((t-(D-OUT))/OUT),hd=headTop(info);
   let bandH=bandMemo.get(e.id);if(bandH==null){bandH=hd?clamp(hd.y-S*.02,h*.2,h*.42):h*.38;if(hd){bandMemo.set(e.id,bandH);if(bandMemo.size>40)bandMemo.delete(bandMemo.keys().next().value)}}
-  const amp=S*.03,edge=u=>{const pin=clamp((t-u*.16)/.32),din=pin<1?1-Math.pow(1-pin,3)*Math.cos(pin*3.2)*(1-pin*.2):1,pout=clamp((outK*1.25)-(1-u)*.25);return bandH*din*(1-easeInOut(pout))+(1-din)*-amp*2-easeInOut(pout)*amp*3};
+  const amp=S*.03,ripOut=clamp((outK-.45)/.55),
+   edge=u=>{const pin=clamp((t-u*.16)/.32),din=pin<1?1-Math.pow(1-pin,3)*Math.cos(pin*3.2)*(1-pin*.2):1,pout=easeInOut(clamp(ripOut*1.3-(1-u)*.3));
+    return (bandH+Math.sin(info.time*1.4+u*7)*amp*.06)*din*(1-pout)+(1-din)*-amp*2-pout*amp*3};
   if(edge(0)<-amp*2&&edge(1)<-amp*2)return;
   c.save();drawRipBand(c,w,h,edge,amp,seed%997+3);
+  drawPaperDust(c,w,S,edge,info.time,seed,clamp(t/.4)*(1-ripOut));
+  // shards: torn off as the edge comes in, and again as it rips away
+  drawShards(c,w,h,S,u=>edge(u),u=>u*.16+.12,t,seed,34);if(outK>.4)drawShards(c,w,h,S,u=>bandH,u=>D-OUT+OUT*.45+(1-u)*.18,t,seed+5,26);
   const words=String(e.text||'').trim().split(/\s+/).filter(Boolean);if(!words.length){c.restore();return}
   let top='',mid='',bot='';if(words.length===1)mid=words[0];else if(/^the$/i.test(words[0])){top=words[0];mid=words[1]||'';bot=words.slice(2).join(' ')}else if(words.length===2){mid=words[0];bot=words[1]}else{let li=1;words.forEach((x,i)=>{if(x.length>words[li].length)li=i});top=words.slice(0,li).join(' ');mid=words[li];bot=words.slice(li+1).join(' ')}
   const small=S*.058,bigF=S*.14,serif=FONT_STACK.serif,cx=w/2,top0=Math.max(h*.04,bandH*.16);
-  const lines=[];if(top)lines.push({txt:top.toUpperCase(),size:small,sp:small*.42,y:top0,weight:500,ord:1});lines.push({txt:mid.toUpperCase(),size:bigF,sp:bigF*.04,y:top0+(top?small*1.55:0)+bigF*.55,weight:800,box:true,ord:0});
-  if(bot)lines.push({txt:bot.toUpperCase(),size:small,sp:small*.42,y:lines.at(-1).y+bigF*.55+small*.95,weight:500,ord:2});
-  let fit=1;for(const L of lines){c.font=`${L.weight} ${Math.round(L.size)}px ${serif}`;const tw=[...L.txt].reduce((a2,ch)=>a2+c.measureText(ch).width+L.sp,0)-L.sp;fit=Math.min(fit,w*.84/Math.max(1,tw+(L.box?L.size*.4:0)))}
-  // the halo: over the head when the cutout finds one, else just under the torn edge
+  const lines=[];if(top)lines.push({txt:top.toUpperCase(),size:small,sp:small*.42,y:top0,weight:500,ord:1,side:-1});lines.push({txt:mid.toUpperCase(),size:bigF,sp:bigF*.04,y:top0+(top?small*1.55:0)+bigF*.55,weight:800,box:true,ord:0,side:0});
+  if(bot)lines.push({txt:bot.toUpperCase(),size:small,sp:small*.42,y:lines.at(-1).y+bigF*.55+small*.95,weight:500,ord:2,side:1});
+  let fit=1;for(const L of lines){c.font=`${L.weight} ${Math.round(L.size)}px ${serif}`;L.w0=[...L.txt].reduce((a2,ch)=>a2+c.measureText(ch).width+L.sp,0)-L.sp;fit=Math.min(fit,w*.84/Math.max(1,L.w0+(L.box?L.size*.4:0)))}
   const HS=haloState(e,t,D,info,S,bandH),hx=HS.x,hy=HS.y;
   {const room=bandH-amp*1.6-lines[0].y+lines[0].size*fit*.6,span=lines.at(-1).y+lines.at(-1).size*fit*.6-(lines[0].y-lines[0].size*fit*.6);if(span>room){const k2=Math.max(.45,room/span),y0=lines[0].y;fit*=k2;lines.forEach(L=>L.y=y0+(L.y-y0)*k2)}}
-  // keep the title clear of the halo over a tall speaker: lift it, then shrink it if it still won't fit
   {const limit=hy-S*.07,bottom=L=>L.y+L.size*fit*.6;let over=bottom(lines.at(-1))-limit;if(over>0){const lift=Math.min(over,lines[0].y-h*.03);lines.forEach(L=>L.y-=lift);over-=lift;
    if(over>0){const span=bottom(lines.at(-1))-lines[0].y,k2=Math.max(.6,(span-over)/span);fit*=k2;const y0=lines[0].y;lines.forEach(L=>L.y=y0+(L.y-y0)*k2)}}}
-  // letters: they appear on an elliptical orbit around the halo (nearer ones larger and brighter), then land in order: key word first
-  const glyphs=[];for(const L of lines){const size=L.size*fit,sp=L.sp*fit;c.font=`${L.weight} ${Math.round(size)}px ${serif}`;const chars=[...L.txt],ws=chars.map(ch=>c.measureText(ch).width),tw=ws.reduce((a2,b2)=>a2+b2+sp,0)-sp;let x=cx-tw/2;
+  // staggered rows: the small line above sits toward the left edge of the key word, the one below toward its right
+  const boxL=lines.find(L=>L.box),bigW=boxL.w0*fit;
+  const glyphs=[];for(const L of lines){const size=L.size*fit,sp=L.sp*fit;c.font=`${L.weight} ${Math.round(size)}px ${serif}`;const chars=[...L.txt],ws=chars.map(ch=>c.measureText(ch).width),tw=ws.reduce((a2,b2)=>a2+b2+sp,0)-sp;
+   let x=L.side<0?cx-bigW/2-size*.2:L.side>0?cx+bigW/2+size*.2-tw:cx-tw/2;x=clamp(x,w*.05,w*.95-tw);L.x0=x;
    chars.forEach((ch,i)=>{if(ch!==' ')glyphs.push({ch,font:c.font,x:x+ws[i]/2,y:L.y,ord:L.ord,i,box:L.box,size});x+=ws[i]+sp});L.tw=tw;L.size2=size}
-  glyphs.sort((p,q)=>p.ord-q.ord||p.i-q.i);const N=glyphs.length,ocx=hx,ocy=hy-S*.13,Rx=S*.34,Ry=S*.1;
-  const boxL=lines.find(L=>L.box),boxAt=.62+glyphs.filter(g=>g.box).length*.028+.18,bk=easeOut(clamp((t-boxAt)/.28))*(1-outK);
-  if(bk>0&&boxL){const pw=boxL.size2*.22,bx=cx-boxL.tw/2-pw;c.fillStyle=gold;c.fillRect(bx,boxL.y-boxL.size2*.56,(boxL.tw+pw*2)*bk,boxL.size2*1.08)}
+  glyphs.sort((p,q)=>p.ord-q.ord||p.i-q.i);const N=glyphs.length,ocx=hx,ocy=hy-S*.12,Rx=S*.36,Ry=S*.11;
+  // the gold block opens from a thin cursor bar at its left edge, and at the end closes toward its right edge
+  const nBox=glyphs.filter(g=>g.box).length,boxAt=.55+nBox*.03+.12,open=easeInOut(clamp((t-boxAt-.1)/.3)),barIn=clamp((t-boxAt)/.06),close=easeInOut(clamp(outK/.35));
+  if(barIn>0&&close<1){const pw=boxL.size2*.22,bx=boxL.x0-pw,full=boxL.tw+pw*2,bar=Math.max(2,boxL.size2*.07),l0=bx+(full-bar)*close,r0=bx+bar+(full-bar)*open;c.globalAlpha=barIn;c.fillStyle=gold;c.fillRect(l0,boxL.y-boxL.size2*.56,Math.max(bar,r0-l0),boxL.size2*1.08);c.globalAlpha=1}
   c.textBaseline='middle';c.textAlign='center';
-  glyphs.forEach((g,n)=>{const born=.28+n*.012;if(t<born)return;const th=n/N*Math.PI*2+t*3.6,depth=Math.sin(th),ox=ocx+Math.cos(th)*Rx,oy=ocy+depth*Ry,land=easeInOut(clamp((t-(.62+n*.028))/.42));
-   const x=ox+(g.x-ox)*land,y=oy+(g.y-oy)*land,sc=(.62+.22*(depth+1))*(1-land)+land,rot=(th+Math.PI/2)*(1-land)*.35;
-   c.save();c.globalAlpha*=clamp((t-born)/.15)*((.55+.45*(depth+1)/2)*(1-land)+land)*(1-outK);c.font=g.font;c.translate(x,y);c.rotate(rot);c.scale(sc,sc);c.fillStyle='#f3efe6';c.fillText(g.ch,0,0);c.restore()});
-  // the halo: the far half here (behind the speaker when the cutout works); the near half is drawn after the speaker
-  drawHalo(c,HS,'all',info.time,S);
+  // a letter's pose: orbiting (th around the halo; behind it when sin(th)<0) or landed; at the end they lift off again and fly out
+  const pose=(g,n)=>{const born=.22+n*.012;if(t<born)return null;const th=n/N*Math.PI*2+t*3.4,depth=Math.sin(th),land=easeInOut(clamp((t-(.55+n*.03))/.42)),lift=easeInOut(clamp((outK-.25-(n/N)*.25)/.4)),k=land*(1-lift);
+   const fly=lift*lift,ox=ocx+Math.cos(th)*Rx*(1+fly*2.2),oy=ocy+depth*Ry*(1+fly)-fly*S*.15;
+   return {x:ox+(g.x-ox)*k,y:oy+(g.y-oy)*k,depth:depth*(1-k),turn:Math.abs(Math.sin(th))*(1-k)+k,sc:(.6+.24*(depth+1))*(1-k)+k,rot:(Math.cos(th)*.5)*(1-k),a:clamp((t-born)/.15)*((.5+.5*(depth+1)/2)*(1-k)+k)*(1-clamp((lift-.7)/.3))}};
+  const P2=glyphs.map(pose),drawG=(g,q)=>{c.save();c.globalAlpha*=q.a;c.font=g.font;c.translate(q.x,q.y);c.rotate(q.rot);c.scale(q.sc*(.3+.7*q.turn),q.sc);c.fillStyle='#f3efe6';c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=S*.006;c.fillText(g.ch,0,0);c.restore()};
+  glyphs.forEach((g,n)=>{const q=P2[n];if(q&&q.depth<0)drawG(g,q)});// behind the halo
+  const ghosts=HS.tilt>.05?[.035,.07].map(d=>haloPose(HS.tx,HS.ty,t-d,D,info.time-d,S)):null;
+  drawHalo(c,HS,'all',info.time,S,ghosts);
+  glyphs.forEach((g,n)=>{const q=P2[n];if(q&&q.depth>=0)drawG(g,q)});// in front of it
   c.restore();return}
  if(e.kind==='pstrips'){// white paper strips with typewriter words, each pops in when said and types itself; they stack beside the speaker
   const items=(e.items||[]).slice(0,4);if(!items.length)return;const OUT=.3,outK=clamp((t-(D-OUT))/OUT),fs=S*.052,mono=FONT_STACK.mono;
