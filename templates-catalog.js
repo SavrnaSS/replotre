@@ -217,7 +217,7 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
  for(let i=0;i<W.length;i++){const w=cleanW(W[i].w),t=W[i].t;if(!S.line.cue.test(w)||t>D*S.line.maxShare||t<.4)continue;const a=Math.max(S.intro.dur,t-.9),next=Math.min(...busy.map(([x])=>x).filter(x=>x>a),D),b=Math.min(D,t+.6,next-.05);if(b-a<.8||!free(a,b))continue;
   out.push(el('scene',a,b-a,{kind:'line',theme:id,emphasis:[w]}));busy.push([a,b]);break}
  // ---- more hero words, in whatever room the other scenes left: names, numbers/money, power words ----
- {const max=D<14?1:D<32?2:3,heroes=()=>out.filter(e=>e.kind==='hero'),spacing=Math.max(3.8,D/(max+1)*.55);
+ {const max=D<14?1:D<32?2:3,heroes=()=>out.filter(e=>e.kind==='hero'),minGap=Math.max(1.4,D/(max+1)*.25);
   const cands=[];for(let i=1;i<W.length;i++){const r=raw(W[i].w),c=cleanW(W[i].w),t=W[i].t;if(t<S.intro.dur+.4||t>D-S.hero.extra-.2)continue;
    const num=/^[₹$€£]?\d[\d,.]*(?:k|K|m|M|x|X|%|\+)?$/.test(r)&&r.replace(/[^\d]/g,'').length>=2;
    const name=r.length>=4&&r.length<=12&&/^[A-Z][a-z0-9]+[A-Za-z0-9]*$/.test(r)&&!ends(W[i-1].w)&&!STOP.has(c);
@@ -225,8 +225,9 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
    // stronger when the speaker lands on it (end of a phrase) and when it is longer / a number
    cands.push({i,t,text:(num?r:r.toUpperCase()).slice(0,12),score:(num?3.2:name?3:2)+(ends(W[i].w)?.6:0)+Math.min(.6,c.length/20)})}
   cands.sort((a,b)=>b.score-a.score||a.t-b.t);
-  for(const k of cands){const hs=heroes();if(hs.length>=max)break;if(hs.some(h=>h.text===k.text||Math.abs(h.start-k.t)<spacing))continue;
-   const a=Math.max(S.intro.dur+.1,k.t-.2),b=Math.min(D-.2,a+S.hero.extra);if(b-a<1.4||!room(a,b))continue;
+  for(const k of cands){const hs=heroes();if(hs.length>=max)break;const a=Math.max(S.intro.dur+.1,k.t-.2),b=Math.min(D-.2,a+S.hero.extra);if(b-a<1.4||!room(a,b))continue;
+   // never the same word twice, and a breath between hero moments
+   if(hs.some(h=>h.text===k.text||Math.max(a-(h.start+h.duration),h.start-b)<minGap))continue;
    out.push(el('scene',a,b-a,{kind:'hero',theme:id,text:k.text,behind:true,anim:0}));busy.push([a,b])}
   heroes().sort((x,y)=>x.start-y.start).forEach((h,n)=>h.anim=n%3)}
  return out}

@@ -162,7 +162,7 @@ test('hero words: 1-3 by length, spaced out, each with its own entrance',()=>{
  const heroes=text=>{const W=mk(text);return Catalog.sanitize(Catalog.build('lavender-editorial',{duration:W.at(-1).t+1,words:W})).elements.filter(e=>e.kind==='hero').sort((a,b)=>a.start-b.start)};
  const long='I made 50,000 rupees last month from brand deals. Most creators never ask for money. The secret is a simple pitch email. I send it to ten brands every week. Within a month three of them replied with paid offers. Start today and you will see results. Here is the pitch I use. I tell them who I am, what my audience looks like and what I can make for them. Then I attach two reels that performed well and a simple price. That is it, no media kit needed.';
  const h=heroes(long);assert.ok(h.length>=2&&h.length<=3,'long video gets 2-3');assert.deepEqual(h.map(e=>e.anim),h.map((_,i)=>i%3));
- for(let i=1;i<h.length;i++)assert.ok(h[i].start-h[i-1].start>=3.8,'spaced out');
+ for(let i=1;i<h.length;i++)assert.ok(h[i].start-h[i-1].start>=1.4,"spaced out");
  assert.ok(h.every(e=>e.behind===true));
  assert.ok(heroes('Aaj main ek app ke baare mein bataungi jiska naam hai Notion. Ye sab organize karta hai.').length<=1,'short video gets one');
 });
