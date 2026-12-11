@@ -628,7 +628,7 @@ function sceneLabel(c,e,P,x,y,size,a){const words=String(e.text||'').split(/\s+/
  for(const p of parts){c.font=font('sans',p.hero?size*1.3:size,{weight:p.hero?700:500});c.fillStyle=p.hero?P.violet:P.ink;c.fillText(p.wd,cx,y+(1-a)*size*.4);cx+=p.ww+gap}c.restore()}
 /* ---------- Paper Archive scenes ---------- */
 const easeOut=x=>1-Math.pow(1-clamp(x),3);
-const PAPER_SCENES=new Set(['ptitle','pstrips','pdoodle','poutline','ptear']);
+const PAPER_SCENES=new Set(['ptitle','pcollage','pstrips','pdoodle','poutline','ptear']);
 const paperCache=new Map();
 // a sheet of dark crumpled paper (seeded, so it never flickers): speckle, creases and soft blotches
 function paperTexture(w,h,tone=28){const key=`${w}x${h}:${tone}`;let cv=paperCache.get(key);if(cv)return cv;cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(w));cv.height=Math.max(1,Math.round(h));const c=cv.getContext('2d');
@@ -684,6 +684,49 @@ function drawCrumple(c,R,seed,light){let sd=seed*48271+11;const rnd=()=>{sd=(sd*
  c.lineWidth=Math.max(1,R*.012);for(let i=0;i<M;i+=2){c.strokeStyle=light?'rgba(0,0,0,.18)':'rgba(255,255,255,.14)';c.beginPath();c.moveTo(cx,cy);c.lineTo(vs[i][0]*.95,vs[i][1]*.95);c.stroke()}c.restore();
  if(!light){c.save();c.strokeStyle='rgba(225,222,214,.55)';c.lineWidth=Math.max(1,R*.018);c.beginPath();vs.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.stroke();c.restore()}}
 const bandMemo=new Map(),haloMemo=new Map();
+/* The speaker as a paper cut-out: stone-toned black and white with a thin white cut edge (cached per cutout frame). */
+let stickerCv=null,stickerKey=null;
+function sticker(cut,key){const W2=cut.width,H2=cut.height;if(stickerCv&&key&&stickerKey===key&&stickerCv.width===W2)return stickerCv;if(!stickerCv||stickerCv.width!==W2||stickerCv.height!==H2){stickerCv=document.createElement('canvas');stickerCv.width=W2;stickerCv.height=H2}
+ const x=stickerCv.getContext('2d'),R2=Math.max(2,W2*.006);x.globalCompositeOperation='source-over';x.clearRect(0,0,W2,H2);
+ for(let i=0;i<12;i++){const a=i/12*Math.PI*2;x.drawImage(cut,Math.cos(a)*R2,Math.sin(a)*R2)}x.globalCompositeOperation='source-in';x.fillStyle='#f4f1ea';x.fillRect(0,0,W2,H2);
+ // the person on top, toned: grey, a touch of contrast and warm stone
+ const tmp=sticker.tmp||(sticker.tmp=document.createElement('canvas'));tmp.width=W2;tmp.height=H2;const y=tmp.getContext('2d');y.globalCompositeOperation='source-over';y.drawImage(cut,0,0);
+ y.globalCompositeOperation='saturation';y.fillStyle='#808080';y.fillRect(0,0,W2,H2);y.globalCompositeOperation='soft-light';y.globalAlpha=.5;y.drawImage(tmp,0,0);y.globalAlpha=.22;y.globalCompositeOperation='color';y.fillStyle='#b9a582';y.fillRect(0,0,W2,H2);
+ y.globalAlpha=1;y.globalCompositeOperation='destination-in';y.drawImage(cut,0,0);x.globalCompositeOperation='source-over';x.drawImage(tmp,0,0);stickerKey=key;return stickerCv}
+/* Cut-out collage: the footage drops away under dark paper, the speaker rises as a paper cut-out, a halo lands on their head, the
+   list types itself beside them on strips, then the footage punches back in with a zoom blur. Without a cutout the frame itself becomes
+   a black-and-white print pinned to the paper. */
+function collage(c,e,t,info,P){const {w,h,S,D,seed}=P,cut=info.cut,src=info.src,g=info.geom,OUT=.42,ex=clamp((t-(D-OUT))/OUT),amp=S*.03;
+ c.save();c.drawImage(paperTexture(w,h,22),0,0,w,h);
+ // a faint torn seam across the paper and dust
+ c.save();c.strokeStyle='rgba(220,216,206,.16)';c.lineWidth=Math.max(1,S*.002);c.beginPath();tearProfile(seed+41).forEach(([u,v],i)=>{const y=h*.56+v*S*.006;i?c.lineTo(u*w,y):c.moveTo(u*w,y)});c.stroke();c.restore();
+ drawPaperDust(c,w,S,()=>h,info.time,seed+9,1);
+ // 1. the footage slides down out of frame (with motion blur) as the torn paper edge sweeps down after it
+ const dp=clamp(t/.42),drop=dp*dp*(3-2*dp)*dp;
+ if(dp<1){if(src&&g){const off=drop*h*1.05,v=dp*S*.08;for(let j=2;j>=0;j--){c.globalAlpha=j?.28/j:1;c.drawImage(src,g.x,g.y+off-j*v,g.dw,g.dh)}c.globalAlpha=1}
+  drawRipBand(c,w,h,u=>drop*h*1.05+(1-u)*amp*1.5,amp,seed%991+7);drawShards(c,w,h,S,u=>drop*h*1.05,u=>.05+u*.1,t,seed+13,22)}
+ // 2. the speaker rises from below as a cut-out, swinging up into place
+ const hd=cut?headTop(info):null,k=.8,rp=clamp((t-.22)/.55),eb=easeBack(rp);let H=null;
+ if(cut&&hd){const st=sticker(cut,info.srcKey||''),hx0=hd.x,targetY=h*.3,dy=clamp(targetY-(h+(hd.y-h)*k),-h*.08,0),tx=w/2-hx0*k,ty=h-h*k+dy,pose=r=>{const b=easeBack(clamp(r));return {lift:(1-b)*h*.75,rot:(1-b)*-.32}};
+  H={x:w/2,y:hd.y*k+ty,k};{const m=haloMemo.get('c'+e.id);if(m&&Math.abs(info.time-m.t)<.25&&Math.abs(H.y-m.y)<h*.12){const q=info.playing?.25:0;H.y=m.y+(H.y-m.y)*q}else if(m&&Math.abs(info.time-m.t)<.25){H.y=m.y}haloMemo.set('c'+e.id,{y:H.y,t:info.time})}
+  const put=(al,r)=>{const q=pose(r);c.save();c.globalAlpha=al;c.translate(w/2,h);c.rotate(q.rot);c.translate(-w/2,-h);c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=S*.03;c.shadowOffsetY=S*.012;c.drawImage(st,tx,ty+q.lift,w*k,h*k);c.restore()};
+  if(rp<1&&rp>0)[.1,.05].forEach((d,i)=>put(.2+i*.1,rp-d));if(rp>0)put(1,rp)}
+ else if(src&&g){// no cutout: the frame becomes a black-and-white print with a white border, pinned to the paper
+  const cw=w*.74,ch=cw*g.dh/g.dw,cx=w/2,cy=h*.4+(1-eb)*h*.7,rot=-.035+(1-eb)*-.3;if(rp>0){c.save();c.translate(cx,cy);c.rotate(rot);c.shadowColor='rgba(0,0,0,.6)';c.shadowBlur=S*.035;c.fillStyle='#f4f1ea';const b=S*.018;c.fillRect(-cw/2-b,-ch/2-b,cw+b*2,ch+b*2);c.shadowColor='transparent';
+   c.save();c.beginPath();c.rect(-cw/2,-ch/2,cw,ch);c.clip();c.drawImage(src,-cw/2,-ch/2,cw,ch);c.globalCompositeOperation='saturation';c.fillStyle='#808080';c.fillRect(-cw/2,-ch/2,cw,ch);c.globalCompositeOperation='source-over';c.restore();c.restore();H={x:cx,y:cy-ch*.42,k:.8}}}
+ // 3. the halo tumbles onto the head, then sparkles once it lands
+ const cue=+e.value||.9;if(H&&t>cue){const pose=haloPose(H.x,H.y-S*.03,t-cue+.3,1e3,info.time,S);pose.rx*=H.k*1.05;pose.ry*=H.k*1.05;pose.hk*=1-ex;drawHalo(c,pose,'all',info.time,S);
+  const sp=t-cue-.55;if(sp>0&&sp<.8){for(let q=0;q<7;q++){const a=q*.9+seed,r=S*(.1+.08*((q*37)%5)/5),px=H.x+Math.cos(a)*r*1.4,py=H.y+S*.06+Math.sin(a)*r*.7,tw=Math.sin(clamp((sp-q*.05)/.5)*Math.PI);if(tw<=0)continue;
+   c.save();c.globalAlpha=tw;c.fillStyle='#fffdf2';c.shadowColor='rgba(255,246,214,.9)';c.shadowBlur=S*.012;const R3=S*.012*tw;c.beginPath();for(let m=0;m<8;m++){const aa=m*Math.PI/4,rr=m%2?R3*.22:R3;c.lineTo(px+Math.cos(aa)*rr,py+Math.sin(aa)*rr)}c.closePath();c.fill();c.restore()}}}
+ // 4. the list: typewriter strips beside the head, each when it is said
+ const items=(e.items||[]).slice(0,4);if(items.length&&H){const fs=S*.046,mono=FONT_STACK.mono;c.font=`500 ${Math.round(fs)}px ${mono}`;c.textBaseline='middle';c.textAlign='left';
+  items.forEach((it,i)=>{const at=Number.isFinite(e.beats?.[i])?e.beats[i]:cue+.8+i*.6,l=t-at;if(l<0)return;const txt=String(it),tw2=c.measureText(txt).width,pw=fs*.3,bw=tw2+pw*2,bh=fs*1.3,
+    x=clamp(H.x+S*(.13+(i%2?.04:0)),w*.04,w*.96-bw),y=H.y+S*.06+i*fs*2,rot=(i%2?.035:-.02),pk=easeBack(clamp(l/.18)),ty2=clamp((l-.05)/Math.max(.22,txt.length*.05)),n=Math.floor(txt.length*ty2);
+   c.save();c.translate(x+bw/2,y);c.rotate(rot);c.scale(.8+.2*pk,.8+.2*pk);c.globalAlpha=clamp(l/.06);c.fillStyle='#0d0d0d';c.fillRect(-bw/2+fs*.12,-bh/2+fs*.12,bw,bh);c.fillStyle='#f7f5ef';c.fillRect(-bw/2,-bh/2,bw,bh);
+   c.fillStyle='#111';c.fillText(txt.slice(0,n),-bw/2+pw,fs*.04);if(ty2<1&&Math.floor(info.time*6)%2===0){const cxp=-bw/2+pw+c.measureText(txt.slice(0,n)).width;c.fillRect(cxp+1,-fs*.4,fs*.08,fs*.8)}c.restore()})}
+ // 5. the footage punches back in: it zooms down from big to full frame through a motion blur
+ if(ex>0&&src&&g){const ek=easeOut(ex),al=easeOut(clamp(ex/.35));for(let j=2;j>=0;j--){const z=1+(1-ek)*.4*(1+j*.1),dw=g.dw*z,dh=g.dh*z;c.globalAlpha=al*(j?.35*(1-ek)/j:1);c.drawImage(src,w/2-(w/2-g.x)*z,h/2-(h/2-g.y)*z,dw,dh)}c.globalAlpha=1}
+ c.restore()}
 /* Paper shards torn off the edge: born where the rip passes, they tumble down and out under gravity, spinning, then fade. */
 function drawShards(c,w,h,S,edgeAt,born,t,seed,count=30){let sd=seed*16807+7;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
  for(let i=0;i<count;i++){const u=rnd(),b=born(u)+rnd()*.08,l=t-b,life=.45+rnd()*.35,sz=S*(.006+rnd()*rnd()*.03),vx=(rnd()-.5)*S*.5,vy=S*(.05+rnd()*.35)*(rnd()<.25?-1:1),spin=(rnd()-.5)*14,light=rnd()<.3,flt=rnd()*6;
@@ -770,6 +813,7 @@ function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),s
   drawHalo(c,HS,'all',info.time,S,ghosts);
   glyphs.forEach((g,n)=>{const q=P2[n];if(q&&q.depth>=0)drawG(g,q)});// in front of it
   c.restore();return}
+ if(e.kind==='pcollage'){collage(c,e,t,info,{w,h,S,D,seed,gold});return}
  if(e.kind==='pstrips'){// white paper strips with typewriter words, each pops in when said and types itself; they stack beside the speaker
   const items=(e.items||[]).slice(0,4);if(!items.length)return;const OUT=.3,outK=clamp((t-(D-OUT))/OUT),fs=S*.052,mono=FONT_STACK.mono;
   c.save();c.font=`500 ${Math.round(fs)}px ${mono}`;c.textBaseline='middle';c.textAlign='left';
@@ -943,7 +987,7 @@ function drawUnder(c,info){
  const t=info.template;if(!t)return;const s=t.style,{w,h}=info,els=active(t,info);
  const needsDepth=t.needsSubject||els.some(e=>e.behind);
  // a theme with a hero word: warm up the person cutout before its moment so the word is behind them from the first frame
- if((needsDepth||t.elements.some(e=>(e.kind==='hero'||e.kind==='poutline'||e.kind==='ptitle')&&!e.off))&&Seg.status==='idle')loadSegmenter();
+ if((needsDepth||t.elements.some(e=>(e.kind==='hero'||e.kind==='poutline'||e.kind==='ptitle'||e.kind==='pcollage')&&!e.off))&&Seg.status==='idle')loadSegmenter();
  const mask=needsDepth&&info.src&&info.geom?segment(info.src,info.srcKey,info.playing):null;
  const depth=!!mask;
  c.save();c.globalAlpha=clamp(1-(info.fade||0));
@@ -1104,8 +1148,8 @@ function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role
 
 /* ---------- Detail sheet: big preview, what's inside, apply ---------- */
 const VARIANT_LABEL={pill:'Key-word highlight',pillword:'Word-by-word highlight',box:'Box',karaoke:'Karaoke',minimal:'Minimal',outline:'Outline'};
-const SCENE_LABEL={steps:'Steps card',hero:'Hero word',intro:'Opening sweep',ptitle:'Title card',pstrips:'Word strips',pdoodle:'Question doodle',poutline:'Person outline',ptear:'Torn paper',outro:'Closing sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
-const SCENE_TEXT=new Set(['ptitle','steps','hero','player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question','hero']),SCENE_ITEMS=new Set(['list','carry','rows','steps','pstrips','pdoodle']);
+const SCENE_LABEL={steps:'Steps card',hero:'Hero word',intro:'Opening sweep',ptitle:'Title card',pcollage:'Cut-out collage',pstrips:'Word strips',pdoodle:'Question doodle',poutline:'Person outline',ptear:'Torn paper',outro:'Closing sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
+const SCENE_TEXT=new Set(['ptitle','steps','hero','player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question','hero']),SCENE_ITEMS=new Set(['list','carry','rows','steps','pstrips','pdoodle','pcollage']);
 const ELEMENT_LABEL={scene:'Scene',headline:'Kinetic headline',keyword:'Beat keyword',glassCard:'Frosted card',phoneCard:'Phone card',captions:'Captions',steps:'Progress steps',counter:'Counter',chips:'Tag chips',streaks:'Light streaks',lowerThird:'Lower third',cta:'Call to action',badge:'Badge',flash:'Beat flash',quote:'Pull quote',dateStamp:'Date stamp'};
 const EL_ICON={scene:'sparkles',headline:'type',keyword:'zap',glassCard:'layout',phoneCard:'monitor-play',captions:'captions',steps:'sliders-horizontal',counter:'grid',chips:'link',streaks:'sparkles',lowerThird:'overlay',cta:'mouse-pointer-2',badge:'plus',flash:'zap',quote:'pencil',dateStamp:'film'};
 /* Detail sheet: plain-language traits of the design, and a live "Try it" (your words, colour, typeface on the swatch). */

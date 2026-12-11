@@ -7,7 +7,7 @@
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
 const ELEMENT_TYPES=['captions','scene'];
 // Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
-const SCENE_KINDS=['ptitle','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
+const SCENE_KINDS=['ptitle','pcollage','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -30,7 +30,7 @@ const THEME_RECIPES={
   type:{caption:'sans',display:'serif'},
   captions:{design:'label',position:'lower',maxWords:4},
   scenes:{title:{dur:3.6,within:9,kind:/^(effect|rule|law|method|principle|trick|secret|paradox|bias|mistake|problem|hack|system|framework|theory|test|habit|technique|strategy|formula|myth|truth|lesson|reason|way|mindset)$/i},
-   strips:{tail:1.8,maxGap:1.6},doodle:{dur:2.6,max:2},outline:{dur:2.2,max:2,power:/^(charismatic|confident|powerful|attractive|successful|famous|rich|viral|million|millions|billion|best|secret|important|genius|smart|intelligent|beautiful|strong|perfect|huge|massive|incredible|amazing)$/i},
+   strips:{tail:1.8,maxGap:1.6},collage:{lead:4.5,tail:1.6,halo:/^(positive|good|great|perfect|best|kind|nice|trust|trusted|beautiful|attractive|handsome|pretty|halo|angel|honest|smart|talented|gifted|likeable|likable|cool)$/i},doodle:{dur:2.6,max:2},outline:{dur:2.2,max:2,power:/^(charismatic|confident|powerful|attractive|successful|famous|rich|viral|million|millions|billion|best|secret|important|genius|smart|intelligent|beautiful|strong|perfect|huge|massive|incredible|amazing)$/i},
    tear:{dur:.95,max:2,pivot:/^(but|so|however|now|instead|actually|okay|ok|lekin|toh|par)$/i}}},
  'lavender-editorial':{version:1,
   palette:{violet:'#8b5cf6',violetDeep:'#6d3ef0',lilac:'#c9b8ff',paper:'#fbfaff',ink:'#1d1a24',charcoal:'#17161b'},
@@ -289,9 +289,16 @@ function bindArchive(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[
    while(j+1<W.length){const n=j+1,c=cleanW(W[n].w);if(/^(and|or|aur|ya)$/.test(c)&&W[n+1]&&item(W[n+1].w)&&W[n+1].t-W[j].t<S.strips.maxGap){items.push(n+1);j=n+1;break}
     if(item(W[n].w)&&W[n].t-W[j].t<S.strips.maxGap&&comma(W[j].w)){items.push(n);j=n;if(!comma(W[n].w))break}else break}
    if(items.length>=2&&(!best||items.length>best.length))best=items}
+  const listFound=!!best;
   if(!best){const kw=keywordsFrom(ctx,8).map(x=>cleanW(x));const hits=W.map((x,i)=>[i,cleanW(x.w)]).filter(([i,c])=>kw.includes(c)&&W[i].t>3);
    for(let a=0;a<hits.length&&!best;a++){const run=[hits[a][0]];for(let b=a+1;b<hits.length&&run.length<3;b++){if(W[hits[b][0]].t-W[run[0]].t>4)break;if(!run.some(r=>cleanW(W[r].w)===hits[b][1]))run.push(hits[b][0])}if(run.length>=2)best=run}}
-  if(best){const a=Math.max(0,W[best[0]].t-.25),b=Math.min(D,W[best.at(-1)].t+S.strips.tail);if(b-a>=1.6&&room(a,b)){out.push(el('scene',a,b-a,{kind:'pstrips',theme:id,items:best.map(i=>raw(W[i].w).toLowerCase()).slice(0,4),beats:best.map(i=>round(W[i].t-a)).slice(0,4)}));take(a,b)}}}
+  // a spoken list gets the cut-out collage: the footage drops away, the speaker becomes a paper cut-out on dark paper, a halo lands on
+  // their head on a word like "positive" and the list types itself beside them; the footage punches back in after the last item
+  let hosted=false;if(best&&listFound){const f=best[0],l=best.at(-1);let st=f;while(st>0&&!ends(W[st-1].w)&&W[f].t-W[st-1].t<=S.collage.lead)st--;
+   let a=Math.max(0,Math.min(W[st].t-.1,W[f].t-1.4));const b=Math.min(D,W[l].t+S.collage.tail);for(const [x,y] of busy)if(y>a-.35&&x<W[f].t)a=Math.max(a,y+.35);
+   if(b-a>=3&&W[f].t-a>=1&&room(a,b)){let cue=-1;for(let i=st;i<f;i++)if(W[i].t>=a+.6&&S.collage.halo.test(cleanW(W[i].w))){cue=W[i].t-a;break}if(cue<0)cue=Math.max(.8,W[f].t-a-.7);
+    out.push(el('scene',a,b-a,{kind:'pcollage',theme:id,behind:true,value:round(cue),items:best.map(i=>raw(W[i].w).toLowerCase()).slice(0,4),beats:best.map(i=>round(W[i].t-a)).slice(0,4)}));take(a,b);hosted=true}}
+  if(best&&!hosted){const a=Math.max(0,W[best[0]].t-.25),b=Math.min(D,W[best.at(-1)].t+S.strips.tail);if(b-a>=1.6&&room(a,b)){out.push(el('scene',a,b-a,{kind:'pstrips',theme:id,items:best.map(i=>raw(W[i].w).toLowerCase()).slice(0,4),beats:best.map(i=>round(W[i].t-a)).slice(0,4)}));take(a,b)}}}
  // 4. a white hand-drawn outline around the speaker on a power word
  {let n=0;for(let i=0;i<W.length&&n<S.outline.max;i++){if(!S.outline.power.test(cleanW(W[i].w)))continue;const a=Math.max(0,W[i].t-.15),b=Math.min(D,a+S.outline.dur);
    if(room(a,b,.2)){out.push(el('scene',a,b-a,{kind:'poutline',theme:id,behind:true,text:raw(W[i].w)}));take(a,b);n++}}}
@@ -328,7 +335,7 @@ function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.i
  if(Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3)out.scale=round(Math.min(1.8,Math.max(.6,e.scale)));
  if(typeof e.font==='string'&&FONTS.includes(e.font))out.font=e.font;
  if(out.type==='captions'&&e.off===true)out.off=true;
- if(out.type==='scene'){if(!SCENE_KINDS.includes(e.kind))return null;out.kind=e.kind;if(e.kind==='intro'&&e.edited!==true&&Math.abs(out.duration-.55)<.01)out.duration=round(Math.min(1.25,Math.max(.3,limit-start||.3)));out.theme=THEME_RECIPES[e.theme]?e.theme:'lavender-editorial';if(e.off===true)out.off=true;if(e.edited===true)out.edited=true;if(e.kind==='poutline')out.behind=true;if(e.kind==='ptitle')out.behind=e.behind!==false;if(e.kind==='hero'){out.behind=e.behind!==false;out.anim=[0,1,2].includes(e.anim)?e.anim:0}}
+ if(out.type==='scene'){if(!SCENE_KINDS.includes(e.kind))return null;out.kind=e.kind;if(e.kind==='intro'&&e.edited!==true&&Math.abs(out.duration-.55)<.01)out.duration=round(Math.min(1.25,Math.max(.3,limit-start||.3)));out.theme=THEME_RECIPES[e.theme]?e.theme:'lavender-editorial';if(e.off===true)out.off=true;if(e.edited===true)out.edited=true;if(e.kind==='poutline'||e.kind==='pcollage')out.behind=true;if(e.kind==='ptitle')out.behind=e.behind!==false;if(e.kind==='hero'){out.behind=e.behind!==false;out.anim=[0,1,2].includes(e.anim)?e.anim:0}}
  if(out.type==='keyword'&&out.items.length){const strong=out.items.filter(x=>{const w=String(x).toLowerCase().replace(/[^a-z0-9'’-]/g,'');return w.length>=3&&!STOP.has(w)});if(strong.length)out.items=strong}
  if(Array.isArray(e.beats))out.beats=e.beats.filter(t=>typeof t==='number'&&Number.isFinite(t)&&t>=0&&t<=3600).slice(0,200).map(round);
  if(Array.isArray(e.words))out.words=e.words.filter(w=>Array.isArray(w)&&(w.length===3||w.length===4)&&typeof w[1]==='number'&&typeof w[2]==='number'&&Number.isFinite(w[1])&&Number.isFinite(w[2])).slice(0,600).map(w=>{const o=[str(w[0],40),round(Math.max(0,w[1])),round(num(w[2],.02,10,.3))];if(w[3]===1)o.push(1);return o});// a 4th value of 1 marks the last word of a line the user edited

@@ -213,7 +213,8 @@ test('Paper Archive: title, word strips, outline, doodle and torn paper all come
  const tp=Catalog.sanitize(Catalog.build('paper-archive',{duration:t+1.5,words}));const sc=tp.elements.filter(e=>e.type==='scene'),by=k=>sc.find(e=>e.kind===k);
  assert.deepEqual(tp.theme,{id:'paper-archive',version:1});assert.equal(tp.elements.find(e=>e.type==='captions').design,'label');
  assert.equal(by('ptitle').text,'The Halo Effect');assert.equal(by('ptitle').start,0);assert.equal(by('ptitle').behind,true);
- assert.deepEqual(by('pstrips').items,['intelligent','kind','successful']);assert.equal(by('pstrips').beats.length,3);
+ assert.deepEqual(by('pcollage').items,['intelligent','kind','successful']);assert.equal(by('pcollage').beats.length,3);assert.equal(by('pcollage').behind,true);
+ const col=by('pcollage'),pos=words.find(x=>x.w==='positive');assert.ok(Math.abs(col.start+col.value-pos.t)<.01,'the halo lands on "positive"');assert.ok(col.beats[0]>=1&&col.duration>=3,'the collage opens before the list');
  assert.equal(by('poutline').text,'charismatic');assert.equal(by('poutline').behind,true);
  assert.ok(by('ptear'),'torn paper on the turn ("But…")');assert.ok(by('pdoodle'),'question doodle');assert.deepEqual(by('pdoodle').items,['why','happen']);
  const main=sc.filter(e=>e.kind!=='ptear').sort((a,b)=>a.start-b.start);for(let i=1;i<main.length;i++)assert.ok(main[i].start>=main[i-1].start+main[i-1].duration-1e-6,`${main[i-1].kind} overlaps ${main[i].kind}`);
