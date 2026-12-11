@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {validateProject} from '../src/core.mjs';
-import {timelineContext,localTemplate,claudeTemplate} from '../src/template-ai.mjs';
+import {timelineContext,localTemplate,claudeTemplate,applyThemePlan} from '../src/template-ai.mjs';
 
 const Catalog=globalThis.ReplotreTemplateCatalog;
 const baseProject=()=>({projectName:'Launch day',aspect:'9:16',texts:[],music:null,clips:[
@@ -167,12 +167,12 @@ test('hero words: 1-3 by length, spaced out, each with its own entrance',()=>{
  assert.ok(heroes('Aaj main ek app ke baare mein bataungi jiska naam hai Notion. Ye sab organize karta hai.').length<=1,'short video gets one');
 });
 
-test('Lavender Editorial: browser bar + cursor when the speaker points at a site',()=>{
- const build=(text,step=.36)=>{const W=text.split(' ').map((w,i)=>({w,t:+(.3+i*step).toFixed(2),d:step*.85}));return Catalog.sanitize(Catalog.build('lavender-editorial',{duration:W.at(-1).t+1,words:W})).elements.filter(e=>e.type==='scene')};
- const a=build('Most small creators struggle to find paid work. I recently found a platform called Relancer. In this website you can explore the gigs and check the requirements before you apply for anything.');
- const sc=a.find(e=>e.kind==='screen');assert.ok(sc,'screen scene');assert.equal(sc.text,'relancer');assert.match(sc.sub,/^Explore the gigs/);
- assert.ok(!build('I love cooking pasta on sundays with my family and friends.').some(e=>e.kind==='screen'),'no site, no browser bar');
- assert.ok(!a.some(e=>e.kind==='rail'),'no progress rail');assert.equal(Catalog.sanitize({...Catalog.build('lavender-editorial',{duration:12,words:[]}),elements:[{type:'scene',kind:'rail',start:0,duration:12,theme:'lavender-editorial'}]}).elements.length,0,'old rails are dropped');
+test('Lavender Editorial: no browser bar scene; old ones and old rails are dropped',()=>{
+ const W='Most small creators struggle to find paid work. I recently found a platform called Relancer. In this website you can explore the gigs and check the requirements before you apply for anything.'.split(' ').map((w,i)=>({w,t:+(.3+i*.36).toFixed(2),d:.3}));
+ const a=Catalog.sanitize(Catalog.build('lavender-editorial',{duration:W.at(-1).t+1,words:W})).elements;
+ assert.ok(!a.some(e=>e.kind==='screen'),'no browser bar');
+ const old=Catalog.sanitize({...Catalog.build('lavender-editorial',{duration:12,words:[]}),elements:[{type:'scene',kind:'screen',start:2,duration:2.8,theme:'lavender-editorial',text:'relancer'},{type:'scene',kind:'rail',start:0,duration:12,theme:'lavender-editorial'}]});
+ assert.equal(old.elements.length,0);
 });
 
 test('Lavender Editorial steps card: three or more actions in a row become a checklist timed to the words',()=>{
@@ -189,4 +189,20 @@ test('Lavender Editorial closes with the outro over the last 1.25s; a scene runn
  assert.ok(o);assert.equal(o.start,10.75);assert.equal(o.duration,1.25);
  for(const e of sc)if(e!==o&&e.kind!=='intro')assert.ok(e.start+e.duration<=o.start+.8+1e-6||e.start+e.duration-e.start<1.2,`${e.kind} runs past the wipe`);
  const short=Catalog.build('lavender-editorial',{duration:5,aspect:'9:16',words:words.slice(0,8)});assert.ok(!short.elements.some(e=>e.kind==='outro'));
+});
+
+test('Refine with AI on a theme: decisions are applied to the layout and grounded in the transcript',()=>{
+ const text='So I recently found a platform called Relancer where creators get paid. In this website you can explore the gigs then check the requirements then search by brand and apply for 12000 rupees every month okay';
+ const words=text.split(' ').map((w,i)=>({w,t:+(.4+i*.42).toFixed(2),d:.35})),ctx={duration:words.at(-1).t+1.6,aspect:'9:16',words,vision:[]};
+ const base=Catalog.build('lavender-editorial',ctx);const steps0=base.elements.find(e=>e.kind==='steps');assert.ok(steps0,'steps card to refine');
+ const t=applyThemePlan(structuredClone(base),{accent:'#7c3aed',captionPosition:'lower',captionSize:1.2,emphasis:['relancer','gigs','tumhe','banana','paid'],
+  heroWords:['Relancer','12000','banana'],steps:{keep:true,heading:'Relancer',items:['Explore gigs','Check requirements','Search brands','Apply']},opening:true,closing:false},ctx);
+ const cap=t.elements.find(e=>e.type==='captions');assert.deepEqual(cap.emphasis,['relancer','gigs','paid'],'only words that were said');assert.equal(cap.position,'lower');assert.equal(cap.scale,1.2);
+ assert.equal(t.style.accent,'#7c3aed');assert.ok(!t.elements.some(e=>e.kind==='outro'),'closing removed');assert.ok(t.elements.some(e=>e.kind==='intro'));
+ const h=t.elements.filter(e=>e.kind==='hero');assert.ok(h.length>=1&&h.length<=2);assert.ok(!h.some(e=>e.text==='BANANA'),'never a word that was not said');
+ for(const e of h){const others=t.elements.filter(x=>x.type==='scene'&&!['intro','outro','hero'].includes(x.kind));assert.ok(!others.some(x=>e.start<x.start+x.duration&&e.start+e.duration>x.start),'heroes keep clear of other scenes')}
+ const st=t.elements.find(e=>e.kind==='steps');assert.equal(st.text,'Relancer');assert.equal(st.items.length,4);assert.equal(st.beats.length,4);
+ assert.ok(Catalog.sanitize(t).elements.length===t.elements.length,'survives sanitize');
+ const none=applyThemePlan(structuredClone(base),{accent:'',captionPosition:'keep',captionSize:1,emphasis:[],heroWords:[],steps:{keep:false,heading:'',items:[]},opening:true,closing:true},ctx);
+ assert.ok(!none.elements.some(e=>e.kind==='hero'||e.kind==='steps'),'removing graphics works');
 });

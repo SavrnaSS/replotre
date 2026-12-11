@@ -294,7 +294,7 @@ const server=http.createServer(async(req,res)=>{
    if(!wantClaude){if(mode==='create')err(503,'AI styling is not set up on this server yet.');return json(res,200,{...localTemplate(templateId,ctx),grounding:{words:ctx.words.length,beats:ctx.beats.length,scenes:ctx.scenes.length,frames:0}})}
    requireCredits(user.id,templateEstimate(mode));const controller=new AbortController();res.on('close',()=>{if(!res.writableEnded)controller.abort()});
    hub.publish(user.id,'director.status',{projectId:p.id,stage:mode==='create'?'Designing your look':'Fitting the template to your footage'},p.id);
-   const result=await claudeTemplate({templateId,mode,brief,ctx,dataDir,useFrames:b.frames!==false,signal:controller.signal});result.credits=chargeCredits(user.id,'template',result.credits);console.info('[template]',JSON.stringify({model:result.model,credits:result.credits.charged}));
+   const result=await claudeTemplate({templateId,mode,brief,ctx,dataDir,current:data.template||null,useFrames:b.frames!==false,signal:controller.signal});result.credits=chargeCredits(user.id,'template',result.credits);console.info('[template]',JSON.stringify({model:result.model,credits:result.credits.charged}));
    return json(res,200,{...result,grounding:{words:ctx.words.length,beats:ctx.beats.length,scenes:ctx.scenes.length,frames:result.frames}});
   }
   // Claude plans in the studio's edit vocabulary; nothing is saved here (the browser applies the plan as one undo step).
