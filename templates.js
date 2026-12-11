@@ -387,40 +387,66 @@ function coverFrame(t,D,card,w,h,IN=.45,OUT=.55){const full={x:0,y:0,w,h},L=(A,B
  return {paper:1,rect:card,rad:w*.035,a:Math.min(ease((t-IN)/.3),clamp((D-OUT-t)/.2))}}
 function paperBg(c,P,w,h,a,dark){if(a<=0)return;c.save();c.globalAlpha=a;c.fillStyle=dark?P.charcoal:P.paper;c.fillRect(0,0,w,h);c.globalAlpha=a*(dark?.22:.55);c.fillStyle=dark?P.violet:P.lilac;c.beginPath();c.ellipse(w*1.02,h*.02,w*.42,h*.16,0,0,7);c.fill();c.globalAlpha=a*(dark?.14:.35);c.beginPath();c.ellipse(-w*.05,h*1.0,w*.4,h*.14,0,0,7);c.fill();c.restore()}
 function presenterCard(c,info,f,w){if(f.rect.h<2)return;c.save();c.shadowColor='rgba(40,20,90,.28)';c.shadowBlur=w*.05;c.shadowOffsetY=w*.015;c.fillStyle='#fff';rr(c,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad);c.fill();c.restore();drawPresenter(c,info,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad)}
-let heroShine=null;
+let heroShine=null,stepsFrost=null,stepsFrost2=null;
 function drawScene2(c,e,t,info,P){const {w,h}=info,D=e.duration;
- if(e.kind==='steps'){// a white card floats over a dimmed grid with drifting violet glows; each step arrives (cube icon pops,
-  // letters resolve left to right) when the speaker says it; the card leaves upward with a motion-blur trail
+ if(e.kind==='steps'){// a checklist card that grows as the speaker names each step: frosted, dimmed backdrop with drifting violet glows,
+  // "STEP BY STEP" label + counter, the current step highlighted, finished steps turn into checks joined by a dashed line;
+  // it leaves upward with a motion-blur trail
   const S=Math.min(w,h),items=(e.items||[]).slice(0,6),n=items.length;if(!n)return;
-  const bgIn=ease(clamp(t/.35)),XO=.42,xo=clamp((t-(D-XO))/XO),bgA=bgIn*(1-ease(xo));if(bgA<=0)return;
+  const bgIn=ease(clamp(t/.4)),XO=.42,xo=clamp((t-(D-XO))/XO),bgA=bgIn*(1-ease(xo));if(bgA<=0)return;
+  const at=i=>Math.max(+(e.beats?.[i])||0,.5+i*.18),lt=i=>t-at(i),shown=items.reduce((k,_,i)=>lt(i)>0?i+1:k,0);
   c.save();c.textBaseline='middle';c.textAlign='left';
-  // backdrop: dim, fine grid, two slow glows
-  c.globalAlpha*=bgA;c.fillStyle='rgba(12,10,20,.62)';c.fillRect(0,0,w,h);
-  const gs=S*.075;c.strokeStyle='rgba(201,184,255,.07)';c.lineWidth=1;c.beginPath();for(let x=(w/2)%gs;x<w;x+=gs){c.moveTo(x,0);c.lineTo(x,h)}for(let y=(h/2)%gs;y<h;y+=gs){c.moveTo(0,y);c.lineTo(w,y)}c.stroke();
+  // frosted backdrop: the frame underneath, shrunk and scaled back up (a blur that works in every browser), then dimmed
+  if(info.src&&info.geom){const fw=Math.max(8,Math.round(w/18)),fh=Math.max(8,Math.round(h/18));const f=stepsFrost||(stepsFrost=document.createElement('canvas'));if(f.width!==fw||f.height!==fh){f.width=fw;f.height=fh}
+   const fc=f.getContext('2d');fc.setTransform(1,0,0,1,0,0);fc.clearRect(0,0,fw,fh);fc.setTransform(fw/w,0,0,fh/h,0,0);try{drawGeom(fc,info.src,info.geom)}catch{}
+   // smooth it: a real blur where the canvas supports filters, otherwise a two-step scale-up
+   const m2=stepsFrost2||(stepsFrost2=document.createElement('canvas')),mw=fw*4,mh=fh*4;if(m2.width!==mw||m2.height!==mh){m2.width=mw;m2.height=mh}const mc=m2.getContext('2d');mc.imageSmoothingEnabled=true;mc.imageSmoothingQuality='high';mc.clearRect(0,0,mw,mh);if('filter' in mc)mc.filter='blur(3px)';mc.drawImage(f,0,0,mw,mh);mc.filter='none';
+   c.save();c.globalAlpha*=bgA;c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(m2,0,0,w,h);c.restore()}
+  c.globalAlpha*=bgA;c.fillStyle='rgba(14,10,24,.64)';c.fillRect(0,0,w,h);
+  const gs=S*.075;c.strokeStyle='rgba(201,184,255,.08)';c.lineWidth=1;c.beginPath();for(let x=(w/2)%gs;x<w;x+=gs){c.moveTo(x,0);c.lineTo(x,h)}for(let y=(h/2)%gs;y<h;y+=gs){c.moveTo(0,y);c.lineTo(w,y)}c.stroke();
   const blob=(x,y,r,col)=>{const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,'rgba(139,92,246,0)');c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2)};
-  blob(w*.1+Math.sin(info.time*.7)*w*.05,h*.16+Math.cos(info.time*.5)*h*.03,S*.55,'rgba(124,58,237,.55)');blob(w*.92+Math.cos(info.time*.6)*w*.04,h*.8+Math.sin(info.time*.8)*h*.03,S*.42,'rgba(201,184,255,.4)');
+  blob(w*.1+Math.sin(info.time*.7)*w*.05,h*.16+Math.cos(info.time*.5)*h*.03,S*.6,'rgba(124,58,237,.6)');blob(w*.92+Math.cos(info.time*.6)*w*.04,h*.82+Math.sin(info.time*.8)*h*.03,S*.45,'rgba(201,184,255,.42)');
   c.globalAlpha/=Math.max(.001,bgA);
-  // card geometry
-  const tf=S*.082,fs=S*.06,rowH=fs*1.8,pad=S*.06,cw=Math.min(w*.76,S*.78),ch=pad*1.05+tf*1.3+n*rowH+pad*.7,cx=(w-cw)/2,cy=clamp(h*.42-ch/2,h*.1,h-ch-h*.08),rad=S*.045;
+  // geometry: the card grows smoothly to fit the steps said so far
+  const tf=S*.08,fs=S*.058,kf=S*.03,rowH=fs*1.95,pad=S*.06,cw=Math.min(w*.8,S*.8),cx=(w-cw)/2;
+  const grow=shown?ease(clamp(lt(shown-1)/.35)):0,rowsH=(Math.max(0,shown-1)+grow)*rowH,headH=pad*.9+kf*1.6+tf*1.25,ch=headH+Math.max(rowsH,rowH*.35)+pad*.75;
+  const fullCh=headH+n*rowH+pad*.75,cy=clamp(h*.42-fullCh/2,h*.1,h-fullCh-h*.08),rad=S*.05;
   const inK=easeBack(clamp(t/.55)),sc=.86+.14*inK,lift=xo>0?-ease(xo)*S*.35:(1-ease(clamp(t/.45)))*S*.06;
   const initial=(String(e.text||'').match(/\b(?!How\b)([A-Z])[A-Za-z]+/)||[])[1]||String(e.text||'S').trim().charAt(0).toUpperCase();
-  const card=(dy,al)=>{if(al<=0)return;c.save();c.globalAlpha*=al;const mx=w/2,my=cy+ch/2+dy;c.translate(mx,my);c.scale(sc,sc);c.translate(-mx,-my);
-   c.shadowColor='rgba(40,20,90,.45)';c.shadowBlur=S*.07;c.shadowOffsetY=S*.018;c.fillStyle='#ffffff';rr(c,cx,cy+dy,cw,ch,rad);c.fill();c.shadowColor='transparent';
-   c.save();rr(c,cx,cy+dy,cw,ch,rad);c.clip();const cg=c.createRadialGradient(cx,cy+dy+ch,0,cx,cy+dy+ch,cw*.8);cg.addColorStop(0,'rgba(201,184,255,.6)');cg.addColorStop(1,'rgba(201,184,255,0)');c.fillStyle=cg;c.fillRect(cx,cy+dy,cw,ch);
-   c.font=font('script',ch*.62,{weight:400});c.fillStyle='rgba(23,22,27,.055)';c.textAlign='right';c.fillText(initial,cx+cw-pad*.5,cy+dy+ch*.62);c.textAlign='left';c.restore();
-   // heading: violet gradient, letters fade in left to right
+  const card=(dy,al)=>{if(al<=0)return;c.save();c.globalAlpha*=al;const mx=w/2,my=cy+ch/2+dy;c.translate(mx,my);c.scale(sc,sc);c.translate(-mx,-my);const top=cy+dy;
+   c.shadowColor='rgba(30,10,80,.55)';c.shadowBlur=S*.08;c.shadowOffsetY=S*.02;c.fillStyle='#ffffff';rr(c,cx,top,cw,ch,rad);c.fill();c.shadowColor='transparent';
+   c.save();rr(c,cx,top,cw,ch,rad);c.clip();
+   const cg=c.createRadialGradient(cx,top+ch,0,cx,top+ch,cw*.85);cg.addColorStop(0,'rgba(201,184,255,.62)');cg.addColorStop(1,'rgba(201,184,255,0)');c.fillStyle=cg;c.fillRect(cx,top,cw,ch);
+   const tg=c.createLinearGradient(0,top,0,top+ch*.35);tg.addColorStop(0,'rgba(237,231,255,.9)');tg.addColorStop(1,'rgba(237,231,255,0)');c.fillStyle=tg;c.fillRect(cx,top,cw,ch*.35);
+   c.font=font('script',Math.max(ch,rowH*2.6)*.6,{weight:400});c.fillStyle='rgba(23,22,27,.05)';c.textAlign='right';c.fillText(initial,cx+cw-pad*.45,top+ch*.62);c.textAlign='left';c.restore();
+   c.strokeStyle='rgba(139,92,246,.18)';c.lineWidth=Math.max(1,S*.002);rr(c,cx+.5,top+.5,cw-1,ch-1,rad);c.stroke();
+   // label + counter
+   const ky=top+pad*.9+kf*.5,ka=clamp((t-.1)/.3);c.save();c.globalAlpha*=ka;c.fillStyle=P.violet;c.beginPath();c.arc(cx+pad+kf*.3,ky,kf*.28,0,7);c.fill();
+   c.font=font('sans',kf,{weight:800});c.fillStyle=P.violet;{let x=cx+pad+kf*.95;for(const ch2 of 'STEP BY STEP'){c.fillText(ch2,x,ky);x+=c.measureText(ch2).width+kf*.14}}
+   const cnt=String(Math.max(1,shown)).padStart(2,'0')+' / '+String(n).padStart(2,'0');c.font=font('mono',kf,{weight:600});c.textAlign='right';c.fillStyle='rgba(109,62,240,.75)';c.fillText(cnt,cx+cw-pad,ky);c.textAlign='left';c.restore();
+   // heading in the violet gradient, letters fade in left to right
    const head=String(e.text||'').trim();c.font=font('sans',tf,{weight:800});const hw=c.measureText(head).width,hs=Math.min(1,(cw-pad*2)/Math.max(1,hw));c.font=font('sans',tf*hs,{weight:800});
    const hg=c.createLinearGradient(cx+pad,0,cx+pad+Math.min(hw*hs,cw),0);hg.addColorStop(0,P.violetDeep||P.violet);hg.addColorStop(.6,P.violet);hg.addColorStop(1,P.lilac);c.fillStyle=hg;
-   {let x=cx+pad;const ty=cy+dy+pad*1.05+tf*.55;[...head].forEach((ch2,k)=>{const a=clamp((t-.15-k*.02)/.25);c.save();c.globalAlpha*=a;c.fillText(ch2,x,ty+(1-a)*tf*.2);c.restore();x+=c.measureText(ch2).width})}
-   // steps
-   items.forEach((it,i)=>{const at=Math.max(+(e.beats?.[i])||0,.45+i*.16),lt=t-at;if(lt<=0)return;const ry=cy+dy+pad*1.05+tf*1.3+i*rowH+rowH*.5,ix=cx+pad+fs*.42;
-    const pk=easeBack(clamp(lt/.35)),r=fs*.42*pk;if(r>0){const hx=(a)=>[ix+Math.cos(a)*r,ry+Math.sin(a)*r];const A=k=>Math.PI/6+k*Math.PI/3;
+   {let x=cx+pad;const ty=top+pad*.9+kf*1.6+tf*.55;[...head].forEach((ch2,k)=>{const a=clamp((t-.18-k*.02)/.25);c.save();c.globalAlpha*=a;c.fillText(ch2,x,ty+(1-a)*tf*.2);c.restore();x+=c.measureText(ch2).width})}
+   // steps (clipped to the growing card)
+   c.save();rr(c,cx,top,cw,ch,rad);c.clip();
+   const ix=cx+pad+fs*.42,rowY=i=>top+headH+i*rowH+rowH*.5;
+   items.forEach((it,i)=>{const l=lt(i);if(l<=0)return;const ry=rowY(i),cur=i===shown-1,done=i<shown-1;
+    // dashed connector to the next step, drawn as that step arrives
+    if(i<shown-1){const k=ease(clamp(lt(i+1)/.4));c.save();c.strokeStyle='rgba(139,92,246,.45)';c.lineWidth=Math.max(1.2,S*.003);c.setLineDash([S*.008,S*.008]);c.beginPath();c.moveTo(ix,ry+fs*.5);c.lineTo(ix,ry+fs*.5+(rowH-fs)*k);c.stroke();c.restore()}
+    // highlight behind the step being said
+    if(cur){const k=ease(clamp((l-.05)/.4));c.fillStyle='rgba(201,184,255,.32)';rr(c,ix-fs*.62,ry-rowH*.4,(cw-pad*1.2-(ix-fs*.62-cx))*k+fs*.2,rowH*.8,rowH*.4);c.fill()}
+    // icon: a three-tone cube pops in; once the next step arrives it becomes a violet check
+    const pk=easeBack(clamp(l/.35)),dk=done?ease(clamp(lt(i+1)/.3)):0,r=fs*.44*pk;
+    if(r>0&&dk<1){c.save();c.globalAlpha*=1-dk;const hx=a=>[ix+Math.cos(a)*r,ry+Math.sin(a)*r],A=k=>Math.PI/6+k*Math.PI/3;
      c.beginPath();c.moveTo(ix,ry);[5,0,1].forEach(k=>c.lineTo(...hx(A(k))));c.closePath();c.fillStyle=P.violetDeep||P.violet;c.fill();
      c.beginPath();c.moveTo(ix,ry);[1,2,3].forEach(k=>c.lineTo(...hx(A(k))));c.closePath();c.fillStyle=P.violet;c.fill();
-     c.beginPath();c.moveTo(ix,ry);[3,4,5].forEach(k=>c.lineTo(...hx(A(k))));c.closePath();c.fillStyle=P.lilac;c.fill()}
-    c.font=font('sans',fs,{weight:500});let x=ix+fs*.85;const txt=String(it);const fit=Math.min(1,(cx+cw-pad*.6-x)/Math.max(1,c.measureText(txt).width));if(fit<1)c.font=font('sans',fs*fit,{weight:500});
-    c.fillStyle=P.ink||'#1d1a24';const base=c.globalAlpha;[...txt].forEach((ch2,k)=>{const a=clamp((lt-.08-k*.022)/.2);if(a>0){if(a<1){c.globalAlpha=base*a*.35;c.fillText(ch2,x-fs*.06*(1-a),ry);c.fillText(ch2,x+fs*.06*(1-a),ry)}c.globalAlpha=base*a;c.fillText(ch2,x,ry+(1-a)*fs*.12);c.globalAlpha=base}x+=c.measureText(ch2).width})});
-   c.restore()};
+     c.beginPath();c.moveTo(ix,ry);[3,4,5].forEach(k=>c.lineTo(...hx(A(k))));c.closePath();c.fillStyle=P.lilac;c.fill();c.restore()}
+    if(dk>0){const cr=fs*.44*easeBack(dk);c.fillStyle=P.violet;c.beginPath();c.arc(ix,ry,cr,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=Math.max(1.6,fs*.09);c.lineCap='round';c.lineJoin='round';c.beginPath();c.moveTo(ix-cr*.42,ry+cr*.02);c.lineTo(ix-cr*.1,ry+cr*.34);c.lineTo(ix+cr*.45,ry-cr*.3);c.stroke()}
+    // text resolves letter by letter; finished steps settle to a softer ink
+    c.font=font('sans',fs,{weight:cur?700:500});let x=ix+fs*.95;const txt=String(it);const fit=Math.min(1,(cx+cw-pad*.6-x)/Math.max(1,c.measureText(txt).width));if(fit<1)c.font=font('sans',fs*fit,{weight:cur?700:500});
+    c.fillStyle=done?'rgba(29,26,36,.62)':(P.ink||'#1d1a24');const base=c.globalAlpha;[...txt].forEach((ch2,k)=>{const a=clamp((l-.08-k*.022)/.2);if(a>0){if(a<1){c.globalAlpha=base*a*.35;c.fillText(ch2,x-fs*.06*(1-a),ry);c.fillText(ch2,x+fs*.06*(1-a),ry)}c.globalAlpha=base*a;c.fillText(ch2,x,ry+(1-a)*fs*.12);c.globalAlpha=base}x+=c.measureText(ch2).width})});
+   c.restore();c.restore()};
   if(xo>0){for(let g=3;g>=1;g--)card(lift+g*S*.035*ease(xo)*3,(1-ease(xo))*.18)}
   card(lift,clamp(t/.2)*(1-ease(xo)));
   c.restore();return}
