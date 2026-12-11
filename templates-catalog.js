@@ -7,7 +7,7 @@
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
 const ELEMENT_TYPES=['captions','scene'];
 // Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
-const SCENE_KINDS=['ptitle','pcollage','pintro','pend','pstamp','pnote','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
+const SCENE_KINDS=['gnumber','gcards','gflare','ptitle','pcollage','pintro','pend','pstamp','pnote','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -25,6 +25,12 @@ const round=n=>Math.round(n*1000)/1000;
 const THEME_RECIPES={
  // Paper Archive: a mixed-media collage look: white label captions, a typed title on torn dark paper, typewriter word strips,
  // hand-drawn white doodles and torn-paper transitions, all placed from the speaker's own words
+ 'glow-list':{version:1,
+  palette:{peach:'#f6d3b3',orange:'#ff7a1a',cream:'#fff6ea',ink:'#141414',violet:'#ff7a1a',violetDeep:'#e8600a',lilac:'#f6d3b3'},
+  type:{caption:'condensed',display:'condensed'},
+  captions:{design:'glow',position:'lower',maxWords:4},
+  scenes:{number:{dur:1.8,min:1.5},cards:{dur:2.8,max:3,phrase:6},flare:{dur:.85,max:2,power:/^(sorted|amazing|insane|crazy|best|secret|biggest|million|money|success|successful|powerful|game|changer|life|future|rich|free|important|never|always|guaranteed|massive|huge|incredible)$/i},
+   ord:{first:1,firstly:1,one:1,pehla:1,pehli:1,second:2,secondly:2,two:2,dusra:2,doosra:2,dusri:2,doosri:2,third:3,thirdly:3,three:3,teesra:3,teesri:3,fourth:4,four:4,chautha:4,chauthi:4,fifth:5,five:5,paanchva:5,panchva:5,paanchvi:5,sixth:6,six:6,chhatha:6,chhathi:6,seventh:7,seven:7,eighth:8,eight:8,ninth:9,nine:9,tenth:10,ten:10}}},
  'paper-archive':{version:1,
   palette:{gold:'#c99a2e',paper:'#f4f1ea',ink:'#111111',charcoal:'#1c1c1c',chalk:'#f5f5f0',violet:'#c99a2e',violetDeep:'#9a7420',lilac:'#e8d8a8'},
   type:{caption:'sans',display:'serif'},
@@ -62,6 +68,11 @@ const THEME_RECIPES={
 };
 
 const TEMPLATES=[
+ {id:'glow-list',name:'Glow List',tag:'Theme',ratio:'9:16',desc:'A warm listicle reel: big peach condensed key words with small connecting words, a giant outlined number for each point you count off, glowing cream-to-orange cards that list what you say next, and orange light flares on your big moments, all placed from your words.',caption:'pill',design:'glow',theme:'glow-list',
+  thumb:{bg:'linear-gradient(170deg,#fff6ea 0%,#ffd9b0 55%,#ff7a1a 100%)',word:'#1 SKILL',kicker:'glow',font:'condensed'},
+  needsSubject:false,
+  style:{accent:'#ff7a1a',ink:'#f6d3b3',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.16,grain:0.03,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'condensed',accentFont:'condensed'},
+  grade:{brightness:102,contrast:106,saturation:104,warmth:8}},
  {id:'paper-archive',name:'Paper Archive',tag:'Theme',ratio:'9:16',desc:'A mixed-media collage reel: white label captions, your topic typed onto torn dark paper with a glowing halo, typewriter word strips, hand-drawn doodles and torn-paper transitions, each placed where your speech calls for it.',caption:'pill',design:'label',theme:'paper-archive',
   thumb:{bg:'linear-gradient(160deg,#2a2a2a,#0e0e0e)',word:'THE IDEA',kicker:'archive',font:'serif'},
   needsSubject:false,
@@ -344,6 +355,36 @@ function bindArchive(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[
  if(D>=S.intro.min)out.unshift(el('scene',0,Math.min(S.intro.dur,D),{kind:'pintro',theme:id}));
  return out}
 
+/* Glow List: a numbered point gets a giant outlined number with the point's name slammed over it; after some points a glowing card lists
+   what is said next (each row a phrase with the moment it was said); orange flares mark the big words. Everything comes from the words. */
+function bindGlow(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[],D=ctx.duration,out=[],busy=[];if(!W.length)return out;
+ const raw=w=>String(w||'').replace(/^["“'(#]+|[.,!?;:"”')]+$/g,''),ends=w=>/[.!?]$/.test(w||''),strong=w=>{const c=cleanW(w);return c.length>=3&&!STOP.has(c)};
+ const room=(a,b,gap=.25)=>busy.every(([x,y])=>b+gap<=x||a>=y+gap),take=(a,b)=>busy.push([a,b]);
+ const skip=/^(skill|skills|tip|tips|step|steps|way|ways|rule|rules|point|points|thing|things|habit|habits|lesson|lessons|reason|reasons|is|hai|the|a|an|my|your|our|which|that|toh|wala|wali|hota|hoti|number|no|on|list|aata|aati|aayega|hain|ka|ki|ke|se|mein|par|ye|yeh|jo|bhi)$/;
+ // 1. numbered points: "number one is…", "first…", "pehla skill hai…", "#2"
+ const pts=[];for(let i=0;i<W.length;i++){const c=cleanW(W[i].w),r=String(W[i].w);let n=0,j=i;
+  if(/^#\d+$/.test(r.replace(/[.,!?;:]+$/,'')))n=+r.replace(/[^0-9]/g,'');
+  else if(/^(number|no|nambar|numero)$/.test(c)&&W[i+1]){const nx=cleanW(W[i+1].w);n=/^\d+$/.test(nx)?+nx:(S.ord[nx]||0);j=i+1}
+  else if(S.ord[c]&&!/^(one|two|three|four|five|six|seven|eight|nine|ten)$/.test(c))n=S.ord[c];
+  if(!n||n>12||(pts.length?n!==pts.at(-1).n+1:n>2))continue;// counted in orderif(pts.length&&W[i].t-pts.at(-1).t<2.2)continue;
+  let k=j+1;while(k<W.length&&W[k].t-W[j].t<2.6&&(skip.test(cleanW(W[k].w))||!strong(W[k].w)))k++;if(k>=W.length||W[k].t-W[j].t>=2.6)continue;
+  let item=raw(W[k].w);if(W[k+1]&&strong(W[k+1].w)&&!skip.test(cleanW(W[k+1].w))&&W[k+1].t-W[k].t<.6&&!ends(W[k].w)&&cleanW(W[k+1].w).length>=4)item+=' '+raw(W[k+1].w);
+  pts.push({n,t:W[i].t,i,item,it:W[k].t})}
+ if(pts.length<2)pts.length=0;// a lone "first" is just a word, not a list
+ pts.forEach((p,x)=>{const a=Math.max(0,p.t-.1),next=pts[x+1]?pts[x+1].t-.25:D,b=Math.min(D,next,Math.max(a+S.number.min,p.it+S.number.dur-.4));if(b-a<S.number.min-.01||!room(a,b))return;
+  out.push(el('scene',a,b-a,{kind:'gnumber',theme:id,text:p.item,sub:'#'+p.n,value:round(Math.max(.25,p.it-a))}));take(a,b);p.end=b});
+ // 2. glowing cards: the phrases said right after a point (every other point, or two moments when nothing is numbered)
+ const phrases=a0=>{const res=[];let cur=[],lead=0;for(let i=0;i<W.length;i++){const x=W[i];if(x.t<a0)continue;if(!res.length&&!cur.length&&i>0&&!/[.!?,;]$/.test(W[i-1].w)&&lead<3){lead++;continue}// start on a phrase boundary
+  cur.push(x);if(((ends(x.w)||/[,;]$/.test(x.w))&&cur.length>=3)||cur.length>=S.cards.phrase){if(cur.some(y=>strong(y.w)&&cleanW(y.w).length>=4))res.push(cur);cur=[];if(res.length>=3)break}}return res};
+ const card=a=>{const ph=phrases(a+.05).filter(q=>q[0].t<a+S.cards.dur-.6);if(ph.length<2)return false;const b=Math.min(D,Math.max(a+S.cards.dur,ph.at(-1).at(-1).t+.6),a+3.6);if(b-a<2||!room(a,b,0))return false;
+  out.push(el('scene',a,b-a,{kind:'gcards',theme:id,items:ph.map(q=>q.map(y=>raw(y.w)).join(' ')),beats:ph.map(q=>round(Math.max(.2,q[0].t-a)))}));take(a,b);return true};
+ let made=0;pts.forEach((p,x)=>{if(made>=S.cards.max||!p.end)return;if(pts.length>3&&x%2)return;if(card(p.end+.02))made++});
+ if(!pts.length){let last=-99;for(let i=1;i<W.length&&made<2;i++){if(!ends(W[i-1].w)||W[i].t<4||W[i].t-last<8||W[i].t>D-4)continue;if(card(W[i].t-.1)){made++;last=W[i].t}}}
+ // 3. orange flares on the big words (they sit over everything and need no room)
+ {let n=0,last=-99;for(let i=0;i<W.length&&n<S.flare.max;i++){if(!S.flare.power.test(cleanW(W[i].w))||W[i].t<1.5||W[i].t-last<6||W[i].t>D-1)continue;if(out.some(e=>e.kind==='gcards'&&W[i].t>e.start-.3&&W[i].t<e.start+e.duration+.3))continue;
+   out.push(el('scene',Math.max(0,W[i].t-.1),S.flare.dur,{kind:'gflare',theme:id}));last=W[i].t;n++}}
+ return out}
+
 /* ---------- Validation ---------- */
 function sanitizeStyle(s,base){s=s&&typeof s==='object'?s:{};base=base||TEMPLATES[0].style;
  return {accent:hex(s.accent)?s.accent:base.accent,ink:hex(s.ink)?s.ink:base.ink,washA:hex(s.washA)?s.washA:base.washA,washB:hex(s.washB)?s.washB:base.washB,
@@ -352,7 +393,7 @@ function sanitizeStyle(s,base){s=s&&typeof s==='object'?s:{};base=base||TEMPLATE
   font:pick(s.font,FONTS,base.font),accentFont:pick(s.accentFont,FONTS,base.accentFont)}}
 function sanitizeGrade(g,base){g=g&&typeof g==='object'?g:{};base=base||{brightness:100,contrast:100,saturation:100,warmth:0};
  return {brightness:Math.round(num(g.brightness,60,140,base.brightness)),contrast:Math.round(num(g.contrast,60,140,base.contrast)),saturation:Math.round(num(g.saturation,0,180,base.saturation)),warmth:Math.round(num(g.warmth,-60,60,base.warmth))}}
-const DESIGNS=['label','pop','jump','slab','karaoke','sticker','tall','neon','single','marker','soft','type','cinema','clean','bubble','editorial'];
+const DESIGNS=['glow','label','pop','jump','slab','karaoke','sticker','tall','neon','single','marker','soft','type','cinema','clean','bubble','editorial'];
 function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.includes(e.type))return null;
  const start=num(e.start,0,limit,0),duration=num(e.duration,.3,Math.max(.3,limit-start||.3),3);
  const out={id:str(e.id,60)||`tpl_${i}_${e.type}`,type:e.type,start:round(start),duration:round(duration),text:str(e.text,160),sub:str(e.sub,90),
@@ -382,7 +423,7 @@ function sanitize(t){
 /** Lay a template out against the timeline context: {duration, title, words:[{w,t,d}], beats:[t], scenes:[t], script}. */
 function build(id,ctx){const tpl=TEMPLATES.find(x=>x.id===id);if(!tpl)return null;
  const c={duration:Math.max(1,num(ctx?.duration,1,3600,10)),title:ctx?.title||'',words:Array.isArray(ctx?.words)?ctx.words:[],beats:Array.isArray(ctx?.beats)?ctx.beats:[],scenes:Array.isArray(ctx?.scenes)?ctx.scenes:[],script:ctx?.script||''};
- const elements=[...captionTrack(tpl,c),...(tpl.theme?(tpl.theme==='paper-archive'?bindArchive:bindTheme)(tpl.theme,c):[])].filter(e=>e.start<c.duration).map(e=>({...e,duration:Math.min(e.duration,c.duration-e.start)}));
+ const elements=[...captionTrack(tpl,c),...(tpl.theme?(tpl.theme==='paper-archive'?bindArchive:tpl.theme==='glow-list'?bindGlow:bindTheme)(tpl.theme,c):[])].filter(e=>e.start<c.duration).map(e=>({...e,duration:Math.min(e.duration,c.duration-e.start)}));
  return sanitize({id,name:tpl.name,style:tpl.style,grade:tpl.grade,elements,engine:'local',needsSubject:tpl.needsSubject,...(tpl.theme?{theme:{id:tpl.theme,version:THEME_RECIPES[tpl.theme].version}}:{})})}
 
 const api={TEMPLATES,THEME_RECIPES,STOP,SCENE_KINDS,bindTheme,ELEMENT_TYPES,FONTS,POSITIONS,VARIANTS,DESIGNS,build,sanitize,sanitizeElement,keywordsFrom,captionWords,beatsIn,get:id=>TEMPLATES.find(t=>t.id===id)||null};

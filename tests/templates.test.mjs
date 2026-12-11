@@ -228,3 +228,17 @@ test('Paper Archive: title, word strips, outline, doodle and torn paper all come
  assert.equal(Catalog.build('paper-archive',{duration:10,words:[]}).elements.filter(e=>e.type==='scene').length,0);
  assert.ok(!sc.some(e=>['intro','outro','hero','steps'].includes(e.kind)));
 });
+
+test('Glow List: numbered points, glow cards and flares come from the speaker’s words',()=>{
+ const text='These 6 skills will make your whole life sorted in 2026. The first skill is communication. If you can speak clearly, people listen to you, they trust you, and they remember you. The second skill is negotiation. Every deal you make depends on it, salary, rent, and clients.';
+ let t=.3;const words=text.split(' ').map(w=>{const o={w,t:+t.toFixed(2),d:.26};t+=/[.?]$/.test(w)?.55:.29;return o});
+ const tp=Catalog.sanitize(Catalog.build('glow-list',{duration:t+1.5,words})),sc=tp.elements.filter(e=>e.type==='scene'),of=k=>sc.filter(e=>e.kind===k);
+ assert.equal(tp.elements.find(e=>e.type==='captions').design,'glow');
+ assert.deepEqual(of('gnumber').map(e=>[e.sub,e.text]),[['#1','communication'],['#2','negotiation']]);
+ assert.ok(of('gcards').length>=1&&of('gcards')[0].items.length>=2,'a glow card lists what is said after a point');
+ assert.ok(of('gflare').length>=1,'a flare on a big word');
+ const main=sc.filter(e=>e.kind!=='gflare').sort((a,b)=>a.start-b.start);for(let i=1;i<main.length;i++)assert.ok(main[i].start>=main[i-1].start+main[i-1].duration-1e-6,`${main[i-1].kind} overlaps ${main[i].kind}`);
+ // "first" on its own is not a list
+ let u=.3;const lone='At first I did not know what to do with my channel at all.'.split(' ').map(w=>{const o={w,t:+u.toFixed(2),d:.26};u+=.29;return o});
+ assert.equal(Catalog.build('glow-list',{duration:u+1,words:lone}).elements.filter(e=>e.kind==='gnumber').length,0);
+});
