@@ -666,7 +666,7 @@ R.scene=function(c,e,lt,info){if(e.off)return;const {w,h}=info,P=THEME_PAL(e.the
   c.save();
   if(T<.47){// phase A: tight violet duotone
    const z=2.25-.35*clamp(T/.47);
-   if(src){vid(z);c.globalCompositeOperation='color';c.fillStyle=deep;c.fillRect(0,0,w,h);c.globalCompositeOperation='screen';c.fillStyle='rgba(109,40,217,.62)';c.fillRect(0,0,w,h);c.globalCompositeOperation='source-over'}
+   if(src){vid(z);c.globalCompositeOperation='color';c.fillStyle=deep;c.fillRect(0,0,w,h);c.globalCompositeOperation='multiply';c.fillStyle='rgba(124,58,237,.55)';c.fillRect(0,0,w,h);c.globalCompositeOperation='screen';c.fillStyle='rgba(109,40,217,.55)';c.fillRect(0,0,w,h);c.globalCompositeOperation='source-over'}
    else{const g=c.createLinearGradient(0,0,w,h);g.addColorStop(0,deep);g.addColorStop(1,P.violet);c.fillStyle=g;c.fillRect(0,0,w,h)}
    // a soft white light at the bottom edge at the very start
    if(T<.1)band(h*.92,h*1.05,-h*.05,1-T/.1,.6);
@@ -683,6 +683,29 @@ R.scene=function(c,e,lt,info){if(e.off)return;const {w,h}=info,P=THEME_PAL(e.the
    const wk=1-clamp((T-.47)/.12);introCover.k=wk;if(wk>0){c.save();c.globalAlpha*=wk;c.fillStyle='#fff';c.fillRect(0,0,w,h);
     c.translate(w*.78,h*.93);c.scale(1,.34);c.lineWidth=w*.07;const rg=c.createLinearGradient(-w*.5,0,w*.5,0);rg.addColorStop(0,'rgba(196,181,253,0)');rg.addColorStop(.4,'rgba(167,139,250,.85)');rg.addColorStop(1,'rgba(221,214,254,.4)');c.strokeStyle=rg;c.shadowColor=P.violet;c.shadowBlur=w*.08;c.beginPath();c.arc(0,0,w*.42,0,7);c.stroke();c.restore()}
    if(!src&&wk<=0){c.restore();return}
+  }
+  c.restore();return}
+ if(e.kind==='outro'){introCover={at:info.time,k:0};// closing: a curved white wipe with a lavender ring covers the last moment, it opens on a tight violet duotone
+  // of the speaker that keeps pushing in, light sweeps cross it, and a soft white glow rises to finish
+  const k=D/1.25,T=t/k,src=info.src&&info.geom?info.src:null,cx=w*.5,cy=h*.46,deep=P.violetDeep||'#6d28d9';if(T>=1.25)return;
+  const vid=z=>{if(!src)return;c.save();c.translate(cx,cy);c.scale(z,z);c.translate(-cx,-cy);try{drawGeom(c,src,info.geom)}catch{}c.restore()};
+  const band=(y0,y1,tilt,al,soft)=>{c.save();c.globalAlpha*=al;const g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(soft,'rgba(255,255,255,1)');g.addColorStop(1,'rgba(255,255,255,1)');
+   c.fillStyle=g;c.beginPath();c.moveTo(-w*.1,y0+tilt);c.quadraticCurveTo(w*.5,y0-tilt*.6,w*1.1,y0-tilt);c.lineTo(w*1.1,y1+h);c.lineTo(-w*.1,y1+h);c.closePath();c.fill();
+   const e2=c.createLinearGradient(0,y0-h*.04,0,y0+h*.06);e2.addColorStop(0,'rgba(139,92,246,0)');e2.addColorStop(.5,'rgba(167,139,250,.75)');e2.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=e2;c.fillRect(-w*.1,y0-tilt-h*.05,w*1.2,h*.14);c.restore()};
+  const ring=al=>{c.save();c.globalAlpha*=al;c.translate(w*.78,h*.93);c.scale(1,.34);c.lineWidth=w*.07;const rg=c.createLinearGradient(-w*.5,0,w*.5,0);rg.addColorStop(0,'rgba(196,181,253,0)');rg.addColorStop(.4,'rgba(167,139,250,.85)');rg.addColorStop(1,'rgba(221,214,254,.4)');c.strokeStyle=rg;c.shadowColor=P.violet;c.shadowBlur=w*.08;c.beginPath();c.arc(0,0,w*.42,0,7);c.stroke();c.restore()};
+  c.save();
+  if(T<.36){// the wipe rises over whatever is on screen
+   const f=easeInOut(clamp(T/.3));band(h*(1.08-1.3*f),h*1.2,h*.08*(1-f),1,.25);introCover.k=clamp((f-.55)/.4);if(T>.26)ring(clamp((T-.26)/.08))}
+  else{// tight violet duotone, pushing in
+   const f=clamp((T-.36)/.89),z=1.5+.8*easeInOut(f);
+   if(src){c.fillStyle='#000';c.fillRect(0,0,w,h);vid(z);c.globalCompositeOperation='color';c.fillStyle=deep;c.fillRect(0,0,w,h);c.globalCompositeOperation='multiply';c.fillStyle='rgba(124,58,237,.55)';c.fillRect(0,0,w,h);c.globalCompositeOperation='screen';c.fillStyle='rgba(109,40,217,.55)';c.fillRect(0,0,w,h);c.globalCompositeOperation='source-over'}
+   else{const g=c.createLinearGradient(0,0,w,h);g.addColorStop(0,deep);g.addColorStop(1,P.violet);c.fillStyle=g;c.fillRect(0,0,w,h)}
+   // the white hold dissolving into the violet
+   const wk=1-clamp((T-.36)/.12);introCover.k=wk;if(wk>0){c.save();c.globalAlpha*=wk;c.fillStyle='#fff';c.fillRect(0,0,w,h);c.restore();ring(wk)}
+   // a diagonal flash, a glowing band, then the closing light from the bottom
+   if(T>.6&&T<.72){const q=(T-.6)/.12;c.save();c.globalAlpha*=Math.sin(q*Math.PI);c.translate(w*(1.3-q*1.6),h*.5);c.rotate(.42);const g=c.createLinearGradient(-w*.45,0,w*.45,0);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.35,'rgba(237,233,254,.85)');g.addColorStop(.5,'#ffffff');g.addColorStop(.65,'rgba(237,233,254,.85)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(-w*.45,-h,w*.9,h*2);c.restore()}
+   if(T>.8&&T<.98){const q=(T-.8)/.18;band(h*(1.02-.2*Math.sin(q*Math.PI)),h*1.1,h*.05,.9,.45)}
+   if(T>1.02){const q=ease(clamp((T-1.02)/.23));band(h*(1.05-.35*q),h*1.15,-h*.05,q,.6)}
   }
   c.restore();return}
  if(e.kind==='line'){const fade=Math.min(clamp(t/.18),clamp((D-t)/.18));if(fade<=0)return;const cap=info.template.elements.find(x=>x.type==='captions'),y=h*((posY(cap)??.5)+.075),x0=w*.2,x1=w*.8,p=easeInOut(clamp((t-.15)/(D-.4))),xd=x0+(x1-x0)*p;
@@ -782,7 +805,8 @@ function drawUnder(c,info){
  for(const e of behind){info.headY=head&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero')?head.y:null;info.behindPass=true;R[e.type]?.(c,e,info.time-e.start,info)}info.headY=null;info.behindPass=false;
  if(depth&&!bogus&&(behind.length||s.backdrop>.01)){c.save();c.globalAlpha=clamp(1-(info.fade||0));c.drawImage(cut,0,0);c.restore()}
  drawVignette(c,s,w,h);
- for(const e of [...els].sort((x,y)=>(y.kind==='intro')-(x.kind==='intro')))if(!behind.includes(e)&&e.type!=='flash'&&!noPerson(e)){info.faceSafeY=head&&e.behind&&mode(e)==='front'?h*.6:null;R[e.type]?.(c,e,info.time-e.start,info)}info.faceSafeY=null;
+ const outroOn=els.some(e=>e.kind==='outro'&&!e.off),rank=e=>e.kind==='intro'?0:e.kind==='outro'?2:outroOn&&e.type==='captions'?3:1;
+ for(const e of [...els].sort((x,y)=>rank(x)-rank(y)))if(!behind.includes(e)&&e.type!=='flash'&&!noPerson(e)){info.faceSafeY=head&&e.behind&&mode(e)==='front'?h*.6:null;R[e.type]?.(c,e,info.time-e.start,info)}info.faceSafeY=null;
  c.restore();
 }
 /** Over-layer: film treatments that sit on top of everything, including the user's own text layers. */
@@ -920,7 +944,7 @@ function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role
 
 /* ---------- Detail sheet: big preview, what's inside, apply ---------- */
 const VARIANT_LABEL={pill:'Key-word highlight',pillword:'Word-by-word highlight',box:'Box',karaoke:'Karaoke',minimal:'Minimal',outline:'Outline'};
-const SCENE_LABEL={steps:'Steps card',hero:'Hero word',screen:'Browser + cursor',intro:'Opening sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
+const SCENE_LABEL={steps:'Steps card',hero:'Hero word',screen:'Browser + cursor',intro:'Opening sweep',outro:'Closing sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
 const SCENE_TEXT=new Set(['steps','screen','hero','player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question','hero','screen']),SCENE_ITEMS=new Set(['list','carry','rows','steps']);
 const ELEMENT_LABEL={scene:'Scene',headline:'Kinetic headline',keyword:'Beat keyword',glassCard:'Frosted card',phoneCard:'Phone card',captions:'Captions',steps:'Progress steps',counter:'Counter',chips:'Tag chips',streaks:'Light streaks',lowerThird:'Lower third',cta:'Call to action',badge:'Badge',flash:'Beat flash',quote:'Pull quote',dateStamp:'Date stamp'};
 const EL_ICON={scene:'sparkles',headline:'type',keyword:'zap',glassCard:'layout',phoneCard:'monitor-play',captions:'captions',steps:'sliders-horizontal',counter:'grid',chips:'link',streaks:'sparkles',lowerThird:'overlay',cta:'mouse-pointer-2',badge:'plus',flash:'zap',quote:'pencil',dateStamp:'film'};
@@ -1092,7 +1116,7 @@ function timelineCtx(){const st=E().template.context();return st}
 /* Re-applying a theme keeps your work: scenes you edited, moved or hid stay (fresh scenes that would collide with them are
    dropped), and your caption position, size and look carry over. "Graphics only" adds the theme's scenes and keeps your current
    captions as they are (or adds hidden ones when there are none, so the transcript still drives the scenes). */
-const SINGLE_SCENES=new Set(['intro','list','carry','statement','question','title']);
+const SINGLE_SCENES=new Set(['intro','outro','list','carry','statement','question','title']);
 function mergeTheme(cur,fresh,{graphicsOnly=false}={}){if(!fresh)return fresh;const fs=fresh.elements.filter(e=>e.type==='scene'),tid=fresh.theme?.id;
  const keep=(cur?.elements||[]).filter(e=>e.type==='scene'&&(e.edited||e.off)&&(cur.theme?.id||'')===(tid||''));const ov=(a,b)=>a.start<b.start+b.duration&&b.start<a.start+a.duration;
  const scenes=[...keep,...fs.filter(f=>!keep.some(k=>k.kind===f.kind&&(ov(k,f)||SINGLE_SCENES.has(f.kind))||(!k.off&&k.kind!=='intro'&&f.kind!=='intro'&&ov(k,f))))].sort((a,b)=>a.start-b.start);

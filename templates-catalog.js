@@ -7,7 +7,7 @@
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
 const ELEMENT_TYPES=['captions','scene'];
 // Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
-const SCENE_KINDS=['intro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','screen','steps'];
+const SCENE_KINDS=['intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','screen','steps'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -28,7 +28,7 @@ const THEME_RECIPES={
   type:{caption:'sans',display:'sans'},
   captions:{design:'editorial',position:'center',maxWords:4},
   scenes:{
-   intro:{dur:1.25},
+   intro:{dur:1.25},outro:{dur:1.25,min:6},
    // a concrete action becomes a graphic: the presenter keeps moving inside a small player (watching) or a search field (searching)
    action:{player:/^(watch(?:ing|ed)?|videos?|youtube|tutorials?|reels?|scroll(?:ing|ed)?|stream(?:ing)?|clips?|shows?|vlogs?|dekh(?:na|te|ti|ta)?|dekho)$/i,
     search:/^(search(?:ing|ed)?|googl(?:e|ing|ed)|look(?:ing)?|find(?:ing)?|answers?|research(?:ing)?|dhundh(?:na|te|ta|ti)?|khoj(?:na)?)$/i,minAt:1.2,dur:3.6},
@@ -259,6 +259,11 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
    if(hs.some(h=>h.text===k.text||Math.max(a-(h.start+h.duration),h.start-b)<minGap))continue;
    out.push(el('scene',a,b-a,{kind:'hero',theme:id,text:k.text,behind:true,anim:0}));busy.push([a,b])}
   heroes().sort((x,y)=>x.start-y.start).forEach((h,n)=>h.anim=n%3)}
+ // closing: the intro's language in reverse over the last moment of the video; anything still on screen
+ // then ends just after the white wipe has covered it
+ if(S.outro&&D>=S.outro.min){const a=round(D-S.outro.dur);
+  for(const e of out)if(e.kind!=='intro'&&e.start<a&&e.start+e.duration>a+.8){const nd=a+.8-e.start;if(nd>=1.2){e.duration=round(nd);if(e.beats)e.beats=e.beats.filter(b=>b<nd)}}
+  out.push(el('scene',a,round(D-a),{kind:'outro',theme:id}))}
  return out}
 
 /** Every template is one caption track over the whole timeline, styled by the template; emphasis = the clip's key words. */

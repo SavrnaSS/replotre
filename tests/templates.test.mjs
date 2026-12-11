@@ -105,16 +105,16 @@ const timed=(text,step=.4)=>text.split(' ').map((w,i)=>({w,t:+(.3+i*step).toFixe
 test('Lavender Editorial binds its scenes to the speaker’s own words',()=>{
  const a=Catalog.build('lavender-editorial',{duration:20,words:timed('And I know this because I used to spend all of my time watching videos looking for an answer this video will help you skip the mistakes')});
  const sc=a.elements.filter(e=>e.type==='scene');assert.deepEqual(a.theme,{id:'lavender-editorial',version:1});
- assert.deepEqual(sc.map(e=>e.kind).sort(),['intro','line','player','rows']);assert.equal(sc.find(e=>e.kind==='rows').text,'Mistake');
+ assert.deepEqual(sc.map(e=>e.kind).sort(),['intro','line','outro','player','rows']);assert.equal(sc.find(e=>e.kind==='rows').text,'Mistake');
  const player=sc.find(e=>e.kind==='player');assert.equal(player.text,'watching videos');assert.equal(player.sub,'looking for an answer');assert.deepEqual(player.emphasis,['videos']);
  const line=sc.find(e=>e.kind==='line');assert.ok(line.start+line.duration<=player.start+1e-6,'scenes never overlap');
  assert.equal(a.elements.find(e=>e.type==='captions').design,'editorial');
  // Hinglish stays as spoken; a search verb gives the search card
  const b=Catalog.build('lavender-editorial',{duration:20,words:timed('Main bahut time waste karta tha phir maine search kiya aur answer mil gaya')});
  assert.equal(b.elements.find(e=>e.kind==='search')?.text,'search');
- // no concrete action or time cue: only the opening sweep, no invented graphics
+ // no concrete action or time cue: only the opening and closing sweeps, no invented graphics
  const c=Catalog.build('lavender-editorial',{duration:12,words:timed('The secret is consistency and nothing else matters')});
- assert.deepEqual(c.elements.filter(e=>e.type==='scene').map(e=>e.kind),['intro']);
+ assert.deepEqual(c.elements.filter(e=>e.type==='scene').map(e=>e.kind),['intro','outro']);
  // without a transcript nothing is placed from demo content
  const d=Catalog.build('lavender-editorial',{duration:12,words:[]});assert.equal(d.elements.find(e=>e.type==='captions').words.length,0);
  assert.ok(!d.elements.some(e=>e.text));
@@ -125,7 +125,7 @@ test('Lavender Editorial binds its scenes to the speaker’s own words',()=>{
 
 test('Lavender Editorial phase 2: list card, single idea, question and closing title come from the transcript',()=>{
  const scenes=(text,step=.36)=>{const W=text.split(' ').map((w,i)=>({w,t:+(.3+i*step).toFixed(2),d:step*.85}));return Catalog.build('lavender-editorial',{duration:W.at(-1).t+1,words:W}).elements.filter(e=>e.type==='scene')};
- const noOverlap=sc=>{const main=sc.filter(e=>!['intro','carry'].includes(e.kind)).sort((a,b)=>a.start-b.start);for(let i=1;i<main.length;i++)assert.ok(main[i].start>=main[i-1].start+main[i-1].duration-1e-6,`${main[i-1].kind} overlaps ${main[i].kind}`)};
+ const noOverlap=sc=>{const main=sc.filter(e=>!['intro','outro','carry'].includes(e.kind)).sort((a,b)=>a.start-b.start);for(let i=1;i<main.length;i++)assert.ok(main[i].start>=main[i-1].start+main[i-1].duration-1e-6,`${main[i-1].kind} overlaps ${main[i].kind}`)};
  // a three-point list said with ordinals: the card has a counted heading and one row per point, each timed to when it is said
  const a=scenes('There are three things that grew my channel. First, post every single day. Second, reply to every comment. Third, collaborate with bigger creators. Do this and you will grow.');
  const list=a.find(e=>e.kind==='list');assert.equal(list.text,'3 Things');assert.deepEqual(list.items,['Post every single day','Reply to every comment','Collaborate with bigger creators']);
@@ -181,4 +181,12 @@ test('Lavender Editorial steps card: three or more actions in a row become a che
  const st=sc.find(e=>e.kind==='steps');assert.ok(st,'steps card');assert.ok(st.items.length>=3&&st.items.length<=4);assert.match(st.items[0],/^Sign up/);
  assert.equal(st.beats.length,st.items.length);assert.ok(st.beats.every((b,i)=>!i||b>=st.beats[i-1]),'items in spoken order');
  assert.ok(!build('I love cooking pasta on sundays with my family and friends.').sc.some(e=>e.kind==='steps'),'no actions, no card');
+});
+
+test('Lavender Editorial closes with the outro over the last 1.25s; a scene running into it ends just after the wipe covers it',()=>{
+ const words=[];let t=.4;for(const w of 'so here is the thing you need to know about growing on this platform today and every day after that okay'.split(' ')){words.push({w,t,d:.3});t+=.42}
+ const c=Catalog.build('lavender-editorial',{duration:12,aspect:'9:16',words});const sc=c.elements.filter(e=>e.type==='scene'),o=sc.find(e=>e.kind==='outro');
+ assert.ok(o);assert.equal(o.start,10.75);assert.equal(o.duration,1.25);
+ for(const e of sc)if(e!==o&&e.kind!=='intro')assert.ok(e.start+e.duration<=o.start+.8+1e-6||e.start+e.duration-e.start<1.2,`${e.kind} runs past the wipe`);
+ const short=Catalog.build('lavender-editorial',{duration:5,aspect:'9:16',words:words.slice(0,8)});assert.ok(!short.elements.some(e=>e.kind==='outro'));
 });
