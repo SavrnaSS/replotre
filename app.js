@@ -1096,7 +1096,7 @@ function aiPlanToOps(plan){const out={local:[],server:[]},num=(v,a,b)=>typeof v=
   switch(o.type){
    case 'set_aspect':if(ratioDims[o.value])out.local.push({type:'set_aspect',value:o.value,summary:sum});break;
    case 'style_captions':{const x={type:'style_captions',summary:sum};for(const k of ['style','position','align','textColor','highlightColor','backdropColor','font'])if(typeof o[k]==='string'&&o[k])x[k]=o[k];const z=num(o.size,.6,1.8);if(z!=null)x.size=z;if(typeof o.visible==='boolean')x.visible=o.visible;out.local.push(x);break}
-   case 'add_scene':{const th=state.template?.theme?.id;const kinds=['steps','hero','list','statement','question','title','emph','rows','path','player','search','line'];if(!th||!kinds.includes(o.kind)||!total)break;
+   case 'add_scene':{const th=state.template?.theme?.id;const kinds=th==='paper-archive'?['ptitle','pstrips','pdoodle','poutline','ptear']:['steps','hero','list','statement','question','title','emph','rows','path','player','search','line'];if(!th||!kinds.includes(o.kind)||!total)break;
     const st=num(o.start,0,Math.max(0,total-.5))??state.playhead,du=num(o.duration,.8,Math.max(.8,total-st))??({steps:5,hero:2.6,list:4.5,statement:3,question:3.5,title:3,emph:1.3,rows:2,path:1.8,player:3.6,search:3.6,line:1.5}[o.kind]);
     const items=Array.isArray(o.items)?o.items.map(v=>String(v).trim().slice(0,40)).filter(Boolean).slice(0,6):[];
     out.local.push({type:'add_scene',kind:o.kind,start:st,duration:Math.min(du,total-st),text:typeof o.text==='string'?o.text.trim().slice(0,160):'',sub:typeof o.sub==='string'?o.sub.trim().slice(0,90):'',items,summary:sum});break}

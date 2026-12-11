@@ -181,7 +181,7 @@ async function refineTheme({base,brief,ctx,current,signal}){
  const layout={durationSeconds:D,captions:cap?{emphasis:cap.emphasis||[],position:cap.position,size:cap.scale||1}:null,accent:t.style?.accent,
   scenes:t.elements.filter(e=>e.type==='scene').map(e=>({kind:e.kind,start:round(e.start),end:round(e.start+e.duration),text:e.text||undefined,items:e.items?.length?e.items:undefined}))};
  const transcript=ctx.words.map(w=>`${w.w}@${w.t.toFixed(1)}`).join(' ').slice(0,9000);
- const content=[{type:'text',text:`Refine the "${base.name}" theme for this video.\n<editor_data>\n${JSON.stringify({direction:brief||null,layout,transcript,frameDescriptions:ctx.vision})}\n</editor_data>`}];
+ const content=[{type:'text',text:`Refine the "${base.name}" theme for this video.${base.theme!=='lavender-editorial'?' This theme has its own graphics: only captions (key words, position, size) and the accent can change; return heroWords and steps empty with keep false, opening and closing true.':''}\n<editor_data>\n${JSON.stringify({direction:brief||null,layout,transcript,frameDescriptions:ctx.vision})}\n</editor_data>`}];
  let response;
  try{response=await client.beta.messages.parse({model:APPLY_MODEL,max_tokens:2000,...(APPLY_MODEL.startsWith('claude-haiku')?{thinking:{type:'disabled'}}:{betas:['server-side-fallback-2026-07-01'],fallbacks:'default'}),
    output_config:{effort:'low',format:betaJSONSchemaOutputFormat(THEME_SCHEMA)},system:[{type:'text',text:THEME_SYSTEM,cache_control:{type:'ephemeral',ttl:'1h'}}],messages:[{role:'user',content}]},{signal})}
@@ -205,6 +205,7 @@ export function applyThemePlan(t,plan,ctx){
  }
  if(typeof plan.accent==='string'&&HEX.test(plan.accent))t.style={...t.style,accent:plan.accent.toLowerCase()};
  const drop=kind=>{for(let i=els.length-1;i>=0;i--)if(els[i].kind===kind)els.splice(i,1)};
+ if(t.theme?.id!=='lavender-editorial'){els.sort((a,b)=>a.type==='captions'?-1:b.type==='captions'?1:a.start-b.start);return t}
  // opening and closing
  if(plan.opening===false)drop('intro');else if(plan.opening===true&&!intro)els.push({type:'scene',kind:'intro',theme:t.theme.id,start:0,duration:Math.min(1.25,D)});
  if(plan.closing===false)drop('outro');else if(plan.closing===true&&!scenes().some(e=>e.kind==='outro')&&D>=6)els.push({type:'scene',kind:'outro',theme:t.theme.id,start:round(D-1.25),duration:1.25});

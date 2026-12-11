@@ -206,3 +206,18 @@ test('Refine with AI on a theme: decisions are applied to the layout and grounde
  const none=applyThemePlan(structuredClone(base),{accent:'',captionPosition:'keep',captionSize:1,emphasis:[],heroWords:[],steps:{keep:false,heading:'',items:[]},opening:true,closing:true},ctx);
  assert.ok(!none.elements.some(e=>e.kind==='hero'||e.kind==='steps'),'removing graphics works');
 });
+
+test('Paper Archive: title, word strips, outline, doodle and torn paper all come from the speaker’s words',()=>{
+ const text='The Halo Effect is a bias that is subtly influencing your thoughts. Someone with one positive trait, like being good looking, makes us assume they are intelligent, kind, and successful. But it can also work in reverse. Someone who is charismatic seems like a strong leader every single time you meet them in real life today. Why does this happen to us?';
+ let t=.3;const words=text.split(' ').map(w=>{const o={w,t:+t.toFixed(2),d:.26};t+=/[.?]$/.test(w)?.55:.29;return o});
+ const tp=Catalog.sanitize(Catalog.build('paper-archive',{duration:t+1.5,words}));const sc=tp.elements.filter(e=>e.type==='scene'),by=k=>sc.find(e=>e.kind===k);
+ assert.deepEqual(tp.theme,{id:'paper-archive',version:1});assert.equal(tp.elements.find(e=>e.type==='captions').design,'label');
+ assert.equal(by('ptitle').text,'The Halo Effect');assert.equal(by('ptitle').start,0);assert.equal(by('ptitle').behind,true);
+ assert.deepEqual(by('pstrips').items,['intelligent','kind','successful']);assert.equal(by('pstrips').beats.length,3);
+ assert.equal(by('poutline').text,'charismatic');assert.equal(by('poutline').behind,true);
+ assert.ok(by('ptear'),'torn paper on the turn ("But…")');assert.ok(by('pdoodle'),'question doodle');assert.deepEqual(by('pdoodle').items,['why','happen']);
+ const main=sc.filter(e=>e.kind!=='ptear').sort((a,b)=>a.start-b.start);for(let i=1;i<main.length;i++)assert.ok(main[i].start>=main[i-1].start+main[i-1].duration-1e-6,`${main[i-1].kind} overlaps ${main[i].kind}`);
+ // nothing invented without a transcript, and Lavender scenes never appear in this theme
+ assert.equal(Catalog.build('paper-archive',{duration:10,words:[]}).elements.filter(e=>e.type==='scene').length,0);
+ assert.ok(!sc.some(e=>['intro','outro','hero','steps'].includes(e.kind)));
+});

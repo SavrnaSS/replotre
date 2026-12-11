@@ -7,7 +7,7 @@
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
 const ELEMENT_TYPES=['captions','scene'];
 // Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
-const SCENE_KINDS=['intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
+const SCENE_KINDS=['ptitle','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -23,6 +23,15 @@ const round=n=>Math.round(n*1000)/1000;
    and bound to the creator's own footage and timed words each time it is applied. Nothing from a reference video is
    stored: every caption, label and claim comes from the project's transcript. Future themes use this same shape. */
 const THEME_RECIPES={
+ // Paper Archive: a mixed-media collage look: white label captions, a typed title on torn dark paper, typewriter word strips,
+ // hand-drawn white doodles and torn-paper transitions, all placed from the speaker's own words
+ 'paper-archive':{version:1,
+  palette:{gold:'#c99a2e',paper:'#f4f1ea',ink:'#111111',charcoal:'#1c1c1c',chalk:'#f5f5f0',violet:'#c99a2e',violetDeep:'#9a7420',lilac:'#e8d8a8'},
+  type:{caption:'sans',display:'serif'},
+  captions:{design:'label',position:'lower',maxWords:4},
+  scenes:{title:{dur:3.6,within:9,kind:/^(effect|rule|law|method|principle|trick|secret|paradox|bias|mistake|problem|hack|system|framework|theory|test|habit|technique|strategy|formula|myth|truth|lesson|reason|way|mindset)$/i},
+   strips:{tail:1.8,maxGap:1.6},doodle:{dur:2.6,max:2},outline:{dur:2.2,max:2,power:/^(charismatic|confident|powerful|attractive|successful|famous|rich|viral|million|millions|billion|best|secret|important|genius|smart|intelligent|beautiful|strong|perfect|huge|massive|incredible|amazing)$/i},
+   tear:{dur:.7,max:2,pivot:/^(but|so|however|now|instead|actually|okay|ok|lekin|toh|par)$/i}}},
  'lavender-editorial':{version:1,
   palette:{violet:'#8b5cf6',violetDeep:'#6d3ef0',lilac:'#c9b8ff',paper:'#fbfaff',ink:'#1d1a24',charcoal:'#17161b'},
   type:{caption:'sans',display:'sans'},
@@ -52,6 +61,11 @@ const THEME_RECIPES={
 };
 
 const TEMPLATES=[
+ {id:'paper-archive',name:'Paper Archive',tag:'Theme',ratio:'9:16',desc:'A mixed-media collage reel: white label captions, your topic typed onto torn dark paper with a glowing halo, typewriter word strips, hand-drawn doodles and torn-paper transitions, each placed where your speech calls for it.',caption:'pill',design:'label',theme:'paper-archive',
+  thumb:{bg:'linear-gradient(160deg,#2a2a2a,#0e0e0e)',word:'THE IDEA',kicker:'archive',font:'serif'},
+  needsSubject:false,
+  style:{accent:'#c99a2e',ink:'#111111',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.12,grain:0.05,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'serif'},
+  grade:{brightness:100,contrast:106,saturation:96,warmth:2}},
  {id:'lavender-editorial',name:'Lavender Editorial',tag:'Theme',ratio:'9:16',desc:'An editorial reel built from your own words: compact captions with violet key words, your footage moving into player and list cards, a question panel, emphasis words and a closing title, each placed only where your speech calls for it.',caption:'pill',design:'editorial',theme:'lavender-editorial',
   thumb:{bg:'linear-gradient(160deg,#7c4dff,#2a1a5e)',word:'my time',kicker:'to spend all of',font:'sans'},
   needsSubject:false,
@@ -259,6 +273,41 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
 /** Every template is one caption track over the whole timeline, styled by the template; emphasis = the clip's key words. */
 function captionTrack(tpl,ctx){const D=ctx.duration,R=tpl.theme&&THEME_RECIPES[tpl.theme];return [el('captions',0,D,{variant:tpl.caption||'pill',...(tpl.design?{design:tpl.design}:{}),emphasis:keywordsFrom(ctx,10),position:R?R.captions.position:tpl.ratio==='16:9'?'bottom':'lower',words:captionWords(ctx)})]}
 
+/* Paper Archive binding: every graphic comes from something the speaker actually says. */
+function bindArchive(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[],D=ctx.duration,out=[],busy=[];if(!W.length)return out;
+ const raw=w=>String(w||'').replace(/^["“'(]+|[.,!?;:"”')]+$/g,''),ends=w=>/[.!?]$/.test(w||''),comma=w=>/[,;]$/.test(w||''),strong=w=>{const c=cleanW(w);return c.length>=3&&!STOP.has(c)};
+ const item=w=>{const c=cleanW(w);return c.length>=3&&!/^(the|and|but|you|your|this|that|with|for|are|was|were|have|has|had|they|them|its|our|out|can|not|all|any|just|like|very|really|also|then|than|who|what|when|why|how|she|her|his|him|hai|hain|aur|toh)$/.test(c)};
+ const room=(a,b,gap=.35)=>busy.every(([x,y])=>b+gap<=x||a>=y+gap),take=(a,b)=>busy.push([a,b]);
+ // 1. the title: the idea the video is about ("the halo effect"), else a name said early, else the first strong words
+ {let k=-1,len=0;for(let i=0;i<W.length&&W[i].t<S.title.within;i++){const c=cleanW(W[i].w);if(S.title.kind.test(c)&&i>0&&strong(W[i-1].w)){k=cleanW(W[i-2]?.w)==='the'?i-2:i-1;len=i-k+1;break}}
+  if(k<0)for(let i=1;i<W.length&&W[i].t<S.title.within;i++){const r=raw(W[i].w);if(/^[A-Z][a-z]+/.test(r)&&!ends(W[i-1].w)&&cleanW(r)!=='i'){k=i;len=1;if(W[i+1]&&/^[A-Z][a-z]+/.test(raw(W[i+1].w)))len=2;break}}
+  if(k<0){const c=[];for(let i=0;i<W.length&&c.length<2&&W[i].t<6;i++){if(strong(W[i].w))c.push(i);if(ends(W[i].w)&&c.length)break}if(c.length){k=c[0];len=c.at(-1)-c[0]+1;if(len>3){len=1}}}
+  if(k>=0){const words=W.slice(k,k+len).map(x=>raw(x.w)),t0=W[k].t,a=t0<1.4?0:Math.max(0,t0-.3),b=Math.min(D,a+S.title.dur);
+   if(b-a>=1.6){out.push(el('scene',a,b-a,{kind:'ptitle',theme:id,behind:true,text:words.join(' ')}));take(a,b)}}}
+ // 2. word strips: a list of qualities ("intelligent, kind and successful"), else the key words said close together
+ {let best=null;for(let i=0;i<W.length;i++){if(!item(W[i].w)||!comma(W[i].w))continue;const items=[i];let j=i;
+   while(j+1<W.length){const n=j+1,c=cleanW(W[n].w);if(/^(and|or|aur|ya)$/.test(c)&&W[n+1]&&item(W[n+1].w)&&W[n+1].t-W[j].t<S.strips.maxGap){items.push(n+1);j=n+1;break}
+    if(item(W[n].w)&&W[n].t-W[j].t<S.strips.maxGap&&comma(W[j].w)){items.push(n);j=n;if(!comma(W[n].w))break}else break}
+   if(items.length>=2&&(!best||items.length>best.length))best=items}
+  if(!best){const kw=keywordsFrom(ctx,8).map(x=>cleanW(x));const hits=W.map((x,i)=>[i,cleanW(x.w)]).filter(([i,c])=>kw.includes(c)&&W[i].t>3);
+   for(let a=0;a<hits.length&&!best;a++){const run=[hits[a][0]];for(let b=a+1;b<hits.length&&run.length<3;b++){if(W[hits[b][0]].t-W[run[0]].t>4)break;if(!run.some(r=>cleanW(W[r].w)===hits[b][1]))run.push(hits[b][0])}if(run.length>=2)best=run}}
+  if(best){const a=Math.max(0,W[best[0]].t-.25),b=Math.min(D,W[best.at(-1)].t+S.strips.tail);if(b-a>=1.6&&room(a,b)){out.push(el('scene',a,b-a,{kind:'pstrips',theme:id,items:best.map(i=>raw(W[i].w).toLowerCase()).slice(0,4),beats:best.map(i=>round(W[i].t-a)).slice(0,4)}));take(a,b)}}}
+ // 4. a white hand-drawn outline around the speaker on a power word
+ {let n=0;for(let i=0;i<W.length&&n<S.outline.max;i++){if(!S.outline.power.test(cleanW(W[i].w)))continue;const a=Math.max(0,W[i].t-.15),b=Math.min(D,a+S.outline.dur);
+   if(room(a,b,.2)){out.push(el('scene',a,b-a,{kind:'poutline',theme:id,behind:true,text:raw(W[i].w)}));take(a,b);n++}}}
+ // 3. a hand-drawn question mark over a question, with its key words typed beside it
+ {let n=0,st=0;for(let i=0;i<W.length&&n<S.doodle.max;i++){if(i>0&&ends(W[i-1].w))st=i;if(!/\?$/.test(W[i].w))continue;
+   const a=Math.max(0,W[st].t-.1),b=Math.min(D,Math.max(a+S.doodle.dur,W[i].t+1));const items=W.slice(st,i+1).filter(x=>strong(x.w)).map(x=>raw(x.w).toLowerCase()).slice(-2);
+   if(room(a,b)){out.push(el('scene',a,b-a,{kind:'pdoodle',theme:id,items}));take(a,b);n++}}}
+ // 5. torn-paper transitions on the turns of the talk ("But…", "So…"), never during another graphic
+ {let n=0,last=-99;for(let i=1;i<W.length&&n<S.tear.max;i++){if(!ends(W[i-1].w)||!S.tear.pivot.test(cleanW(W[i].w))||W[i].t<4||W[i].t-last<8)continue;const a=Math.max(0,W[i].t-.35),b=Math.min(D,a+S.tear.dur);
+   // it may cut a graphic short once that graphic has finished revealing: the graphic then ends as the paper covers the frame
+   let A=a;const ready=e=>e.start+(e.beats?.length?e.beats.at(-1)+.5:1.2);for(const e of out)if(e.start<A+S.tear.dur&&e.start+e.duration>A)A=Math.max(A,ready(e));
+   const B=Math.min(D,A+S.tear.dur),hit=out.filter(e=>e.start<B+.1&&e.start+e.duration>A),ok=A<=W[i].t+.45&&B-A>=.4&&hit.every(e=>A>=ready(e)-1e-6);
+   if(ok){const a=A,b=B;for(const e of hit){e.duration=round(Math.max(.3,a+.35-e.start));const bi=busy.findIndex(([x])=>Math.abs(x-e.start)<1e-6);if(bi>=0)busy[bi][1]=e.start+e.duration}
+    out.push(el('scene',a,b-a,{kind:'ptear',theme:id}));take(a,b);last=W[i].t;n++}}}
+ return out}
+
 /* ---------- Validation ---------- */
 function sanitizeStyle(s,base){s=s&&typeof s==='object'?s:{};base=base||TEMPLATES[0].style;
  return {accent:hex(s.accent)?s.accent:base.accent,ink:hex(s.ink)?s.ink:base.ink,washA:hex(s.washA)?s.washA:base.washA,washB:hex(s.washB)?s.washB:base.washB,
@@ -267,7 +316,7 @@ function sanitizeStyle(s,base){s=s&&typeof s==='object'?s:{};base=base||TEMPLATE
   font:pick(s.font,FONTS,base.font),accentFont:pick(s.accentFont,FONTS,base.accentFont)}}
 function sanitizeGrade(g,base){g=g&&typeof g==='object'?g:{};base=base||{brightness:100,contrast:100,saturation:100,warmth:0};
  return {brightness:Math.round(num(g.brightness,60,140,base.brightness)),contrast:Math.round(num(g.contrast,60,140,base.contrast)),saturation:Math.round(num(g.saturation,0,180,base.saturation)),warmth:Math.round(num(g.warmth,-60,60,base.warmth))}}
-const DESIGNS=['pop','jump','slab','karaoke','sticker','tall','neon','single','marker','soft','type','cinema','clean','bubble','editorial'];
+const DESIGNS=['label','pop','jump','slab','karaoke','sticker','tall','neon','single','marker','soft','type','cinema','clean','bubble','editorial'];
 function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.includes(e.type))return null;
  const start=num(e.start,0,limit,0),duration=num(e.duration,.3,Math.max(.3,limit-start||.3),3);
  const out={id:str(e.id,60)||`tpl_${i}_${e.type}`,type:e.type,start:round(start),duration:round(duration),text:str(e.text,160),sub:str(e.sub,90),
@@ -279,7 +328,7 @@ function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.i
  if(Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3)out.scale=round(Math.min(1.8,Math.max(.6,e.scale)));
  if(typeof e.font==='string'&&FONTS.includes(e.font))out.font=e.font;
  if(out.type==='captions'&&e.off===true)out.off=true;
- if(out.type==='scene'){if(!SCENE_KINDS.includes(e.kind))return null;out.kind=e.kind;if(e.kind==='intro'&&e.edited!==true&&Math.abs(out.duration-.55)<.01)out.duration=round(Math.min(1.25,Math.max(.3,limit-start||.3)));out.theme=THEME_RECIPES[e.theme]?e.theme:'lavender-editorial';if(e.off===true)out.off=true;if(e.edited===true)out.edited=true;if(e.kind==='hero'){out.behind=e.behind!==false;out.anim=[0,1,2].includes(e.anim)?e.anim:0}}
+ if(out.type==='scene'){if(!SCENE_KINDS.includes(e.kind))return null;out.kind=e.kind;if(e.kind==='intro'&&e.edited!==true&&Math.abs(out.duration-.55)<.01)out.duration=round(Math.min(1.25,Math.max(.3,limit-start||.3)));out.theme=THEME_RECIPES[e.theme]?e.theme:'lavender-editorial';if(e.off===true)out.off=true;if(e.edited===true)out.edited=true;if(e.kind==='poutline')out.behind=true;if(e.kind==='ptitle')out.behind=e.behind!==false;if(e.kind==='hero'){out.behind=e.behind!==false;out.anim=[0,1,2].includes(e.anim)?e.anim:0}}
  if(out.type==='keyword'&&out.items.length){const strong=out.items.filter(x=>{const w=String(x).toLowerCase().replace(/[^a-z0-9'’-]/g,'');return w.length>=3&&!STOP.has(w)});if(strong.length)out.items=strong}
  if(Array.isArray(e.beats))out.beats=e.beats.filter(t=>typeof t==='number'&&Number.isFinite(t)&&t>=0&&t<=3600).slice(0,200).map(round);
  if(Array.isArray(e.words))out.words=e.words.filter(w=>Array.isArray(w)&&(w.length===3||w.length===4)&&typeof w[1]==='number'&&typeof w[2]==='number'&&Number.isFinite(w[1])&&Number.isFinite(w[2])).slice(0,600).map(w=>{const o=[str(w[0],40),round(Math.max(0,w[1])),round(num(w[2],.02,10,.3))];if(w[3]===1)o.push(1);return o});// a 4th value of 1 marks the last word of a line the user edited
@@ -297,7 +346,7 @@ function sanitize(t){
 /** Lay a template out against the timeline context: {duration, title, words:[{w,t,d}], beats:[t], scenes:[t], script}. */
 function build(id,ctx){const tpl=TEMPLATES.find(x=>x.id===id);if(!tpl)return null;
  const c={duration:Math.max(1,num(ctx?.duration,1,3600,10)),title:ctx?.title||'',words:Array.isArray(ctx?.words)?ctx.words:[],beats:Array.isArray(ctx?.beats)?ctx.beats:[],scenes:Array.isArray(ctx?.scenes)?ctx.scenes:[],script:ctx?.script||''};
- const elements=[...captionTrack(tpl,c),...(tpl.theme?bindTheme(tpl.theme,c):[])].filter(e=>e.start<c.duration).map(e=>({...e,duration:Math.min(e.duration,c.duration-e.start)}));
+ const elements=[...captionTrack(tpl,c),...(tpl.theme?(tpl.theme==='paper-archive'?bindArchive:bindTheme)(tpl.theme,c):[])].filter(e=>e.start<c.duration).map(e=>({...e,duration:Math.min(e.duration,c.duration-e.start)}));
  return sanitize({id,name:tpl.name,style:tpl.style,grade:tpl.grade,elements,engine:'local',needsSubject:tpl.needsSubject,...(tpl.theme?{theme:{id:tpl.theme,version:THEME_RECIPES[tpl.theme].version}}:{})})}
 
 const api={TEMPLATES,THEME_RECIPES,STOP,SCENE_KINDS,bindTheme,ELEMENT_TYPES,FONTS,POSITIONS,VARIANTS,DESIGNS,build,sanitize,sanitizeElement,keywordsFrom,captionWords,beatsIn,get:id=>TEMPLATES.find(t=>t.id===id)||null};
