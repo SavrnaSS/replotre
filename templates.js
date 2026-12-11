@@ -290,7 +290,7 @@ function labelCaption(c,e,g,info){const {w,h}=info,s=info.template.style,t=info.
    word joins, the line slides to centre. A numbered point or a card on screen takes the place of the caption. */
 const GLOW_WEAK=/^(someone|something|anyone|anything|people|thing|things|really|actually|because|about|their|there|these|those|would|could|should|being|going|doing|agar|aapne|aapko|aapki|aapka|apne|apni|unke|jaise|kaise|kyunki|lekin|matlab|wala|wali|hota|hoti|karna|karte|sakti|sakta|raha|rahi)$/;
 function glowCaption(c,e,g,info){const {w,h}=info,t=info.time,settle=!info.playing&&!info.exporting,els=info.template.elements;
- if(els.some(x=>(x.kind==='gnumber'||x.kind==='gcards')&&!x.off&&t>=x.start-.02&&t<x.start+x.duration))return;
+ if(els.some(x=>(x.kind==='gnumber'||x.kind==='gcards')&&!x.off&&t>=x.start-.02&&t<x.start+x.duration-(x.kind==='gcards'?.4:0)))return;
  const W=g.words.filter(x=>String(x[0]).trim());if(!W.length)return;const endT=W.at(-1)[1]+W.at(-1)[2],outK=settle?0:clamp((t-endT-.08)/.06);if(outK>=1)return;// it cuts out, as in a fast edit
  const emph=new Set((e.emphasis||[]).map(x=>String(x).toLowerCase())),key=x=>String(x).toLowerCase().replace(/[^\p{L}\p{N}%'’-]/gu,''),num=x=>/\d/.test(key(x)),ok=x=>{const k=key(x);return k.length>=4&&!GLOW_WEAK.test(k)};
  // the big span: a figure (with the word after it), else a key word, else the longest real word
@@ -674,7 +674,7 @@ function sceneLabel(c,e,P,x,y,size,a){const words=String(e.text||'').split(/\s+/
  const gap=size*.3,total=parts.reduce((n,p)=>n+p.ww,0)+gap*(parts.length-1);let cx=x-total/2;c.save();c.globalAlpha*=a;c.textBaseline='alphabetic';c.textAlign='left';
  for(const p of parts){c.font=font('sans',p.hero?size*1.3:size,{weight:p.hero?700:500});c.fillStyle=p.hero?P.violet:P.ink;c.fillText(p.wd,cx,y+(1-a)*size*.4);cx+=p.ww+gap}c.restore()}
 /* ---------- Paper Archive scenes ---------- */
-const easeOut=x=>1-Math.pow(1-clamp(x),3);
+const easeOut=x=>1-Math.pow(1-clamp(x),3),easeIn=x=>Math.pow(clamp(x),3);
 const GLOW_SCENES=new Set(['gnumber','gcards','gflare','gzoom','gfollow']);
 const PAPER_SCENES=new Set(['ptitle','pcollage','pintro','pend','pstamp','pnote','pstrips','pdoodle','poutline','ptear']);
 const paperCache=new Map();
@@ -885,12 +885,13 @@ function drawHalo(c,H,part,time,S,ghosts){if(H.hk<=0)return;
 function typeLetters(c,txt,x,y,k,spacing=0){// letters appear one after another; returns the width
  let cx=x;const chars=[...txt],n=chars.length;chars.forEach((ch,i)=>{if(i<Math.floor(k*n+1e-6))c.fillText(ch,cx,y);cx+=c.measureText(ch).width+spacing});return cx-x}
 /* Glow List scenes */
-function drawFlare(c,w,h,k,x0,y0,S){// an orange light leak blooming from (x0,y0) with a lens streak and a soft ring; k 0..1..0 is its strength
+function drawFlare(c,w,h,k,x0,y0,S,ring=0){// a warm light leak: an orange wash pouring in from (x0,y0), a bright core, a thin lens arc across the frame
  if(k<=0)return;c.save();c.globalCompositeOperation='screen';c.globalAlpha=Math.min(1,k);
- let g=c.createRadialGradient(x0,y0,0,x0,y0,S*1.1);g.addColorStop(0,'rgba(255,190,120,.95)');g.addColorStop(.25,'rgba(255,122,26,.75)');g.addColorStop(.6,'rgba(255,90,10,.25)');g.addColorStop(1,'rgba(255,80,0,0)');c.fillStyle=g;c.fillRect(0,0,w,h);
- g=c.createLinearGradient(0,y0-S*.012,0,y0+S*.012);g.addColorStop(0,'rgba(255,170,90,0)');g.addColorStop(.5,'rgba(255,225,190,.9)');g.addColorStop(1,'rgba(255,170,90,0)');c.fillStyle=g;c.fillRect(0,y0-S*.012,w,S*.024);
- c.strokeStyle='rgba(255,160,80,.35)';c.lineWidth=S*.01;c.beginPath();c.arc(w-x0*.6,h-y0*.7,S*.18,0,7);c.stroke();
- g=c.createRadialGradient(x0,y0,0,x0,y0,S*.08);g.addColorStop(0,'rgba(255,255,245,1)');g.addColorStop(1,'rgba(255,230,200,0)');c.fillStyle=g;c.beginPath();c.arc(x0,y0,S*.08,0,7);c.fill();c.restore()}
+ let g=c.createRadialGradient(x0,y0,0,x0,y0,S*1.25);g.addColorStop(0,'rgba(255,214,160,.95)');g.addColorStop(.3,'rgba(255,140,40,.8)');g.addColorStop(.65,'rgba(255,100,20,.35)');g.addColorStop(1,'rgba(255,90,0,0)');c.fillStyle=g;c.fillRect(0,0,w,h);
+ c.fillStyle='rgba(255,150,70,.18)';c.fillRect(0,0,w,h);// the whole frame warms
+ const ra=S*(.55+ring*.5);c.strokeStyle='rgba(255,170,90,.55)';c.lineWidth=S*.006;c.beginPath();c.arc(x0-S*.1,y0+S*.35,ra,-Math.PI*.95,-Math.PI*.15);c.stroke();
+ c.strokeStyle='rgba(255,230,200,.35)';c.lineWidth=S*.0025;c.beginPath();c.arc(x0-S*.1,y0+S*.35,ra*1.04,-Math.PI*.9,-Math.PI*.2);c.stroke();
+ g=c.createRadialGradient(x0,y0,0,x0,y0,S*.12);g.addColorStop(0,'rgba(255,255,245,1)');g.addColorStop(1,'rgba(255,230,200,0)');c.fillStyle=g;c.beginPath();c.arc(x0,y0,S*.12,0,7);c.fill();c.restore()}
 function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=info.src,g=info.geom;
  if(e.kind==='gzoom'){// a jump-cut punch-in: the frame cuts to a closer framing for this sentence (around the face), and back on the next
   if(!src||!g)return;const z=Math.min(1.3,Math.max(1.04,+e.value||1.14)),px=w/2,py=h*.36,drift=1+.012*clamp(t/Math.max(.5,D));c.save();c.beginPath();c.rect(0,0,w,h);c.clip();c.fillStyle='#000';c.fillRect(0,0,w,h);c.drawImage(src,px+(g.x-px)*z*drift,py+(g.y-py)*z*drift,g.dw*z*drift,g.dh*z*drift);c.restore();return}
@@ -911,7 +912,8 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
    c.beginPath();c.moveTo(0,0);c.lineTo(0,ch*.3);c.lineTo(ch*.07,ch*.23);c.lineTo(ch*.12,ch*.33);c.lineTo(ch*.16,ch*.31);c.lineTo(ch*.11,ch*.21);c.lineTo(ch*.2,ch*.21);c.closePath();c.fill();c.stroke();
    if(pressed&&tap<.4){c.strokeStyle=`rgba(255,255,255,${1-tap/.4})`;c.lineWidth=ch*.02;c.beginPath();c.arc(0,0,ch*(.08+tap*.5),0,7);c.stroke()}c.restore()}
   c.restore();return}
- if(e.kind==='gflare'){const k=Math.sin(clamp(t/D)*Math.PI),x0=w*(.15+.25*clamp(t/D)),y0=h*(.82-.3*clamp(t/D));drawFlare(c,w,h,k*1.1,x0,y0,S*1.2);return}
+ if(e.kind==='gflare'){// a transition flare: it builds fast to a warm peak at the cut, then decays more slowly
+  const pk=.38,k=t<D*pk?easeOut(t/(D*pk)):1-easeInOut((t-D*pk)/(D*(1-pk))),T=clamp(t/D);drawFlare(c,w,h,k*1.15,w*(.62+.2*T),h*(.12+.08*T),S*1.3,T);return}
  if(e.kind==='gnumber'){// a giant outlined number pops in, then the point's name slams over it and the number steps back
   const outK=clamp((t-(D-.25))/.25),nk=easeBack(clamp(t/.3)),at=+e.value||.4,ik=clamp((t-at)/.2),cy=h*.62,num=String(e.sub||'#1');
   c.save();c.globalAlpha*=1-outK;c.translate(0,-outK*S*.03);
@@ -924,12 +926,16 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
   c.restore();return}
  if(e.kind==='gcards'){// a glowing cream-to-orange card covers the frame (in from white, out through an orange flare); dark rows slide up one by
   // one, each a live crop of the video with a phrase that is being said and the moment it was said
-  const inK=clamp(t/.22),outK=clamp((t-(D-.38))/.38),fade=outK>.35?1-clamp((outK-.35)/.5):1;c.save();c.globalAlpha*=fade;
+  const GLOWT=.4,CD=D-GLOWT;if(t>=CD){const q=(t-CD)/GLOWT;drawFlare(c,w,h,(1-easeOut(q))*1.1,w*.08,h*.62,S*1.4,1);return}// cut back to the footage under an orange glow that fades off
+  const inK=clamp(t/.18),outK=clamp((t-(CD-.32))/.32);c.save();
   const bg=c.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#fffaf3');bg.addColorStop(.55,'#ffe8cf');bg.addColorStop(.82,'#ffb46a');bg.addColorStop(1,'#ff7a1a');c.fillStyle=bg;c.fillRect(0,0,w,h);
   c.save();c.globalCompositeOperation='screen';[[.15,.12,.12,'rgba(255,255,255,.75)'],[.2+.05*Math.sin(t),.95,.5,'rgba(255,110,20,.8)'],[.95,.85+.03*Math.cos(t*1.3),.4,'rgba(255,140,40,.6)']].forEach(([x,y,r,col])=>{const rg=c.createRadialGradient(w*x,h*y,0,w*x,h*y,S*r*1.6);rg.addColorStop(0,col);rg.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=rg;c.fillRect(0,0,w,h)});c.restore();
-  const items=(e.items||[]).slice(0,3),rh=Math.min(h*.13,S*.24),gap=rh*.2,total=items.length*rh+(items.length-1)*gap,top=h*.44-total/2,drift=t/D,x0=w*.09-drift*S*.04,cw=w*1.05-x0;
-  items.forEach((it,i)=>{const at=Number.isFinite(e.beats?.[i])?e.beats[i]:.2+i*.35,l=t-at;if(l<0)return;const k=easeOut(clamp(l/.3)),y=top+i*(rh+gap)+(1-k)*rh*.35;
-   c.save();c.globalAlpha*=clamp(l/.15);c.translate(x0+cw/2,y+rh/2);c.scale(.95+.05*k,.95+.05*k);c.translate(-(x0+cw/2),-(y+rh/2));
+  const items=(e.items||[]).slice(0,3),rh=Math.min(h*.13,S*.24),gap=rh*.2,total=items.length*rh+(items.length-1)*gap,top=h*.44-total/2,x0=w*.09,cw=w*1.05-x0;
+  // the stack pushes in slowly from its left edge
+  const push=1+.08*easeInOut(clamp(t/CD));c.save();c.translate(x0,h*.44);c.scale(push,push);c.translate(-x0,-h*.44);
+  items.forEach((it,i)=>{const at=.06+i*.14,l=t-at;if(l<0)return;const k=easeOut(clamp(l/.35)),y=top+i*(rh+gap)+(1-k)*rh*.12;
+   // each row fades up quickly from washed-out to solid, one after another
+   c.save();c.globalAlpha*=.25+.75*k;
    c.shadowColor='rgba(120,50,0,.28)';c.shadowBlur=S*.03;c.shadowOffsetY=S*.01;c.fillStyle='#19191b';rr(c,x0,y,cw,rh,S*.018);c.fill();c.shadowColor='transparent';
    const tw=rh*1.62,pad=rh*.07;c.save();rr(c,x0+pad,y+pad,tw,rh-pad*2,S*.012);c.clip();c.fillStyle='#333';c.fillRect(x0+pad,y+pad,tw,rh-pad*2);
    if(src&&g){const zz=[1.9,1.15,1.5][i],fy=[.22,.4,.3][i],dw=g.dw*zz*(tw/w)*1.6,dh=g.dh*zz*(tw/w)*1.6;c.drawImage(src,x0+pad+tw/2-dw/2,y+pad-(dh*fy)+rh*.25,dw,dh);if(i===2){c.globalCompositeOperation='saturation';c.fillStyle='#808080';c.fillRect(x0+pad,y+pad,tw,rh-pad*2);c.globalCompositeOperation='source-over'}}
@@ -939,11 +945,11 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
    const tx=x0+pad*2+tw,tmax=w*.97-tx;c.fillStyle='#f4f4f4';const fsz=rh*.17;c.font=`700 ${Math.round(fsz)}px 'Inter','Helvetica Neue',Arial,sans-serif`;c.textAlign='left';c.textBaseline='top';
    const words=String(it).split(' '),lines=[''];for(const wd of words){const tryL=(lines.at(-1)+' '+wd).trim();if(c.measureText(tryL).width>tmax&&lines.at(-1)){if(lines.length===2){lines[1]+='…';break}lines.push(wd)}else lines[lines.length-1]=tryL}
    lines.forEach((L,li)=>c.fillText(L,tx,y+pad*1.4+li*fsz*1.2));c.fillStyle='#8d8d93';c.font=`500 ${Math.round(fsz*.72)}px 'Inter',Arial,sans-serif`;c.fillText(`said at ${lab}`,tx,y+pad*1.4+lines.length*fsz*1.2+fsz*.3);
-   c.fillStyle='#2b2b2f';rr(c,tx,y+rh-pad*1.6-fsz*.55,Math.min(tmax,rh*1.4),fsz*.55,fsz*.2);c.fill();c.restore()});
+   c.fillStyle='#2b2b2f';rr(c,tx,y+rh-pad*1.6-fsz*.55,Math.min(tmax,rh*1.4),fsz*.55,fsz*.2);c.fill();c.restore()});c.restore();
   if(inK<1){c.fillStyle=`rgba(255,255,255,${1-inK})`;c.fillRect(0,0,w,h)}
-  c.restore();
-  if(outK>0)drawFlare(c,w,h,Math.sin(outK*Math.PI)*1.2,w*(.2+.4*outK),h*(.75-.25*outK),S*1.3);
-  return}}
+  // the way out: an orange lens ring sweeps across the card as the light builds
+  if(outK>0){c.save();c.globalCompositeOperation='screen';const rx=w*(1.1-outK*.7),ry=h*.42,rr2=S*(.35+outK*.25);c.strokeStyle=`rgba(255,120,30,${.7*Math.sin(outK*Math.PI*.9)})`;c.lineWidth=S*.02;c.shadowColor='rgba(255,120,30,.8)';c.shadowBlur=S*.04;c.beginPath();c.arc(rx,ry,rr2,0,7);c.stroke();c.restore();drawFlare(c,w,h,easeIn(outK)*1.1,w*.15,h*.7,S*1.3,outK)}
+  c.restore();return}}
 function drawPaper(c,e,t,info,P){paperT=info.time;const {w,h}=info,D=e.duration,S=Math.min(w,h),seed=[...String(e.id||e.kind)].reduce((a,ch)=>a*31+ch.charCodeAt(0)>>>0,5);
  const rnd=k=>{const x=Math.sin(seed*.001+k*12.9898)*43758.5453;return x-Math.floor(x)},gold=P.gold||'#c99a2e';
  if(e.kind==='ptitle'&&info.behindPass)return;// drawn on top, after the speaker: its torn edge stops above their head

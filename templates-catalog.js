@@ -377,12 +377,14 @@ function bindGlow(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[],D
  const phrases=a0=>{const res=[];let cur=[],lead=0;for(let i=0;i<W.length;i++){const x=W[i];if(x.t<a0)continue;if(!res.length&&!cur.length&&i>0&&!/[.!?,;]$/.test(W[i-1].w)&&lead<3){lead++;continue}// start on a phrase boundary
   cur.push(x);if(((ends(x.w)||/[,;]$/.test(x.w))&&cur.length>=3)||cur.length>=S.cards.phrase){if(cur.some(y=>strong(y.w)&&cleanW(y.w).length>=4))res.push(cur);cur=[];if(res.length>=3)break}}return res};
  const card=a=>{const ph=phrases(a+.05).filter(q=>q[0].t<a+S.cards.dur-.6);if(ph.length<2)return false;const b=Math.min(D,Math.max(a+S.cards.dur,ph.at(-1).at(-1).t+.6),a+3.6);if(b-a<2||!room(a,b,0))return false;
-  out.push(el('scene',a,b-a,{kind:'gcards',theme:id,items:ph.map(q=>q.map(y=>raw(y.w)).join(' ')),beats:ph.map(q=>round(Math.max(.2,q[0].t-a)))}));take(a,b);return true};
+  const b2=Math.min(D,b+.4);out.push(el('scene',a,b2-a,{kind:'gcards',theme:id,items:ph.map(q=>q.map(y=>raw(y.w)).join(' ')),beats:ph.map(q=>round(Math.max(.2,q[0].t-a)))}));take(a,b);return true};
  let made=0;pts.forEach((p,x)=>{if(made>=S.cards.max||!p.end)return;if(pts.length>3&&x%2)return;if(card(p.end+.02))made++});
  if(!pts.length){let last=-99;for(let i=1;i<W.length&&made<2;i++){if(!ends(W[i-1].w)||W[i].t<4||W[i].t-last<8||W[i].t>D-4)continue;if(card(W[i].t-.1)){made++;last=W[i].t}}}
  // 3. orange flares on the big words (they sit over everything and need no room)
  {let n=0,last=-99;for(let i=0;i<W.length&&n<S.flare.max;i++){if(!S.flare.power.test(cleanW(W[i].w))||W[i].t<1.5||W[i].t-last<6||W[i].t>D-1)continue;if(out.some(e=>e.kind==='gcards'&&W[i].t>e.start-.3&&W[i].t<e.start+e.duration+.3))continue;
-   out.push(el('scene',Math.max(0,W[i].t-.1),S.flare.dur,{kind:'gflare',theme:id}));last=W[i].t;n++}}
+   // it is a transition: its peak lands on the end of that sentence, where the next shot begins
+   let j=i;while(j<W.length-1&&!ends(W[j].w)&&W[j+1].t-W[i].t<3)j++;const cut=W[j].t+W[j].d+.05,a=Math.max(0,cut-S.flare.dur*.38);
+   if(out.some(e=>e.kind==='gcards'&&a<e.start+e.duration&&a+S.flare.dur>e.start))continue;out.push(el('scene',a,S.flare.dur,{kind:'gflare',theme:id}));last=W[i].t;n++}}
  // 5. a follow card when the speaker asks for it ("follow me", "subscribe", "comment below", "link in bio")
  {let n=0,last=-99;for(let i=0;i<W.length&&n<(D>40?2:1);i++){const c=cleanW(W[i].w);if(!/^(follow|subscribe|subscribed|comment|bio|share|save)$/.test(c)||W[i].t-last<15)continue;
    let st=i;while(st>0&&i-st<5&&!ends(W[st-1].w))st--;const sub=W.slice(st,Math.min(W.length,i+3)).map(x=>raw(x.w)).join(' '),a=Math.max(0,W[i].t-.35),b=Math.min(D,a+2.8);
