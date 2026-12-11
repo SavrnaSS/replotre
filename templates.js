@@ -383,6 +383,38 @@ function paperBg(c,P,w,h,a,dark){if(a<=0)return;c.save();c.globalAlpha=a;c.fillS
 function presenterCard(c,info,f,w){if(f.rect.h<2)return;c.save();c.shadowColor='rgba(40,20,90,.28)';c.shadowBlur=w*.05;c.shadowOffsetY=w*.015;c.fillStyle='#fff';rr(c,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad);c.fill();c.restore();drawPresenter(c,info,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad)}
 let heroShine=null;
 function drawScene2(c,e,t,info,P){const {w,h}=info,D=e.duration;
+ if(e.kind==='rail'){// progress rail: line-and-dot along the top, a chapter dot for every graphic that lights up as the head passes it
+  const a=ease(clamp(t/.5))*(1-clamp((t-(D-.4))/.4));if(a<=0)return;const S=Math.min(w,h);
+  const y=h*.03,x0=w*.07,x1=w*.93,L=x1-x0,p=clamp(t/D),lw=Math.max(1.5,S*.004);
+  c.save();c.globalAlpha*=a;c.lineCap='round';
+  c.strokeStyle='rgba(201,184,255,.32)';c.lineWidth=lw;c.beginPath();c.moveTo(x0,y);c.lineTo(x1,y);c.stroke();
+  const g=c.createLinearGradient(x0,0,x0+L*p,0);g.addColorStop(0,P.violetDeep||P.violet);g.addColorStop(1,P.lilac);c.strokeStyle=g;c.lineWidth=lw*1.5;c.beginPath();c.moveTo(x0,y);c.lineTo(x0+L*p,y);c.stroke();
+  const now=info.time,marks=(info.template?.elements||[]).filter(x=>x.type==='scene'&&!x.off&&x.kind!=='rail'&&x.kind!=='intro'&&x.start>=e.start&&x.start<=e.start+D);
+  for(const m of marks){const mx=x0+L*clamp((m.start-e.start)/D),passed=now>=m.start,pop=passed?1+.7*(1-ease(clamp((now-m.start)/.35))):1,r=S*.0075*pop;
+   c.beginPath();c.arc(mx,y,r,0,7);if(passed){c.fillStyle=P.violet;c.fill();c.strokeStyle='#fff';c.lineWidth=Math.max(1,S*.0022);c.stroke()}else{c.fillStyle='rgba(23,22,27,.55)';c.fill();c.strokeStyle=P.lilac;c.lineWidth=Math.max(1,S*.0022);c.stroke()}}
+  const hx=x0+L*p;c.shadowColor=P.violet;c.shadowBlur=S*.025;c.fillStyle='#fff';c.beginPath();c.arc(hx,y,S*.0085,0,7);c.fill();c.restore();return}
+ if(e.kind==='screen'){// browser bar slides down, the address types itself, a cursor glides in and clicks; the action pops as a chip
+  const S=Math.min(w,h),inK=easeBack(clamp(t/.5)),fade=1-clamp((t-(D-.4))/.4);if(fade<=0)return;
+  const bx=w*.07,bw=w*.86,bh=Math.max(28,S*.095),by=h*.075-(1-inK)*bh*1.6;
+  c.save();c.globalAlpha*=clamp(t/.25)*fade;c.textBaseline='middle';c.textAlign='left';
+  c.shadowColor='rgba(40,20,90,.32)';c.shadowBlur=S*.05;c.shadowOffsetY=S*.012;c.fillStyle='rgba(251,250,255,.96)';rr(c,bx,by,bw,bh,bh*.3);c.fill();c.shadowColor='transparent';
+  [P.violet,P.lilac,'#e6defc'].forEach((col,i)=>{c.fillStyle=col;c.beginPath();c.arc(bx+bh*.42+i*bh*.34,by+bh/2,bh*.1,0,7);c.fill()});
+  const px=bx+bh*1.45,pw=bw-bh*1.45-bh*.35,ph=bh*.62,py=by+(bh-ph)/2;c.fillStyle='#efeaff';rr(c,px,py,pw,ph,ph/2);c.fill();
+  // lock + typed address
+  const fs=ph*.5;c.strokeStyle=P.violet;c.lineWidth=Math.max(1.2,fs*.12);const lx=px+ph*.5,ly=py+ph/2;c.beginPath();c.arc(lx,ly-fs*.18,fs*.2,Math.PI,0);c.stroke();c.fillStyle=P.violet;rr(c,lx-fs*.3,ly-fs*.12,fs*.6,fs*.45,fs*.08);c.fill();
+  const addr=String(e.text||'').trim(),n=Math.round(addr.length*clamp((t-.3)/.6));c.font=font('sans',fs,{weight:600});c.fillStyle=P.ink||'#1d1a24';const typed=addr.slice(0,n);c.fillText(typed,lx+fs*.6,ly);
+  if(t<1.4&&Math.floor(t*3)%2===0){const cw=c.measureText(typed).width;c.fillStyle=P.violet;c.fillRect(lx+fs*.62+cw,ly-fs*.55,Math.max(1,fs*.09),fs*1.1)}
+  // cursor path: from the lower right to the target, a click at 1.3s with ripples
+  const tx=w*.5,ty=h*.4,mv=ease(clamp((t-.55)/.75)),sx=w*.88,sy=h*.74,cx=sx+(tx-sx)*mv+Math.sin(mv*Math.PI)*w*.06,cy=sy+(ty-sy)*mv;
+  const click=t-1.3,press=click>0&&click<.18?1-.15*Math.sin(click/.18*Math.PI):1;
+  if(click>0){for(const [d,mx] of [[0,1],[.12,1.5]]){const k=clamp((click-d)/.6);if(k>0&&k<1){c.strokeStyle=P.violet;c.globalAlpha=clamp(t/.25)*fade*(1-k);c.lineWidth=Math.max(1.5,S*.006);c.beginPath();c.arc(tx,ty,S*.07*mx*ease(k),0,7);c.stroke()}}c.globalAlpha=clamp(t/.25)*fade}
+  if(t>.45){const cs=S*.055*press;c.save();c.translate(cx,cy);c.scale(cs/24,cs/24);c.beginPath();c.moveTo(0,0);c.lineTo(0,19);c.lineTo(4.6,14.8);c.lineTo(8,22);c.lineTo(11.2,20.6);c.lineTo(7.8,13.6);c.lineTo(14,13.4);c.closePath();
+   c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=6;c.fillStyle='#ffffff';c.fill();c.shadowColor='transparent';c.strokeStyle=P.ink||'#1d1a24';c.lineWidth=1.6;c.lineJoin='round';c.stroke();c.restore()}
+  // the action chip pops above the click point
+  const lab=String(e.sub||'').trim();if(lab&&click>.05){const k=easeBack(clamp((click-.05)/.4)),cf=Math.max(12,S*.042);c.font=font('sans',cf,{weight:700});const tw=c.measureText(lab).width,chw=tw+cf*2.4,chh=cf*2.1,chx=clamp(tx-chw/2,w*.05,w*.95-chw),chy=ty-S*.1-chh;
+   c.save();c.translate(chx+chw/2,chy+chh);c.scale(k,k);c.translate(-(chx+chw/2),-(chy+chh));c.shadowColor='rgba(40,20,90,.35)';c.shadowBlur=S*.04;c.fillStyle=P.violet;rr(c,chx,chy,chw,chh,chh/2);c.fill();c.shadowColor='transparent';
+   c.fillStyle='#fff';c.fillText(lab,chx+cf,chy+chh/2);const ax=chx+chw-cf*1.05,ay=chy+chh/2;c.strokeStyle='#fff';c.lineWidth=Math.max(1.5,cf*.12);c.lineCap='round';c.beginPath();c.moveTo(ax-cf*.25,ay+cf*.25);c.lineTo(ax+cf*.25,ay-cf*.25);c.moveTo(ax-cf*.12,ay-cf*.25);c.lineTo(ax+cf*.25,ay-cf*.25);c.lineTo(ax+cf*.25,ay+cf*.12);c.stroke();c.restore()}
+  c.restore();return}
  if(e.kind==='hero'){// one huge word behind the speaker, in the theme's look: lilac glow, white-to-lilac letters on a violet offset,
   // the line-and-dot label above; three entrances and three matching exits, a slow push-in and a gentle float while it holds
   const word=String(e.text||'').toUpperCase().trim();if(!word)return;const behind=!!info.behindPass,anim=[0,1,2].includes(e.anim)?e.anim:0;
@@ -400,6 +432,12 @@ function drawScene2(c,e,t,info,P){const {w,h}=info,D=e.duration;
   const off=fs*.034;
   const letter=(ch,x,y,al)=>{if(al<=0)return;c.save();c.globalAlpha*=al;c.fillStyle=P.violetDeep||P.violet;c.fillText(ch,x+off,y+off);c.fillStyle=fillG;c.fillText(ch,x,y);c.restore()};
   const enter=ease(clamp(t/.55)),vis=enter*(1-(anim===1?xe:0));
+  // sparkle dust drifting up around the word (seeded per element so it never jumps), and a lens streak as it lands
+  {const seed=[...String(e.id||word)].reduce((a,ch)=>a*31+ch.charCodeAt(0)>>>0,7),rnd=k=>{const x=Math.sin(seed*.001+k*12.9898)*43758.5453;return x-Math.floor(x)};const da=enter*(1-xe);
+   if(da>0)for(let k=0;k<16;k++){const life=(t*.35+rnd(k))%1,px=x0+tot*(rnd(k+40)*1.1-.05),py=cy+fs*(.5-life*1.3)+Math.sin(t*2+k)*fs*.04,tw=.5+.5*Math.sin(t*6+k*1.7),r=fs*(.012+rnd(k+80)*.02);
+    c.save();c.globalAlpha*=da*tw*Math.sin(life*Math.PI)*.9;c.fillStyle=k%3?P.lilac:'#ffffff';if(k%4===0){c.translate(px,py);c.rotate(t);c.beginPath();for(let q=0;q<4;q++){c.rotate(Math.PI/2);c.moveTo(0,0);c.quadraticCurveTo(r*.4,r*.4,0,r*3)}c.fill()}else{c.beginPath();c.arc(px,py,r,0,7);c.fill()}c.restore()}
+   const st=clamp((t-.12)/.5);if(st>0&&st<1){const sx=x0-fs+(tot+fs*2)*ease(st),sg=c.createLinearGradient(sx-tot*.35,0,sx+tot*.05,0);sg.addColorStop(0,'rgba(201,184,255,0)');sg.addColorStop(.85,'rgba(255,255,255,.75)');sg.addColorStop(1,'rgba(255,255,255,0)');
+    c.save();c.globalAlpha*=Math.sin(st*Math.PI);c.fillStyle=sg;c.fillRect(sx-tot*.35,cy-fs*.035,tot*.4,fs*.07);c.restore()}}
   // lilac glow behind the word (the theme's wash, focused)
   {const ga=.32*enter*(1-xe);if(ga>0){c.save();c.translate(w/2,cy);c.scale(1,(fs*1.1)/(tot*.62));const g=c.createRadialGradient(0,0,0,0,0,tot*.62);g.addColorStop(0,`rgba(201,184,255,${ga})`);g.addColorStop(.55,`rgba(139,92,246,${ga*.35})`);g.addColorStop(1,'rgba(139,92,246,0)');c.fillStyle=g;c.fillRect(-tot*.62,-tot*.62,tot*1.24,tot*1.24);c.restore()}}
   if(anim===0){
@@ -731,8 +769,8 @@ function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role
 
 /* ---------- Detail sheet: big preview, what's inside, apply ---------- */
 const VARIANT_LABEL={pill:'Key-word highlight',pillword:'Word-by-word highlight',box:'Box',karaoke:'Karaoke',minimal:'Minimal',outline:'Outline'};
-const SCENE_LABEL={hero:'Hero word',intro:'Opening sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
-const SCENE_TEXT=new Set(['hero','player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question','hero']),SCENE_ITEMS=new Set(['list','carry','rows']);
+const SCENE_LABEL={hero:'Hero word',screen:'Browser + cursor',rail:'Progress rail',intro:'Opening sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
+const SCENE_TEXT=new Set(['screen','hero','player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question','hero','screen']),SCENE_ITEMS=new Set(['list','carry','rows']);
 const ELEMENT_LABEL={scene:'Scene',headline:'Kinetic headline',keyword:'Beat keyword',glassCard:'Frosted card',phoneCard:'Phone card',captions:'Captions',steps:'Progress steps',counter:'Counter',chips:'Tag chips',streaks:'Light streaks',lowerThird:'Lower third',cta:'Call to action',badge:'Badge',flash:'Beat flash',quote:'Pull quote',dateStamp:'Date stamp'};
 const EL_ICON={scene:'sparkles',headline:'type',keyword:'zap',glassCard:'layout',phoneCard:'monitor-play',captions:'captions',steps:'sliders-horizontal',counter:'grid',chips:'link',streaks:'sparkles',lowerThird:'overlay',cta:'mouse-pointer-2',badge:'plus',flash:'zap',quote:'pencil',dateStamp:'film'};
 /* Detail sheet: plain-language traits of the design, and a live "Try it" (your words, colour, typeface on the swatch). */
@@ -1082,7 +1120,7 @@ function mountSwatches(root){if(!root)return;SW.still=matchMedia('(prefers-reduc
  if(!SW.timer&&SW.items.size)SW.timer=setInterval(tickSwatches,100)}
 window.ReplotreTemplates={swapStyle,captionLines:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];t.elements.forEach((e,ei)=>{if(e.type!=='captions'||e.off||!e.words?.length)return;for(const g of captionGroups(e)){const i0=e.words.indexOf(g.words[0]);if(i0>=0)out.push({ei,i0,n:g.words.length,start:g.start,end:g.end,text:g.words.map(w=>w[0]).join(' ')})}});return out.sort((a,b)=>a.start-b.start)},
  // theme scenes for the timeline's G1 row, and opening one of them in Properties
- sceneBlocks(){const t=E()?.template?.get?.();return (t?.elements||[]).map((e,i)=>({e,i})).filter(x=>x.e.type==='scene').map(({e,i})=>({i,id:e.id,kind:e.kind,label:SCENE_LABEL[e.kind]||'Scene',text:e.text||'',start:e.start,end:e.start+e.duration,off:!!e.off,edited:!!e.edited}))},
+ sceneBlocks(){const t=E()?.template?.get?.();return (t?.elements||[]).map((e,i)=>({e,i})).filter(x=>x.e.type==='scene'&&x.e.kind!=='rail').map(({e,i})=>({i,id:e.id,kind:e.kind,label:SCENE_LABEL[e.kind]||'Scene',text:e.text||'',start:e.start,end:e.start+e.duration,off:!!e.off,edited:!!e.edited}))},
  selectElement(i){const e=E().template.get()?.elements[i];if(!e)return;ui.selected=e.id;ui.open.elements=true;rerender();window.dispatchEvent(new CustomEvent('replotre:edit-captions'))},
  captionPhraseAt(time){let best=null,bd=1e9;for(const l of this.captionLines()){const d=time<l.start?l.start-time:time>l.end?time-l.end:0;if(d<bd){bd=d;best=l}}return best&&bd<1.2?best:null},captionPhrases:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];for(const e of t.elements||[])if(e.type==='captions'&&!e.off)for(const g of captionGroups(e))out.push({start:g.start,end:Math.max(g.end,g.start+.2),text:g.words.map(w=>w[0]).join(' ')});return out.sort((a,b)=>a.start-b.start)},designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},renderActive,openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
  workspace:()=>({filter:ui.filter,query:ui.query,view:ui.view}),

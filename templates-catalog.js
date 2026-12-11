@@ -7,7 +7,7 @@
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
 const ELEMENT_TYPES=['captions','scene'];
 // Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
-const SCENE_KINDS=['intro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero'];
+const SCENE_KINDS=['intro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','screen','rail'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -44,6 +44,8 @@ const THEME_RECIPES={
    hero:{cue:/^(called|named|introducing|introduce|meet|presenting|naam|brand|app|tool|platform|website|channel)$/i,skip:/^(is|hai|ka|ki|ke|the|a|an|my|our|this|it|its|it's|ye|yeh|h)$/i,dur:2.6,extra:2.3,
     // words worth a hero moment when no name is introduced: money, numbers, big outcomes (English + Hinglish)
     power:/^(free|paid|money|paisa|paise|kamai|earn|earning|earnings|income|salary|secret|viral|million|millions|lakh|lakhs|crore|crores|growth|results?|followers|views|brands?|gigs?|deals?|hack|mistakes?|never|everything|opportunit(?:y|ies)|success|profit|sales|clients|famous|creators?)$/i},
+   // browser bar + animated cursor: the speaker points at a website/app and says what to do there
+   screen:{cue:/^(website|site|app|link|page|platform|dashboard|portal)$/i,act:/^(explore|click|tap|open|check|browse|sign|signup|register|apply|download|visit|join|search|find|pick|choose|select)$/i,dur:2.8},
    title:{lead:/^(welcome|this|that|thats|that's|it's|its|is|called|to|of|into|was|so|and|do|ye|yeh|hai|ko|ka|ki|bas)$/i,window:5.5}
   }}
 };
@@ -217,6 +219,13 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
  // the line-and-dot cue on a time/progress/quantity word in the first part of the video
  for(let i=0;i<W.length;i++){const w=cleanW(W[i].w),t=W[i].t;if(!S.line.cue.test(w)||t>D*S.line.maxShare||t<.4)continue;const a=Math.max(S.intro.dur,t-.9),next=Math.min(...busy.map(([x])=>x).filter(x=>x>a),D),b=Math.min(D,t+.6,next-.05);if(b-a<.8||!free(a,b))continue;
   out.push(el('scene',a,b-a,{kind:'line',theme:id,emphasis:[w]}));busy.push([a,b]);break}
+ // ---- browser bar + cursor: "in this website you can explore the gigs" -> the address bar slides in, the cursor clicks "Explore the gigs" ----
+ for(let i=0;i<W.length;i++){if(!S.screen.cue.test(cleanW(W[i].w))||W[i].t<S.intro.dur+.4)continue;let k=-1;for(let j=i+1;j<W.length&&j<=i+8;j++){if(S.screen.act.test(cleanW(W[j].w))){k=j;break}if(ends(W[j-1].w)&&j>i+1)break}
+  if(k<0)continue;let a=Math.max(S.intro.dur+.1,W[i].t-.15);for(const [x,y] of busy.slice(1))if(x<a&&y+GAP>a)a=y+GAP;if(a>W[k].t)continue;let b=Math.min(D-.3,a+S.screen.dur);for(const [x] of busy.slice(1))if(x>a&&x-GAP<b)b=x-GAP;if(b-a<1.8||!room(a,b))continue;
+  const act=itemAt(k,4);let name=(out.find(e=>e.kind==='hero'&&e.start<a+6)?.text||'').toLowerCase();
+  // no hero for it: the name they introduced shortly before ("a platform called Relancer")
+  if(!name)for(let j=i-1;j>=Math.max(1,i-25);j--){const r=raw(W[j].w);if(/^(called|named|naam)$/i.test(cleanW(W[j-1].w))&&/^[A-Z][A-Za-z0-9]{2,}$/.test(r)){name=r.toLowerCase();break}}
+  out.push(el('scene',a,b-a,{kind:'screen',theme:id,text:name||cap1(cleanW(W[i].w)),sub:cap1(act)}));busy.push([a,b]);break}
  // ---- more hero words, in whatever room the other scenes left: names, numbers/money, power words ----
  {const max=D<14?1:D<32?2:3,heroes=()=>out.filter(e=>e.kind==='hero'),minGap=Math.max(1.4,D/(max+1)*.25);
   const cands=[];for(let i=1;i<W.length;i++){const r=raw(W[i].w),c=cleanW(W[i].w),t=W[i].t;if(t<S.intro.dur+.4||t>D-S.hero.extra-.2)continue;
@@ -231,6 +240,8 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
    if(hs.some(h=>h.text===k.text||Math.max(a-(h.start+h.duration),h.start-b)<minGap))continue;
    out.push(el('scene',a,b-a,{kind:'hero',theme:id,text:k.text,behind:true,anim:0}));busy.push([a,b])}
   heroes().sort((x,y)=>x.start-y.start).forEach((h,n)=>h.anim=n%3)}
+ // ---- progress rail: a thin line-and-dot along the top with a chapter dot at every graphic (longer videos only) ----
+ if(D>=10)out.push(el('scene',S.intro.dur,Math.max(1,D-S.intro.dur),{kind:'rail',theme:id}));
  return out}
 
 /** Every template is one caption track over the whole timeline, styled by the template; emphasis = the clip's key words. */

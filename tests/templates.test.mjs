@@ -104,7 +104,7 @@ test('MP4 caption overlay: only well-formed PNG strips that fit the frame are ac
 const timed=(text,step=.4)=>text.split(' ').map((w,i)=>({w,t:+(.3+i*step).toFixed(2),d:step*.85}));
 test('Lavender Editorial binds its scenes to the speaker’s own words',()=>{
  const a=Catalog.build('lavender-editorial',{duration:20,words:timed('And I know this because I used to spend all of my time watching videos looking for an answer this video will help you skip the mistakes')});
- const sc=a.elements.filter(e=>e.type==='scene');assert.deepEqual(a.theme,{id:'lavender-editorial',version:1});
+ const sc=a.elements.filter(e=>e.type==='scene'&&e.kind!=='rail');assert.deepEqual(a.theme,{id:'lavender-editorial',version:1});
  assert.deepEqual(sc.map(e=>e.kind).sort(),['intro','line','player','rows']);assert.equal(sc.find(e=>e.kind==='rows').text,'Mistake');
  const player=sc.find(e=>e.kind==='player');assert.equal(player.text,'watching videos');assert.equal(player.sub,'looking for an answer');assert.deepEqual(player.emphasis,['videos']);
  const line=sc.find(e=>e.kind==='line');assert.ok(line.start+line.duration<=player.start+1e-6,'scenes never overlap');
@@ -114,7 +114,7 @@ test('Lavender Editorial binds its scenes to the speaker’s own words',()=>{
  assert.equal(b.elements.find(e=>e.kind==='search')?.text,'search');
  // no concrete action or time cue: only the opening sweep, no invented graphics
  const c=Catalog.build('lavender-editorial',{duration:12,words:timed('The secret is consistency and nothing else matters')});
- assert.deepEqual(c.elements.filter(e=>e.type==='scene').map(e=>e.kind),['intro']);
+ assert.deepEqual(c.elements.filter(e=>e.type==='scene'&&e.kind!=='rail').map(e=>e.kind),['intro']);
  // without a transcript nothing is placed from demo content
  const d=Catalog.build('lavender-editorial',{duration:12,words:[]});assert.equal(d.elements.find(e=>e.type==='captions').words.length,0);
  assert.ok(!d.elements.some(e=>e.text));
@@ -124,7 +124,7 @@ test('Lavender Editorial binds its scenes to the speaker’s own words',()=>{
 });
 
 test('Lavender Editorial phase 2: list card, single idea, question and closing title come from the transcript',()=>{
- const scenes=(text,step=.36)=>{const W=text.split(' ').map((w,i)=>({w,t:+(.3+i*step).toFixed(2),d:step*.85}));return Catalog.build('lavender-editorial',{duration:W.at(-1).t+1,words:W}).elements.filter(e=>e.type==='scene')};
+ const scenes=(text,step=.36)=>{const W=text.split(' ').map((w,i)=>({w,t:+(.3+i*step).toFixed(2),d:step*.85}));return Catalog.build('lavender-editorial',{duration:W.at(-1).t+1,words:W}).elements.filter(e=>e.type==='scene'&&e.kind!=='rail')};
  const noOverlap=sc=>{const main=sc.filter(e=>!['intro','carry'].includes(e.kind)).sort((a,b)=>a.start-b.start);for(let i=1;i<main.length;i++)assert.ok(main[i].start>=main[i-1].start+main[i-1].duration-1e-6,`${main[i-1].kind} overlaps ${main[i].kind}`)};
  // a three-point list said with ordinals: the card has a counted heading and one row per point, each timed to when it is said
  const a=scenes('There are three things that grew my channel. First, post every single day. Second, reply to every comment. Third, collaborate with bigger creators. Do this and you will grow.');
@@ -165,4 +165,13 @@ test('hero words: 1-3 by length, spaced out, each with its own entrance',()=>{
  for(let i=1;i<h.length;i++)assert.ok(h[i].start-h[i-1].start>=1.4,"spaced out");
  assert.ok(h.every(e=>e.behind===true));
  assert.ok(heroes('Aaj main ek app ke baare mein bataungi jiska naam hai Notion. Ye sab organize karta hai.').length<=1,'short video gets one');
+});
+
+test('Lavender Editorial: browser bar + cursor when the speaker points at a site, and a progress rail',()=>{
+ const build=(text,step=.36)=>{const W=text.split(' ').map((w,i)=>({w,t:+(.3+i*step).toFixed(2),d:step*.85}));return Catalog.sanitize(Catalog.build('lavender-editorial',{duration:W.at(-1).t+1,words:W})).elements.filter(e=>e.type==='scene')};
+ const a=build('Most small creators struggle to find paid work. I recently found a platform called Relancer. In this website you can explore the gigs and check the requirements before you apply for anything.');
+ const sc=a.find(e=>e.kind==='screen');assert.ok(sc,'screen scene');assert.equal(sc.text,'relancer');assert.match(sc.sub,/^Explore the gigs/);
+ const rail=a.find(e=>e.kind==='rail');assert.ok(rail&&rail.duration>10,'rail spans the reel');
+ assert.ok(!build('I love cooking pasta on sundays with my family and friends.').some(e=>e.kind==='screen'),'no site, no browser bar');
+ assert.ok(!build('Short one here.').some(e=>e.kind==='rail'),'no rail on very short clips');
 });

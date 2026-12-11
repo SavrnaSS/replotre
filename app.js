@@ -1096,8 +1096,8 @@ function aiPlanToOps(plan){const out={local:[],server:[]},num=(v,a,b)=>typeof v=
   switch(o.type){
    case 'set_aspect':if(ratioDims[o.value])out.local.push({type:'set_aspect',value:o.value,summary:sum});break;
    case 'style_captions':{const x={type:'style_captions',summary:sum};for(const k of ['style','position','align','textColor','highlightColor','backdropColor','font'])if(typeof o[k]==='string'&&o[k])x[k]=o[k];const z=num(o.size,.6,1.8);if(z!=null)x.size=z;if(typeof o.visible==='boolean')x.visible=o.visible;out.local.push(x);break}
-   case 'add_scene':{const th=state.template?.theme?.id;const kinds=['hero','list','statement','question','title','emph','rows','path','player','search','line'];if(!th||!kinds.includes(o.kind)||!total)break;
-    const st=num(o.start,0,Math.max(0,total-.5))??state.playhead,du=num(o.duration,.8,Math.max(.8,total-st))??({hero:2.6,list:4.5,statement:3,question:3.5,title:3,emph:1.3,rows:2,path:1.8,player:3.6,search:3.6,line:1.5}[o.kind]);
+   case 'add_scene':{const th=state.template?.theme?.id;const kinds=['screen','hero','list','statement','question','title','emph','rows','path','player','search','line'];if(!th||!kinds.includes(o.kind)||!total)break;
+    const st=num(o.start,0,Math.max(0,total-.5))??state.playhead,du=num(o.duration,.8,Math.max(.8,total-st))??({screen:2.8,hero:2.6,list:4.5,statement:3,question:3.5,title:3,emph:1.3,rows:2,path:1.8,player:3.6,search:3.6,line:1.5}[o.kind]);
     const items=Array.isArray(o.items)?o.items.map(v=>String(v).trim().slice(0,40)).filter(Boolean).slice(0,6):[];
     out.local.push({type:'add_scene',kind:o.kind,start:st,duration:Math.min(du,total-st),text:typeof o.text==='string'?o.text.trim().slice(0,160):'',sub:typeof o.sub==='string'?o.sub.trim().slice(0,90):'',items,summary:sum});break}
    case 'edit_scene':{const sc=(state.template?.elements||[]).filter(e=>e.type==='scene');const i=Number.isInteger(o.scene)?o.scene:-1;if(!sc[i]||!total)break;const x={type:'edit_scene',scene:i,summary:sum};
@@ -1845,7 +1845,7 @@ async function sendPrompt(message,direct=null){
   // Claude plans what the built-in rules can't; the plan runs here exactly like a local edit (one undo step).
   let aiDown=false;
   const runAI=async(att=[],given=null)=>{setStatus(given?'Applying your plan…':att.length?'Looking at your attachments…':FOOTAGE_INTENT.test(prompt)?'Reading your footage…':'Thinking it through…');
-   const history=state.messages.slice(Math.max(0,msgsBefore-9),msgsBefore-1).filter(m=>m.text).map(m=>({role:m.role,text:m.text.slice(0,400)})).filter((m,i,a)=>!i||m.text!==a[i-1].text).slice(-6);
+   const history=state.messages.slice(Math.max(0,msgsBefore-9),msgsBefore-1).filter(m=>m.text).map(m=>({role:m.role,text:(m.undone?'[these edits were later undone; they are no longer in the video] ':'')+m.text.slice(0,400)})).filter((m,i,a)=>!i||m.text!==a[i-1].text).slice(-6);
       let plan=given;if(!given)try{plan=await window.ReplotreCloud.plan({prompt,history,attachments:att.map(a=>({mediaId:a.mediaId||a.ref,kind:a.kind,name:a.name,duration:a.duration||null,image:a.vision||null,stats:a.stats||null}))})}catch(e){if(e.status===402){state.credits={...(state.credits||{}),used:state.credits?.limit??0,at:Date.now()};throw e}if(!e.status||e.status>=499||/connection lost/i.test(e.message)){aiDown=true;if(FOOTAGE_INTENT.test(prompt)&&!CAPTION_REMOVAL.test(prompt)){await runCloud();return true}setStatus('Planning your edit…');return false}throw e}
    if(plan.credits?.limit!=null)state.credits={used:plan.credits.used,limit:plan.credits.limit,at:Date.now()};
    if(plan.style)state.myStyle=plan.style;
