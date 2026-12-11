@@ -678,9 +678,25 @@ function tearProfile(seed,n=90){let p=tearCache.get(seed);if(p)return p;let sd=s
  while(u<=1.0001){const len=.04+rnd()*.1,next=(rnd()-.5)*2;const steps=Math.max(2,Math.round(len*n));for(let i=0;i<steps&&u<=1.0001;i++){const f=i/steps;p.push([u,lvl+(next-lvl)*f*f*(3-2*f)+(rnd()-.5)*.35]);u+=1/n}lvl=next}
  tearCache.set(seed,p);return p}
 // a band of dark crumpled paper hanging from the top, its torn bottom edge at edgeY(u) (u = 0..1 across the frame)
+/* Living paper: the scan never sits still. Like stop-motion film it steps about 10 times a second: each step the sheet weaves a hair,
+   its exposure flickers, fresh dust, specks and the odd hair or scratch land on it; a soft light drifts slowly across. Only the paper
+   moves, so text and graphics on top stay steady. */
+let paperT=0;
+function livingPaper(c,w,h,tone=28,drift=0){const A=c.globalAlpha,S=Math.min(w,h),st=Math.floor(paperT*10),r=n=>{const x=Math.sin(st*127.1+n*311.7)*43758.5453;return x-Math.floor(x)};
+ const z=1.03+drift*.02,ox=(r(1)-.5)*S*.004+Math.sin(paperT*.23)*S*.01*drift,oy=(r(2)-.5)*S*.004+Math.cos(paperT*.19)*S*.008*drift;
+ c.drawImage(paperTexture(w,h,tone),-w*(z-1)/2+ox,-h*(z-1)/2+oy,w*z,h*z);
+ c.save();const f=(r(3)-.5)*.09;c.fillStyle=f<0?`rgba(0,0,0,${-f})`:`rgba(255,250,235,${f*.6})`;c.fillRect(0,0,w,h);
+ // a slow light drifting over the sheet
+ const lx=w*(.5+.4*Math.sin(paperT*.17)),ly=h*(.4+.3*Math.cos(paperT*.13)),gr=c.createRadialGradient(lx,ly,0,lx,ly,S*.9);gr.addColorStop(0,'rgba(255,248,230,.07)');gr.addColorStop(1,'rgba(255,248,230,0)');c.fillStyle=gr;c.fillRect(0,0,w,h);
+ // this step's dust: fine specks, a few larger flecks, sometimes a hair or a thin vertical scratch
+ c.fillStyle='rgba(240,236,226,.75)';for(let i=0;i<34;i++){const x=r(10+i)*w,y=r(60+i)*h,sz=S*(.0008+r(110+i)*r(160+i)*.004);c.globalAlpha=A*(.25+r(210+i)*.6);c.fillRect(x,y,sz,sz)}
+ c.globalAlpha=A*.5;for(let i=0;i<3;i++){const x=r(300+i)*w,y=r(320+i)*h,R2=S*(.002+r(340+i)*.004);c.beginPath();c.ellipse(x,y,R2,R2*.6,r(360+i)*3,0,7);c.fill()}
+ if(r(400)<.35){c.globalAlpha=A*.4;c.strokeStyle='rgba(235,231,220,.8)';c.lineWidth=Math.max(.6,S*.0012);c.beginPath();const x=r(401)*w,y=r(402)*h;c.moveTo(x,y);c.bezierCurveTo(x+S*.03,y-S*.02,x+S*.05,y+S*.03,x+S*.08*(r(403)-.3),y+S*.05);c.stroke()}
+ if(r(410)<.22){c.globalAlpha=A*.18;c.fillStyle='#efeadc';c.fillRect(r(411)*w,0,Math.max(1,S*.0014),h)}
+ c.restore()}
 function drawRipBand(c,w,h,edgeY,amp,seed,tone=28){const prof=tearProfile(seed),pts=prof.map(([u,v])=>[u*w,edgeY(u)+v*amp]),tex=paperTexture(w,h,tone);
  c.save();c.beginPath();c.moveTo(-2,-2);pts.forEach(([x,y])=>c.lineTo(x,y));c.lineTo(w+2,-2);c.closePath();c.shadowColor='rgba(0,0,0,.6)';c.shadowBlur=amp*2.2;c.shadowOffsetY=amp*.7;c.fillStyle='#1c1c1c';c.fill();c.shadowColor='transparent';
- c.clip();c.drawImage(tex,0,0,w,h);c.restore();
+ c.clip();livingPaper(c,w,h,tone);c.restore();
  // the torn fringe: a ragged strip of lighter paper fibres just under the edge
  c.save();c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));for(let i=pts.length-1;i>=0;i--){const [x,y]=pts[i];c.lineTo(x,y+amp*(.35+.45*Math.abs(Math.sin(i*1.31+seed))))}c.closePath();c.fillStyle='rgba(226,222,212,.9)';c.fill();
  c.strokeStyle='rgba(255,255,255,.5)';c.lineWidth=Math.max(1,amp*.08);c.beginPath();pts.forEach(([x,y],i)=>{const o=amp*(.5+.4*Math.sin(i*2.7+seed*3));i?c.lineTo(x,y+o):c.moveTo(x,y+o)});c.stroke();c.restore()}
@@ -734,7 +750,7 @@ function collageBody(c,e,t,info,P,ex){const {w,h,S,D,seed}=P,cut=info.cut,src=in
  const hand=!!info.template?.elements?.some(x=>x.kind==='ptitle'&&!x.off&&Math.abs(x.start+x.duration-e.start)<.06);
  c.save();
  // the paper drifts very slowly, which gives the still background some depth
- {const z=1.05,ox=Math.sin(info.time*.23+seed)*S*.012,oy=Math.cos(info.time*.19)*S*.01;c.drawImage(paperTexture(w,h,28),-w*(z-1)/2+ox,-h*(z-1)/2+oy,w*z,h*z)}
+ paperT=info.time;livingPaper(c,w,h,28,1);
  drawPaperDust(c,w,S,()=>h,info.time,seed+9,paperReady?.55:1);
  // 1. the footage slides down out of frame (with motion blur) as the torn paper edge sweeps down after it
  const dp=hand?1:clamp(t/.42),drop=dp*dp*(3-2*dp)*dp;
@@ -828,7 +844,7 @@ function drawHalo(c,H,part,time,S,ghosts){if(H.hk<=0)return;
  c.restore()}// a title's band height, decided once from where the speaker's head first shows
 function typeLetters(c,txt,x,y,k,spacing=0){// letters appear one after another; returns the width
  let cx=x;const chars=[...txt],n=chars.length;chars.forEach((ch,i)=>{if(i<Math.floor(k*n+1e-6))c.fillText(ch,cx,y);cx+=c.measureText(ch).width+spacing});return cx-x}
-function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),seed=[...String(e.id||e.kind)].reduce((a,ch)=>a*31+ch.charCodeAt(0)>>>0,5);
+function drawPaper(c,e,t,info,P){paperT=info.time;const {w,h}=info,D=e.duration,S=Math.min(w,h),seed=[...String(e.id||e.kind)].reduce((a,ch)=>a*31+ch.charCodeAt(0)>>>0,5);
  const rnd=k=>{const x=Math.sin(seed*.001+k*12.9898)*43758.5453;return x-Math.floor(x)},gold=P.gold||'#c99a2e';
  if(e.kind==='ptitle'&&info.behindPass)return;// drawn on top, after the speaker: its torn edge stops above their head
  if(e.kind==='ptitle'){// torn dark paper rips down over the top of the frame (left to right), shedding shards; a halo tumbles in over the
@@ -885,7 +901,7 @@ function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),s
   const p=clamp((t-.1)/(D-.1)),k=p*p*(3-2*p),diag=Math.hypot(w,h)*.62,R=k*diag*1.15,cx=w/2+Math.sin(seed)*S*.03,cy=h*.44,jolt=t<.12?Math.sin(t*90)*S*.006*(1-t/.12):0;if(R>diag*1.12)return;
   const N=56,pts=[];let sd=seed*31+5;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};for(let i=0;i<N;i++){const a=i/N*Math.PI*2,r=R*(.78+.3*Math.sin(a*3+seed)*.5+rnd()*.28);pts.push([cx+Math.cos(a)*r*.82,cy+Math.sin(a)*r*1.05])}
   c.save();c.translate(jolt,0);c.beginPath();c.rect(-S*.05,-S*.05,w+S*.1,h+S*.1);if(R>0){c.moveTo(pts[0][0],pts[0][1]);for(let i=N-1;i>=0;i--)c.lineTo(pts[i][0],pts[i][1]);c.closePath()}
-  c.save();c.clip('evenodd');c.drawImage(paperTexture(w,h,28),0,0,w,h);drawPaperDust(c,w,S,()=>h,info.time,seed+3,1);
+  c.save();c.clip('evenodd');livingPaper(c,w,h,28);drawPaperDust(c,w,S,()=>h,info.time,seed+3,1);
   // the typed label and a faint crease that the tear follows
   const la=1-clamp(p*3);if(la>0){c.globalAlpha=la;c.fillStyle='#e9e4d8';c.font=`500 ${Math.round(S*.034)}px ${FONT_STACK.mono}`;c.textAlign='left';c.textBaseline='top';const lab='ARCHIVE  N° 0'+(1+seed%9);c.fillText(lab.slice(0,Math.ceil(lab.length*clamp(t/.25))),w*.07,h*.06);c.globalAlpha=1}
   c.restore();
@@ -901,7 +917,7 @@ function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),s
   const p=clamp(t/.8),k=1-p*p*(3-2*p),diag=Math.hypot(w,h)*.62,R=k*diag*1.15,cx=w/2,cy=h*.44;
   const N=56,pts=[];let sd=seed*37+11;const rr2=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};for(let i=0;i<N;i++){const a=i/N*Math.PI*2,r=R*(.78+.15*Math.sin(a*3+seed)+rr2()*.28);pts.push([cx+Math.cos(a)*r*.82,cy+Math.sin(a)*r*1.05])}
   c.save();c.beginPath();c.rect(-S*.05,-S*.05,w+S*.1,h+S*.1);if(R>1){c.moveTo(pts[0][0],pts[0][1]);for(let i=N-1;i>=0;i--)c.lineTo(pts[i][0],pts[i][1]);c.closePath()}
-  c.save();c.clip('evenodd');c.drawImage(paperTexture(w,h,28),0,0,w,h);drawPaperDust(c,w,S,()=>h,info.time,seed+5,1);c.restore();
+  c.save();c.clip('evenodd');livingPaper(c,w,h,28);drawPaperDust(c,w,S,()=>h,info.time,seed+5,1);c.restore();
   if(R>1){c.save();c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.shadowColor='rgba(0,0,0,.6)';c.shadowBlur=S*.03;c.strokeStyle='rgba(232,228,218,.92)';c.lineWidth=S*.012;c.lineJoin='round';c.stroke();c.restore();
    for(let i=0;i<22;i++){const a=rr2()*Math.PI*2,b0=rr2()*.5,l=t-b0;if(l<0||l>.45)continue;const r0=R+(.45-l)*S*.5,x=cx+Math.cos(a)*r0*.82,y=cy+Math.sin(a)*r0*1.05,sz=S*(.006+rr2()*.014);
     c.save();c.globalAlpha=Math.min(1,l*6);c.translate(x,y);c.rotate(l*8+a);c.fillStyle=rr2()<.3?'#e9e5da':'#262626';c.fillRect(-sz,-sz*.5,sz*2,sz);c.restore()}}
@@ -987,7 +1003,7 @@ function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),s
   return}
  if(e.kind==='ptear'){// crumpled paper bursts in from the left: sheets unfold and spin as they fly in until they cover the frame, then carry on off to the right
   const T=clamp(t/D),N=8,big=Math.max(w,h);c.save();
-  const cover=clamp((T-.38)/.1)*(1-clamp((T-.62)/.1));if(cover>0){c.globalAlpha=cover;c.drawImage(paperTexture(w,h,22),0,0,w,h);c.globalAlpha=1}
+  const cover=clamp((T-.38)/.1)*(1-clamp((T-.62)/.1));if(cover>0){c.globalAlpha=cover;livingPaper(c,w,h,22);c.globalAlpha=1}
   for(let j=0;j<N;j++){const a0=j*.045,p=clamp((T-a0)/.42),q=clamp((T-.6-j*.025)/.34);if(p<=0||q>=1)continue;const pe=1-Math.pow(1-p,3),qe=q*q;
    const sx=-w*(.25+rnd(j)*.3),sy=h*(.15+rnd(j+20)*.7),ex=w*(.12+((j*.37)%1)*.76),ey=h*((j+.5)/N)+(rnd(j+40)-.5)*h*.08;
    const x=sx+(ex-sx)*pe+qe*w*1.5,y=sy+(ey-sy)*pe-qe*h*.1*(rnd(j+60)-.5),R=big*(.1+.22*pe)*(1+.2*rnd(j+80)),rot=(rnd(j+5)-.5)*2.4*(1-pe)+(rnd(j+7)-.5)*.5+qe*(rnd(j+9)-.5)*1.5;
