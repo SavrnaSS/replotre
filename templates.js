@@ -297,11 +297,24 @@ function editorialCaption(c,e,g,info){const {w,h}=info,s=info.template.style,emp
    c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=unit*.35;c.shadowOffsetY=unit*.04;c.fillStyle=fill;
    const chars=[...o.it.label];let cx=X-smear*.2+smearOut;for(let q=0;q<chars.length;q++){const cw=c.measureText(chars[q]).width,lit=clamp(sweep*chars.length*1.15-q);c.globalAlpha=base*inK*(.38+.62*lit);c.fillText(chars[q],cx,yy);cx+=cw}
    c.shadowColor='transparent'}
-  // the lilac swoosh under a single-line phrase of three words or more
-  if(lines.length===1&&l.length>=3&&!L.some(r=>r.some(o=>o.B))){const sk=settle?1:ease(clamp((t-start-.12)/.4)),fade=1-clamp((t-start-1.1)/.5);if(sk>0&&fade>0){
-   const sx=x0+lw*.18,ex=x0+lw*1.02,sy=yy+unit*.95,mx=(sx+ex)/2,my=sy-unit*.32,cur=sx+(ex-sx)*sk;c.save();c.globalAlpha*=fade*(1-outK);
-   const gr=c.createLinearGradient(sx,0,ex,0);gr.addColorStop(0,'rgba(139,92,246,0)');gr.addColorStop(.35,mixHex(s.accent,'#8b5cf6',.3));gr.addColorStop(1,'#ffffff');c.strokeStyle=gr;c.lineCap='round';
-   c.shadowColor=s.accent;c.shadowBlur=unit*.5;c.lineWidth=Math.max(1.5,unit*.07);c.beginPath();for(let q=0;q<=20;q++){const u=q/20,x=sx+(ex-sx)*u;if(x>cur)break;const yv=(1-u)*(1-u)*sy+2*(1-u)*u*my+u*u*(sy-unit*.05);q?c.lineTo(x,yv):c.moveTo(x,yv)}c.stroke();c.restore()}}
+  // the swoosh under a single-line phrase of three words or more: a tapered light streak drawn by a glowing comet head
+  // (with a turning sparkle and a few shed particles), a faint echo just below, then the tail chases the head away
+  if(lines.length===1&&l.length>=3&&!L.some(r=>r.some(o=>o.B))){const T0=t-start-.1,DR=Math.min(.9,Math.max(.5,(endT-start)*.6)),drawK=settle?1:clamp(T0/DR),hk=settle?1:1-Math.pow(1-drawK,3),
+   life=Math.max(1.1,Math.min(1.8,endT-start)),tk=settle?0:ease(clamp((T0-life)/.4));
+   if(T0>0&&tk<1){const sx=x0+lw*.12,ex=x0+lw*1.04,sy=yy+unit*.88,P0=[sx,sy+unit*.1],P1=[sx+(ex-sx)*.35,sy+unit*.32],P2=[sx+(ex-sx)*.7,sy-unit*.08],P3=[ex,sy-unit*.2];
+    const bz=(u,o=0)=>{const m=1-u;return [m*m*m*P0[0]+3*m*m*u*P1[0]+3*m*u*u*P2[0]+u*u*u*P3[0],m*m*m*P0[1]+3*m*m*u*P1[1]+3*m*u*u*P2[1]+u*u*u*P3[1]+o]};
+    const lilac=mixHex(s.accent,'#ffffff',.45),deep=mixHex(s.accent,'#5b21b6',.3);c.save();c.globalAlpha*=1-outK;c.lineCap='round';
+    const streak=(off,wMax,alpha,delay)=>{const h2=clamp(hk-delay),t2=tk;if(h2<=t2)return;const N=34;for(let q=0;q<N;q++){const u0=t2+(h2-t2)*q/N,u1=t2+(h2-t2)*(q+1)/N,f=(q+1)/N;
+      const [ax,ay]=bz(u0,off),[bx,by]=bz(u1,off);c.globalAlpha=(1-outK)*alpha*Math.min(1,f*1.6);c.strokeStyle=f>.85?'#ffffff':f>.45?lilac:deep;c.lineWidth=Math.max(1,wMax*(.25+.75*f));c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke()}};
+    c.shadowColor=s.accent;c.shadowBlur=unit*.8;streak(0,unit*.14,1,0);c.shadowBlur=unit*.35;streak(unit*.2,unit*.05,.5,.08);c.shadowColor='transparent';
+    // comet head while drawing
+    if(!settle&&drawK<1&&tk===0){const [hx,hy]=bz(hk),gl=c.createRadialGradient(hx,hy,0,hx,hy,unit*.7);gl.addColorStop(0,'rgba(255,255,255,.95)');gl.addColorStop(.25,`rgba(221,210,255,.55)`);gl.addColorStop(1,'rgba(139,92,246,0)');
+     c.globalAlpha=1-outK;c.fillStyle=gl;c.beginPath();c.arc(hx,hy,unit*.7,0,7);c.fill();
+     const r=unit*(.32+.12*Math.sin(T0*30)),ro=T0*6;c.fillStyle='#fff';c.beginPath();for(let q=0;q<8;q++){const a=ro+q*Math.PI/4,rr2=q%2?r*.22:r;c.lineTo(hx+Math.cos(a)*rr2,hy+Math.sin(a)*rr2)}c.closePath();c.fill()}
+    // particles shed along the path, drifting down and fading
+    if(!settle)for(let q=0;q<7;q++){const born=(.06+q*.07)*DR/.55,age=T0-born;if(age<0||age>.7)continue;const u=clamp(born/DR);if(u>hk)continue;const [px,py]=bz(1-Math.pow(1-u,3));
+     const pa=1-age/.7;c.globalAlpha=(1-outK)*pa*.9;c.fillStyle=q%2?'#ffffff':lilac;c.beginPath();c.arc(px+Math.sin(q*2.3)*unit*.25*age,py+unit*.55*age,unit*(.05+.04*(q%3))*pa,0,7);c.fill()}
+    c.restore()}}
   // a skip / play key word gets a violet play-to-end icon after it
   const hk=l.find(o=>o.hero&&o.B);if(hk&&/^(skip|skipping|play|watch|watching|video|videos|fast|forward)$/i.test(hk.it.label)){const ia=settle?1:ease(clamp((t-hk.it.ws-.08)/.2));if(ia>0){
    const sz=big*k*.52,ix=x0+hk.x+hk.ww+gap*k*.6+(1-ia)*sz*.6,iy=yy;c.save();c.globalAlpha*=ia*(1-outK);const gr=c.createLinearGradient(ix,0,ix+sz,0);gr.addColorStop(0,mixHex(s.accent,'#5b21b6',.2));gr.addColorStop(1,mixHex(s.accent,'#ffffff',.4));
