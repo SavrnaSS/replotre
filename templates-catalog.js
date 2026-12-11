@@ -399,10 +399,10 @@ function bindGlow(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[],D
  const phrases=a0=>{const res=[];let cur=[],lead=0;for(let i=0;i<W.length;i++){const x=W[i];if(x.t<a0)continue;if(!res.length&&!cur.length&&i>0&&!/[.!?,;]$/.test(W[i-1].w)&&lead<3){lead++;continue}// start on a phrase boundary
   cur.push(x);if(((ends(x.w)||/[,;]$/.test(x.w))&&cur.length>=3)||cur.length>=S.cards.phrase){if(cur.some(y=>strong(y.w)&&cleanW(y.w).length>=4))res.push(cur);cur=[];if(res.length>=3)break}}return res};
  const chunks=a=>{const ws=W.filter(x=>x.t>=a+.05&&x.t<a+3.3);if(ws.length<5)return [];const n=Math.min(3,Math.max(2,Math.round(ws.length/4))),per=Math.ceil(ws.length/n),res=[];let cur=[];for(const x of ws){cur.push(x);if(cur.length>=per||(/[.!?,;]$/.test(x.w)&&cur.length>=2)){res.push(cur);cur=[]}}if(cur.length>=2)res.push(cur);return res.slice(0,3)};// rows break at punctuation where they can
- const card=a=>{let ph=phrases(a+.05).filter(q=>q[0].t<a+S.cards.dur-.3);if(ph.length<2)ph=chunks(a);// loose talk: the next few seconds, in rows of a few words
+ const card=(a,q='')=>{let ph=phrases(a+.05).filter(q=>q[0].t<a+S.cards.dur-.3);if(ph.length<2)ph=chunks(a);// loose talk: the next few seconds, in rows of a few words
   if(ph.length<2)return false;const nb=Math.min(D,...busy.map(([x])=>x).filter(x=>x>a+.1)),b=Math.min(D,Math.max(a+S.cards.dur,ph.at(-1).at(-1).t+.6),a+3.6,nb-.05);if(b-a<2.1||!room(a,b,0))return false;
-  const b2=Math.min(D,b+.4);out.push(el('scene',a,b2-a,{kind:'gcards',theme:id,items:ph.map(q=>q.map(y=>raw(y.w)).join(' ')),beats:ph.map(q=>round(Math.max(.2,q[0].t-a)))}));take(a,b);return true};
- let made=0;pts.forEach((p,x)=>{if(made>=S.cards.max||!p.end)return;if(pts.length>3&&x%2)return;if(card(p.end+.02))made++});
+  const b2=Math.min(D,b+.4);out.push(el('scene',a,b2-a,{kind:'gcards',theme:id,text:q,items:ph.map(q=>q.map(y=>raw(y.w)).join(' ')),beats:ph.map(q=>round(Math.max(.2,q[0].t-a)))}));take(a,b);return true};
+ let made=0;pts.forEach((p,x)=>{if(made>=S.cards.max||!p.end)return;if(pts.length>3&&x%2)return;if(card(p.end+.02,String(p.item).toLowerCase()))made++});
  if(!pts.length){let last=-99;for(let i=1;i<W.length&&made<2;i++){if(!ends(W[i-1].w)||W[i].t<4||W[i].t-last<8||W[i].t>D-4)continue;if(card(W[i].t-.1)){made++;last=W[i].t}}}
  // 3. orange flares on the big words (they sit over everything and need no room)
  {let n=0,last=-99;for(let i=0;i<W.length&&n<S.flare.max;i++){if(!S.flare.power.test(cleanW(W[i].w))||W[i].t<1.5||W[i].t-last<6||W[i].t>D-1)continue;if(out.some(e=>e.kind==='gcards'&&W[i].t>e.start-.3&&W[i].t<e.start+e.duration+.3))continue;

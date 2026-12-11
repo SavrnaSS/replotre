@@ -288,7 +288,7 @@ function labelCaption(c,e,g,info){const {w,h}=info,s=info.template.style,t=info.
 /* Glow List captions: the key word(s) of each phrase set big in peach condensed capitals with a warm glow; the small connecting words in
    white above (before it) and below (after it), each appearing as it is said. The big words slam in from a little larger; when a second big
    word joins, the line slides to centre. A numbered point or a card on screen takes the place of the caption. */
-const GLOW_WEAK=/^(someone|something|anyone|anything|people|thing|things|really|actually|because|about|their|there|these|those|would|could|should|being|going|doing|agar|aapne|aapko|aapki|aapka|apne|apni|unke|jaise|kaise|kyunki|lekin|matlab|wala|wali|hota|hoti|karna|karte|sakti|sakta|raha|rahi)$/;
+const GLOW_WEAK=/^(someone|something|anyone|anything|people|thing|things|really|actually|because|about|their|there|these|those|would|could|should|being|going|doing|agar|aapne|aapko|aapki|aapka|apne|apni|unke|jaise|kaise|kyunki|lekin|matlab|wala|wali|hota|hoti|karna|karte|sakti|sakta|raha|rahi|liye|nahi|nahin|aisa|esa|aise|recently|called|this|that|with|from|have|will|your|just|want|apply|chahiye|tumhe|tumko|lagta|kuch|bahut|sabhi|jisme|jismein|milegi|milega)$/;
 function glowCaption(c,e,g,info){const {w,h}=info,t=info.time,settle=!info.playing&&!info.exporting,els=info.template.elements;
  if(els.some(x=>(x.kind==='gnumber'||x.kind==='gcards')&&!x.off&&t>=x.start-.02&&t<x.start+x.duration-(x.kind==='gcards'?.4:0)))return;
  const W=g.words.filter(x=>String(x[0]).trim());if(!W.length)return;const endT=W.at(-1)[1]+W.at(-1)[2],outK=settle?0:clamp((t-endT-.08)/.06);if(outK>=1)return;// it cuts out, as in a fast edit
@@ -951,18 +951,31 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
   const GLOWT=.4,CD=D-GLOWT;if(t>=CD){const q=(t-CD)/GLOWT;drawFlare(c,w,h,(1-easeOut(q))*1.1,w*.08,h*.62,S*1.4,1);return}// cut back to the footage under an orange glow that fades off
   const inK=clamp(t/.18),outK=clamp((t-(CD-.32))/.32);c.save();
   glowPage(c,w,h,t,S);
-  const items=(e.items||[]).slice(0,3),rh=Math.min(h*.135,w*.25),gap=rh*.19,total=items.length*rh+(items.length-1)*gap,top=h*.44-total/2,x0=w*.09,cw=w*1.05-x0;
+  const items=(e.items||[]).slice(0,3),rh=Math.min(h*.135,w*.25),gap=rh*.19,total=items.length*rh+(items.length-1)*gap,top=h*.47-total/2,x0=w*.09,cw=w*1.05-x0;
   // the stack pushes in slowly from its left edge
   const push=1+.08*easeInOut(clamp(t/CD));c.save();c.translate(x0,h*.44);c.scale(push,push);c.translate(-x0,-h*.44);
-  items.forEach((it,i)=>{const at=.06+i*.14,l=t-at;if(l<0)return;const k=easeOut(clamp(l/.35)),y=top+i*(rh+gap)+(1-k)*rh*.12;
+  // which row is being said now: each row lights up from the moment its phrase starts
+  const beat=i=>Number.isFinite(e.beats?.[i])?Math.max(.35+i*.1,e.beats[i]):.45+i*.8,act=items.reduce((a,_,i)=>t>=beat(i)?i:a,-1);
+  // a search bar above the results types the topic, with a blinking caret, then holds it
+  {const q=String(e.text||items[0]||'').trim(),sy=top-rh*.62,sh=rh*.34,sx=x0,sw=w*.9-x0,ik=easeOut(clamp(t/.3)),typed=q.slice(0,Math.round(q.length*clamp((t-.12)/.45)));
+   c.save();c.globalAlpha*=ik;c.translate(0,(1-ik)*-rh*.15);c.shadowColor='rgba(120,50,0,.22)';c.shadowBlur=S*.03;c.shadowOffsetY=S*.008;c.fillStyle='#ffffff';rr(c,sx,sy,sw,sh,sh/2);c.fill();c.shadowColor='transparent';
+   c.strokeStyle='rgba(255,122,26,.55)';c.lineWidth=Math.max(1,S*.003);rr(c,sx,sy,sw,sh,sh/2);c.stroke();
+   const ir=sh*.2,icx=sx+sh*.55,icy=sy+sh/2;c.strokeStyle='#ff7a1a';c.lineWidth=sh*.09;c.lineCap='round';c.beginPath();c.arc(icx-ir*.2,icy-ir*.2,ir,0,7);c.stroke();c.beginPath();c.moveTo(icx+ir*.5,icy+ir*.5);c.lineTo(icx+ir*1.1,icy+ir*1.1);c.stroke();
+   c.fillStyle='#1b1b1b';c.font=`600 ${Math.round(sh*.42)}px 'Inter','Helvetica Neue',Arial,sans-serif`;c.textAlign='left';c.textBaseline='middle';c.fillText(typed,sx+sh*1.05,icy+sh*.02);
+   if(Math.floor(t*2.4)%2===0||t<.6){const cx2=sx+sh*1.05+c.measureText(typed).width+sh*.06;c.fillStyle='#ff7a1a';c.fillRect(cx2,icy-sh*.24,Math.max(1.5,sh*.05),sh*.48)}
+   c.fillStyle='#ff7a1a';c.beginPath();c.arc(sx+sw-sh*.55,icy,sh*.36,0,7);c.fill();c.fillStyle='#fff';c.textAlign='center';c.font=`700 ${Math.round(sh*.34)}px 'Inter',Arial,sans-serif`;c.fillText(String(items.length),sx+sw-sh*.55,icy+sh*.02);c.restore()}
+  items.forEach((it,i)=>{const at=.06+i*.14,l=t-at;if(l<0)return;const on=i===act,onK=on?easeOut(clamp((t-beat(i))/.25)):0,said=t-beat(i);const k=easeOut(clamp(l/.35)),y=top+i*(rh+gap)+(1-k)*rh*.12;
    // each row fades up quickly from washed-out to solid, one after another
    c.save();c.globalAlpha*=.25+.75*k;
    // a video result row: a 16:9 thumbnail flush left (a live crop of this video, a bold word on it, the time it was said),
    // then the phrase as the title, a quiet meta line, the speaker's channel line with a verified tick, a description and a badge
    const R0=S*.016;c.shadowColor='rgba(120,50,0,.3)';c.shadowBlur=S*.035;c.shadowOffsetY=S*.012;c.fillStyle='#0f0f0f';rr(c,x0,y,cw,rh,R0);c.fill();c.shadowColor='transparent';
    c.strokeStyle='rgba(0,0,0,.55)';c.lineWidth=Math.max(1,S*.003);rr(c,x0,y,cw,rh,R0);c.stroke();
+   if(onK>0){c.save();c.globalAlpha*=onK;c.strokeStyle='#ff7a1a';c.lineWidth=Math.max(2,S*.006);c.shadowColor='rgba(255,122,26,.9)';c.shadowBlur=S*.03;rr(c,x0,y,cw,rh,R0);c.stroke();c.restore()}// the row being said glows
    const tw=rh*1.78;c.save();rr(c,x0,y,tw,rh,R0);c.clip();c.fillStyle='#2a2a2a';c.fillRect(x0,y,tw,rh);
-   if(src&&g){const zz=[1.7,1.15,1.45][i],fx=[.3,.5,.62][i],fy=[.24,.36,.3][i],dw=g.dw*zz*(tw/w)*1.25,dh=g.dh*zz*(tw/w)*1.25;c.drawImage(src,x0+tw*fx-dw*fx,y+rh*.5-dh*fy-rh*.1,dw,dh);
+   if(src&&g){const vw=src.videoWidth||src.width,vh=src.videoHeight||src.height,f=[.62,.9,.75][i],sw2=Math.min(vw,vw*f),sh2=Math.min(vh,sw2*rh/tw),cx3=vw*[.5,.5,.55][i],cy3=vh*.43,sx2=Math.max(0,Math.min(vw-sw2,cx3-sw2/2)),sy2=Math.max(0,Math.min(vh-sh2,cy3-sh2/2));
+    // face-centred, with a slow push while it plays
+    const pz=1+(on?.06*clamp(said/2):0);c.drawImage(src,sx2+sw2*(1-1/pz)/2,sy2+sh2*(1-1/pz)/2,sw2/pz,sh2/pz,x0,y,tw,rh);
     if(i===2){c.globalCompositeOperation='saturation';c.fillStyle='#808080';c.fillRect(x0,y,tw,rh);c.globalCompositeOperation='source-over'}}
    // the thumbnail's big word, in one of three thumbnail styles
    const ws=String(it).split(/\s+/).map(x=>x.replace(/[^\p{L}\p{N}'’₹%-]/gu,'')).filter(Boolean),big=(ws.filter(x=>x.length>=4&&!GLOW_WEAK.test(x.toLowerCase())).sort((p,q)=>q.length-p.length)[0]||ws[0]||'').toUpperCase();
@@ -971,19 +984,29 @@ function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=
     if(i===0){const mw=c.measureText(big).width;c.fillStyle='#ff7a1a';c.fillRect(-mw-tf*.15,-tf*.5,mw+tf*.3,tf*1.0);c.fillStyle='#fff';c.fillText(big,0,tf*.04)}
     else if(i===1){c.lineWidth=tf*.16;c.strokeStyle='#000';c.strokeText(big,0,0);c.fillStyle='#ffe14d';c.fillText(big,0,0)}
     else{c.lineWidth=tf*.14;c.strokeStyle='#d61f26';c.strokeText(big,0,0);c.fillStyle='#fff';c.fillText(big,0,0)}c.restore()}
+   if(onK>0){c.save();c.globalAlpha*=onK;const bx3=x0+rh*.08,by3=y+rh*.86,bw3=rh*.035;c.fillStyle='rgba(0,0,0,.55)';rr(c,bx3-rh*.03,by3-rh*.2,bw3*4*1.6+rh*.03,rh*.24,rh*.03);c.fill();c.fillStyle='#ff7a1a';for(let k=0;k<4;k++){const hh=rh*(.05+.12*Math.abs(Math.sin(t*9+k*1.7)));c.fillRect(bx3+k*bw3*1.6,by3-hh,bw3,hh)}c.restore()}
    const st=Math.max(0,(e.start||0)+at),mm=Math.floor(st/60),ss=String(Math.floor(st%60)).padStart(2,'0'),lab=`${mm}:${ss}`;c.font=`600 ${Math.round(rh*.085)}px 'Inter',Arial,sans-serif`;const lw=c.measureText(lab).width+rh*.07;
    c.fillStyle='rgba(0,0,0,.8)';rr(c,x0+tw-lw-rh*.05,y+rh-rh*.17,lw,rh*.12,rh*.025);c.fill();c.fillStyle='#fff';c.textAlign='left';c.textBaseline='middle';c.fillText(lab,x0+tw-lw-rh*.015,y+rh-rh*.11);
    if(i===1){c.fillStyle='#ff2d2d';c.fillRect(x0,y+rh-Math.max(2,rh*.025),tw*clamp(l/1.4)*.35,Math.max(2,rh*.025))}c.restore();
    // the text side
-   const tx=x0+tw+rh*.07,fsz=rh*.1;let ty=y+rh*.1;c.textAlign='left';c.textBaseline='top';
-   c.fillStyle='#f1f1f1';c.font=`600 ${Math.round(fsz)}px 'Inter','Helvetica Neue',Arial,sans-serif`;c.fillText(String(it),tx,ty);ty+=fsz*1.35;
+   const tx=x0+tw+rh*.08,fsz=rh*.1,tmax=w*.97-tx;let ty=y+rh*.09;c.textAlign='left';c.textBaseline='top';
+   // the title, bigger, on up to two lines; while the row is being said its words light up orange one by one
+   {const tf=rh*.135;c.font=`700 ${Math.round(tf)}px 'Inter','Helvetica Neue',Arial,sans-serif`;const tws=String(it).split(' ');let lx=tx,ly=ty,ln=0;const sp=c.measureText(' ').width,nLit=on?Math.floor(clamp(said/Math.max(.6,tws.length*.28))*tws.length+.999):(i<act?tws.length:0);
+    for(let k=0;k<tws.length;k++){const ww=c.measureText(tws[k]).width;if(lx+ww>tx+tmax&&lx>tx){if(ln===1){c.fillStyle='#f1f1f1';c.fillText('…',lx,ly);break}ln++;lx=tx;ly+=tf*1.18}
+     c.fillStyle=k<nLit&&(on||i<act)?(on?'#ffb072':'#f1f1f1'):'#f1f1f1';if(on&&k<nLit){c.save();c.shadowColor='rgba(255,122,26,.7)';c.shadowBlur=tf*.4;c.fillStyle='#ff9a4d';c.fillText(tws[k],lx,ly);c.restore()}else c.fillText(tws[k],lx,ly);lx+=ww+sp}
+    ty=ly+tf*1.3}
    c.fillStyle='#9a9a9a';c.font=`500 ${Math.round(fsz*.62)}px 'Inter',Arial,sans-serif`;c.fillText(`said at ${lab} • this video`,tx,ty);ty+=fsz*1.05;
    const av=fsz*.95;c.save();c.beginPath();c.arc(tx+av/2,ty+av/2,av/2,0,7);c.clip();c.fillStyle='#444';c.fillRect(tx,ty,av,av);if(src&&g){const z=3,dw=g.dw*z*(av/w),dh=g.dh*z*(av/w);c.drawImage(src,tx+av/2-dw/2,ty+av/2-dh*.3,dw,dh)}c.restore();
    c.fillStyle='#bdbdbd';c.font=`500 ${Math.round(fsz*.62)}px 'Inter',Arial,sans-serif`;c.textBaseline='middle';const cn=String(e.sub||'Your channel');c.fillText(cn,tx+av*1.3,ty+av/2);const cnw=c.measureText(cn).width;
    c.fillStyle='#aaaaaa';c.beginPath();c.arc(tx+av*1.3+cnw+fsz*.45,ty+av/2,fsz*.27,0,7);c.fill();c.strokeStyle='#0f0f0f';c.lineWidth=Math.max(1,fsz*.09);c.beginPath();c.moveTo(tx+av*1.3+cnw+fsz*.32,ty+av/2);c.lineTo(tx+av*1.3+cnw+fsz*.42,ty+av/2+fsz*.1);c.lineTo(tx+av*1.3+cnw+fsz*.6,ty+av/2-fsz*.1);c.stroke();
-   ty+=av*1.45;c.textBaseline='top';c.fillStyle='#8a8a8a';c.font=`400 ${Math.round(fsz*.58)}px 'Inter',Arial,sans-serif`;const nxt=items[i+1]||items[0]||'';c.fillText(`"${it}" … ${nxt}`,tx,ty);ty+=fsz*1.0;
+   ty+=av*1.35;c.textBaseline='top';
    const bdg=['4K','CC','HD'][i];c.font=`600 ${Math.round(fsz*.52)}px 'Inter',Arial,sans-serif`;const bdw=c.measureText(bdg).width+fsz*.4;c.fillStyle='#272727';rr(c,tx,ty,bdw,fsz*.75,fsz*.12);c.fill();c.fillStyle='#bdbdbd';c.textBaseline='middle';c.fillText(bdg,tx+fsz*.2,ty+fsz*.38);
-   c.restore()});c.restore();
+   c.restore()});
+  // a hand cursor glides to the row being said and taps it
+  if(act>=0){const ty0=top+act*(rh+gap)+rh*.62,tx0=x0+rh*1.78*.72,prevY=act>0?top+(act-1)*(rh+gap)+rh*.62:top-rh*.3,mk=easeInOut(clamp((t-beat(act)+.25)/.3)),cxp=tx0+(1-mk)*rh*.25,cyp=prevY+(ty0-prevY)*mk,tap=t-beat(act)-.05,ch=rh*.5,sc=tap>0&&tap<.14?.88:1;
+   c.save();c.translate(cxp,cyp);c.scale(sc,sc);if(tap>0&&tap<.45){c.strokeStyle=`rgba(255,255,255,${.9*(1-tap/.45)})`;c.lineWidth=ch*.04;c.beginPath();c.arc(0,0,ch*(.1+tap*.9),0,7);c.stroke()}
+   c.fillStyle='#ffffff';c.strokeStyle='#111';c.lineWidth=ch*.03;c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=ch*.12;c.beginPath();c.moveTo(0,0);c.lineTo(0,ch*.62);c.lineTo(ch*.15,ch*.48);c.lineTo(ch*.26,ch*.7);c.lineTo(ch*.34,ch*.66);c.lineTo(ch*.23,ch*.44);c.lineTo(ch*.42,ch*.44);c.closePath();c.fill();c.shadowColor='transparent';c.stroke();c.restore()}
+  c.restore();
   if(inK<1){c.fillStyle=`rgba(255,255,255,${1-inK})`;c.fillRect(0,0,w,h)}
   // the way out: an orange lens ring sweeps across the card as the light builds
   if(outK>0){c.save();c.globalCompositeOperation='screen';const rx=w*(1.1-outK*.7),ry=h*.42,rr2=S*(.35+outK*.25);c.strokeStyle=`rgba(255,120,30,${.7*Math.sin(outK*Math.PI*.9)})`;c.lineWidth=S*.02;c.shadowColor='rgba(255,120,30,.8)';c.shadowBlur=S*.04;c.beginPath();c.arc(rx,ry,rr2,0,7);c.stroke();c.restore();drawFlare(c,w,h,easeIn(outK)*1.1,w*.15,h*.7,S*1.3,outK)}
