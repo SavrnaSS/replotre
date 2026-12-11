@@ -383,16 +383,6 @@ function paperBg(c,P,w,h,a,dark){if(a<=0)return;c.save();c.globalAlpha=a;c.fillS
 function presenterCard(c,info,f,w){if(f.rect.h<2)return;c.save();c.shadowColor='rgba(40,20,90,.28)';c.shadowBlur=w*.05;c.shadowOffsetY=w*.015;c.fillStyle='#fff';rr(c,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad);c.fill();c.restore();drawPresenter(c,info,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad)}
 let heroShine=null;
 function drawScene2(c,e,t,info,P){const {w,h}=info,D=e.duration;
- if(e.kind==='rail'){// progress rail: line-and-dot along the top, a chapter dot for every graphic that lights up as the head passes it
-  const a=ease(clamp(t/.5))*(1-clamp((t-(D-.4))/.4));if(a<=0)return;const S=Math.min(w,h);
-  const y=h*.03,x0=w*.07,x1=w*.93,L=x1-x0,p=clamp(t/D),lw=Math.max(1.5,S*.004);
-  c.save();c.globalAlpha*=a;c.lineCap='round';
-  c.strokeStyle='rgba(201,184,255,.32)';c.lineWidth=lw;c.beginPath();c.moveTo(x0,y);c.lineTo(x1,y);c.stroke();
-  const g=c.createLinearGradient(x0,0,x0+L*p,0);g.addColorStop(0,P.violetDeep||P.violet);g.addColorStop(1,P.lilac);c.strokeStyle=g;c.lineWidth=lw*1.5;c.beginPath();c.moveTo(x0,y);c.lineTo(x0+L*p,y);c.stroke();
-  const now=info.time,marks=(info.template?.elements||[]).filter(x=>x.type==='scene'&&!x.off&&x.kind!=='rail'&&x.kind!=='intro'&&x.start>=e.start&&x.start<=e.start+D);
-  for(const m of marks){const mx=x0+L*clamp((m.start-e.start)/D),passed=now>=m.start,pop=passed?1+.7*(1-ease(clamp((now-m.start)/.35))):1,r=S*.0075*pop;
-   c.beginPath();c.arc(mx,y,r,0,7);if(passed){c.fillStyle=P.violet;c.fill();c.strokeStyle='#fff';c.lineWidth=Math.max(1,S*.0022);c.stroke()}else{c.fillStyle='rgba(23,22,27,.55)';c.fill();c.strokeStyle=P.lilac;c.lineWidth=Math.max(1,S*.0022);c.stroke()}}
-  const hx=x0+L*p;c.shadowColor=P.violet;c.shadowBlur=S*.025;c.fillStyle='#fff';c.beginPath();c.arc(hx,y,S*.0085,0,7);c.fill();c.restore();return}
  if(e.kind==='screen'){// browser bar slides down, the address types itself, a cursor glides in and clicks; the action pops as a chip
   const S=Math.min(w,h),inK=easeBack(clamp(t/.5)),fade=1-clamp((t-(D-.4))/.4);if(fade<=0)return;
   const bx=w*.07,bw=w*.86,bh=Math.max(28,S*.095),by=h*.075-(1-inK)*bh*1.6;
@@ -769,7 +759,7 @@ function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role
 
 /* ---------- Detail sheet: big preview, what's inside, apply ---------- */
 const VARIANT_LABEL={pill:'Key-word highlight',pillword:'Word-by-word highlight',box:'Box',karaoke:'Karaoke',minimal:'Minimal',outline:'Outline'};
-const SCENE_LABEL={hero:'Hero word',screen:'Browser + cursor',rail:'Progress rail',intro:'Opening sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
+const SCENE_LABEL={hero:'Hero word',screen:'Browser + cursor',intro:'Opening sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
 const SCENE_TEXT=new Set(['screen','hero','player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question','hero','screen']),SCENE_ITEMS=new Set(['list','carry','rows']);
 const ELEMENT_LABEL={scene:'Scene',headline:'Kinetic headline',keyword:'Beat keyword',glassCard:'Frosted card',phoneCard:'Phone card',captions:'Captions',steps:'Progress steps',counter:'Counter',chips:'Tag chips',streaks:'Light streaks',lowerThird:'Lower third',cta:'Call to action',badge:'Badge',flash:'Beat flash',quote:'Pull quote',dateStamp:'Date stamp'};
 const EL_ICON={scene:'sparkles',headline:'type',keyword:'zap',glassCard:'layout',phoneCard:'monitor-play',captions:'captions',steps:'sliders-horizontal',counter:'grid',chips:'link',streaks:'sparkles',lowerThird:'overlay',cta:'mouse-pointer-2',badge:'plus',flash:'zap',quote:'pencil',dateStamp:'film'};
@@ -1120,7 +1110,7 @@ function mountSwatches(root){if(!root)return;SW.still=matchMedia('(prefers-reduc
  if(!SW.timer&&SW.items.size)SW.timer=setInterval(tickSwatches,100)}
 window.ReplotreTemplates={swapStyle,captionLines:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];t.elements.forEach((e,ei)=>{if(e.type!=='captions'||e.off||!e.words?.length)return;for(const g of captionGroups(e)){const i0=e.words.indexOf(g.words[0]);if(i0>=0)out.push({ei,i0,n:g.words.length,start:g.start,end:g.end,text:g.words.map(w=>w[0]).join(' ')})}});return out.sort((a,b)=>a.start-b.start)},
  // theme scenes for the timeline's G1 row, and opening one of them in Properties
- sceneBlocks(){const t=E()?.template?.get?.();return (t?.elements||[]).map((e,i)=>({e,i})).filter(x=>x.e.type==='scene'&&x.e.kind!=='rail').map(({e,i})=>({i,id:e.id,kind:e.kind,label:SCENE_LABEL[e.kind]||'Scene',text:e.text||'',start:e.start,end:e.start+e.duration,off:!!e.off,edited:!!e.edited}))},
+ sceneBlocks(){const t=E()?.template?.get?.();return (t?.elements||[]).map((e,i)=>({e,i})).filter(x=>x.e.type==='scene').map(({e,i})=>({i,id:e.id,kind:e.kind,label:SCENE_LABEL[e.kind]||'Scene',text:e.text||'',start:e.start,end:e.start+e.duration,off:!!e.off,edited:!!e.edited}))},
  selectElement(i){const e=E().template.get()?.elements[i];if(!e)return;ui.selected=e.id;ui.open.elements=true;rerender();window.dispatchEvent(new CustomEvent('replotre:edit-captions'))},
  captionPhraseAt(time){let best=null,bd=1e9;for(const l of this.captionLines()){const d=time<l.start?l.start-time:time>l.end?time-l.end:0;if(d<bd){bd=d;best=l}}return best&&bd<1.2?best:null},captionPhrases:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];for(const e of t.elements||[])if(e.type==='captions'&&!e.off)for(const g of captionGroups(e))out.push({start:g.start,end:Math.max(g.end,g.start+.2),text:g.words.map(w=>w[0]).join(' ')});return out.sort((a,b)=>a.start-b.start)},designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},renderActive,openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,loadDepth:loadSegmenter,
  workspace:()=>({filter:ui.filter,query:ui.query,view:ui.view}),

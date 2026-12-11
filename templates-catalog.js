@@ -7,7 +7,7 @@
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
 const ELEMENT_TYPES=['captions','scene'];
 // Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
-const SCENE_KINDS=['intro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','screen','rail'];
+const SCENE_KINDS=['intro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','screen'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -240,8 +240,6 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
    if(hs.some(h=>h.text===k.text||Math.max(a-(h.start+h.duration),h.start-b)<minGap))continue;
    out.push(el('scene',a,b-a,{kind:'hero',theme:id,text:k.text,behind:true,anim:0}));busy.push([a,b])}
   heroes().sort((x,y)=>x.start-y.start).forEach((h,n)=>h.anim=n%3)}
- // ---- progress rail: a thin line-and-dot along the top with a chapter dot at every graphic (longer videos only) ----
- if(D>=10)out.push(el('scene',S.intro.dur,Math.max(1,D-S.intro.dur),{kind:'rail',theme:id}));
  return out}
 
 /** Every template is one caption track over the whole timeline, styled by the template; emphasis = the clip's key words. */
