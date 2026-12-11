@@ -248,3 +248,10 @@ test('Glow cards keep per-row edits: thumbnail words, library images and word st
  const e=t.elements.find(x=>x.kind==='gcards');
  assert.deepEqual(e.thumbs,['BIG','']);assert.deepEqual(e.images,['media_1','']);assert.deepEqual(e.looks,[0,-1]);assert.equal(e.text,'my topic');assert.equal(e.sub,'My channel');
 });
+
+test('The studio only calls template functions that templates.js exports',async()=>{
+ const fs=await import('node:fs');const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8'),tpl=fs.readFileSync(new URL('../templates.js',import.meta.url),'utf8');
+ const used=[...new Set([...app.matchAll(/ReplotreTemplates\?\.(\w+)\?\.\(/g)].map(m=>m[1]))];const a=tpl.indexOf('window.ReplotreTemplates={');assert.ok(a>0);
+ const body=tpl.slice(a);// the export object and what follows it: a name defined there as a key or method
+ for(const k of used)assert.ok(new RegExp(`(^|[\\s{,])${k}\\s*[:,(}]`,'m').test(body),`templates.js does not export ${k}`);
+});

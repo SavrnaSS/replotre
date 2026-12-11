@@ -1095,7 +1095,10 @@ const AI_QUESTION=/^(?:what(?:'s|s)?|why|how|who|when|where|which|is|are|does|do
 function localUnderstands(prompt){const steps=splitSteps(prompt);for(const st of steps){const pl=localPlan(st);if(!pl.ops.length||pl.guessed)return false}return true}
 const AI_SERVER_OPS=new Set(['remove_silence','split_scenes','beat_sync','auto_captions','highlights','set_caption_style','remove_retakes','punch_in','cut_outro']);
 const CAPTION_ADD_ASK=/\b(add|generate|create|make|transcribe|new|fresh|re-?do|regenerate)\b[^.]*\b(captions?|subtitles?|subs)\b[^.]*\b(from|of|for)\b[^.]*\b(speech|audio|voice|what i say|transcript)\b|\b(text|separate|extra|second) captions?\b|\breplace\b[^.]*\bcaptions?\b/i;
-function guardCaptionPlan(plan,prompt){if(!plan||!Array.isArray(plan.operations)||!state.template?.elements?.some(e=>e.type==='captions')||CAPTION_ADD_ASK.test(prompt||''))return plan;
+function guardCaptionPlan(plan,prompt){if(!plan||!Array.isArray(plan.operations)||!state.template?.elements?.some(e=>e.type==='captions'))return plan;
+ // captions are already on and the request names a look ("add neon glowing captions"): that is a style change, not a second set
+ {const d=resolveCaptionStyle('',prompt);if(d&&d.id!==state.template.id&&!plan.operations.some(o=>o?.type==='style_captions'&&o.style)){const ops=plan.operations.filter(o=>!(o?.type==='auto_captions'||o?.type==='generate_script_captions'||(o?.type==='add_text'&&o.kind==='caption')));ops.unshift({type:'style_captions',style:d.id,summary:`Captions switched to ${d.name}`});return {...plan,operations:ops,message:`Switched your captions to ${d.name}, keeping every word and its timing.`}}}
+ if(CAPTION_ADD_ASK.test(prompt||''))return plan;
  let dropped=0;const ops=[];for(const o of plan.operations){if(o?.type==='auto_captions'||o?.type==='generate_script_captions'||(o?.type==='add_text'&&o.kind==='caption')){dropped++;if(o.type==='auto_captions'&&o.style==='minimal'&&!plan.operations.some(x=>x?.type==='style_captions'))ops.push({type:'style_captions',style:'Clean Sand'});continue}ops.push(o)}
  if(dropped){const nm=state.template.name;plan={...plan,operations:ops,captionGuard:true,message:ops.length?plan.message:`Your captions already use the ${nm} style, so I kept them instead of adding a second set on top. Try “make the captions bigger”, “move them to the top” or name another style.`}}return plan}
 function aiPlanToOps(plan){const out={local:[],server:[]},num=(v,a,b)=>typeof v==='number'&&Number.isFinite(v)?clamp(v,a,b):null,hexOk=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
@@ -1625,7 +1628,7 @@ const TPL_COLORS={yellow:'#ffe074',white:'#ffffff',black:'#111111',red:'#ff4d4d'
 // Apply look changes to the style captions in place (no checkpoint: the caller makes the undo step). Returns what changed.
 const TPL_POS_Y={top:.15,upper:.29,center:.5,lower:.7,bottom:.83},FONT_LABEL={serif:'serif',sans:'sans',condensed:'bold',script:'script',mono:'mono'};
 function applyTemplateCaptionChanges(ch){const tpl=state.template;if(!tpl?.elements?.some(e=>e.type==='captions'))return [];const done=[];
- if(ch.style){const d=(window.ReplotreTemplateCatalog?.TEMPLATES||[]).find(t=>t.id===ch.style||t.name.toLowerCase()===String(ch.style).toLowerCase());if(d&&d.id!==tpl.id){window.ReplotreTemplates?.swapStyle?.(d.id,{quiet:true});if(state.template?.id===d.id)done.push(`swapped to ${d.name}`)}}
+ if(ch.style){const d=resolveCaptionStyle(ch.style,'');if(d&&d.id!==tpl.id){window.ReplotreTemplates?.swapStyle?.(d.id,{quiet:true});if(state.template?.id===d.id)done.push(`swapped to ${d.name}`)}}
  const cur=state.template,next=JSON.parse(JSON.stringify(cur)),caps=next.elements.filter(e=>e.type==='captions'),el=caps[0];let n0=done.length;
  if(typeof ch.visible==='boolean'&&!!el.off===ch.visible){for(const c of caps){if(ch.visible)delete c.off;else c.off=true}done.push(ch.visible?'shown again':'hidden (scenes stay)')}
  const y0=Number.isFinite(el.y)?el.y:TPL_Y[el.position]??.7;
@@ -1642,6 +1645,23 @@ function applyTemplateCaptionChanges(ch){const tpl=state.template;if(!tpl?.eleme
 const CAPTION_MOODS=[[/\b(warm|cozy|cosy|soft|candle\w*|romantic|dreamy)\b/,'candlelit'],[/\b(golden|vintage|retro|typewriter|journal|nostalgic)\b/,'field-journal'],[/\b(neon|night|cyber\w*|glowing)\b/,'neon-pulse'],
  [/\b(clean(?:er)?|minimal\w*|simple|simpler|calm|subtle|elegant|classy|professional)\b/,'documentary'],[/\b(punchy|aggressive|hype|hyped|energetic|intense)\b/,'motion-deck'],[/\bkaraoke\b/,'beat-keyword'],[/\b(highlighter|marker)\b/,'editorial'],
  [/\b(chat|bubbles?|texting|imessage)\b/,'quote-card'],[/\b(cinematic|movie|film|filmic)\b/,'cinematic-wide'],[/\b(cute|playful|fun|sticker|girly)\b/,'hero-float'],[/\b(luxury|luxurious|premium|real estate|property)\b/,'property-reel']];
+// Find the caption style someone means, however they name it: an exact name, part of one ("neon" → Neon Night), a mood
+// ("glowing", "cozy"), or words from a style's description. Used for the Director's style steps and as a fallback for the request.
+function resolveCaptionStyle(name,prompt){const T=window.ReplotreTemplateCatalog?.TEMPLATES||[];if(!T.length)return null;
+ const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').replace(/\b(captions?|subtitles?|styles?|theme|look|template|the|a|an|auto|add|use|make|it|with|please|glowing|glow)\b/g,m=>/^glow/.test(m)?m:' ').replace(/\s+/g,' ').trim();
+ const byMood=x=>{for(const [re,id] of CAPTION_MOODS)if(re.test(x))return T.find(t=>t.id===id)||null;return null};
+ const n=norm(name);if(n){let d=T.find(t=>t.id===String(name)||norm(t.name)===n||t.id===n.replace(/ /g,'-'));if(d)return d;
+  d=T.find(t=>{const tn=norm(t.name);return tn&&(tn.includes(n)||n.includes(tn))});if(d)return d;d=byMood(n);if(d)return d;
+  const toks=n.split(' ').filter(x=>x.length>2);let best=null,bs=0;for(const t of T){const hay=`${t.name} ${t.id} ${t.desc||''}`.toLowerCase();const sc=toks.filter(k=>hay.includes(k)).length;if(sc>bs){bs=sc;best=t}}if(best)return best}
+ const p=String(prompt||'').toLowerCase();if(!p)return null;for(const t of T)if(p.includes(t.name.toLowerCase()))return t;return /\b(captions?|subtitles?|style|look|vibe|theme|text)\b/.test(p)?byMood(p):null}
+// When nothing in a plan could be applied but the request names a caption look, apply that look straight away.
+function swapFromPrompt(prompt,label){if(!state.template?.elements?.some(e=>e.type==='captions'))return null;const d=resolveCaptionStyle('',prompt);if(!d||d.id===state.template.id)return null;
+ checkpoint(label);const sq=state.histSeq;window.ReplotreTemplates?.swapStyle?.(d.id,{quiet:true});if(state.histSeq>sq){state.history.splice(-1,1);state.historyLabels?.splice(-1,1);state.histSeq=sq;updateHistoryButtons()}
+ if(state.template?.id!==d.id)return null;queueSave();refreshAll();return d}
+// a few styles worth trying, from the words of a request that couldn't be applied
+function styleSuggestions(prompt){const T=window.ReplotreTemplateCatalog?.TEMPLATES||[],toks=String(prompt||'').toLowerCase().split(/[^a-z]+/).filter(x=>x.length>3);
+ const sc=T.map(t=>[t,toks.filter(k=>`${t.name} ${t.desc||''}`.toLowerCase().includes(k)).length]).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]).map(([t])=>`Use ${t.name} captions`);
+ return [...new Set([...sc,'Make the captions bigger','Use Neon Night captions','Move the captions to the top'])].slice(0,3)}
 function captionMood(p){if(!/\b(style|vibe|look|feel|aesthetic|mood|theme|tone|captions?|subtitles?)\b/.test(p))return null;for(const [re,id] of CAPTION_MOODS)if(re.test(p))return id;return null}
 function templateCaptionEdit(prompt){const tpl=state.template,el=tpl?.elements?.find(e=>e.type==='captions');if(!el)return false;const p=prompt.toLowerCase();
  // naming a caption style ("switch to Crimson Pop") is a caption request even without the word captions
@@ -1897,7 +1917,7 @@ async function sendPrompt(message,direct=null){
    const asked=(plan.operations||[]).length,lead=given?.reviewed?`Applied ${asked} step${asked===1?'':'s'} of your plan.`:said,text=(lead+(facts?` ${facts}`:'')).trim()+(skipped?` Skipped: ${skipped.what.replace(/\.$/,'')}. ${skipped.why}`:'')+creditNote();
    state.messages.push(done.length?{role:'agent',text:`${text}${/undo/i.test(text)?'':' Say “undo” to go back.'}`,ops:done,...(undo||{}),suggest:plan.suggestions?.length?plan.suggestions:undefined}
     :asked&&facts?{role:'agent',text:facts+creditNote(),info:true}
-    :asked?{role:'agent',text:'I couldn’t apply that to this timeline. Try selecting the clip or text you mean.',error:true}
+    :asked?(()=>{const d=swapFromPrompt(prompt,label);return d?{role:'agent',text:`Switched your captions to ${d.name}, keeping every word and its timing.${creditNote()} Say “undo” to go back.`,ops:[{type:'style_captions',summary:`Swapped to ${d.name}`}],undoLen:state.history.length,undoSeq:state.histSeq}:{role:'agent',text:'I couldn’t apply that here. Pick a clip or a text layer first, or try one of these:',error:true,suggest:styleSuggestions(prompt)}})()
     :{role:'agent',text,suggest:plan.suggestions?.length?plan.suggestions:undefined,info:true});
    if(plan.style)state.messages.at(-1).style=plan.style;
    if(plan.credits?.big&&!given)state.messages.at(-1).cost={n:plan.credits.charged,s:plan.credits.seconds};
