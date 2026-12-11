@@ -1155,7 +1155,7 @@ function executeOps(ops){let count=0,lastIns=null;for(const op of ops){try{if(!o
    case 'add_scene':{const tpl=state.template;if(!tpl?.theme)break;const next=JSON.parse(JSON.stringify(tpl)),n=op.items?.length||0;
     const el={id:uid('el'),type:'scene',kind:op.kind,theme:tpl.theme.id,start:op.start,duration:op.duration,text:op.text||'',sub:op.sub||'',items:op.items||[],emphasis:[],edited:true};
     if(op.kind==='list'&&n)el.beats=op.items.map((_,i)=>+(.6+i*Math.max(.35,(op.duration-1.2)/Math.max(1,n))).toFixed(3));
-    if(op.kind==='emph'&&op.text)el.emphasis=[op.text.toLowerCase()];if(op.kind==='hero'){el.behind=true;el.text=String(op.text||'').toUpperCase().split(/\s+/).slice(0,2).join(' ')}
+    if(op.kind==='emph'&&op.text)el.emphasis=[op.text.toLowerCase()];if(op.kind==='hero'){el.behind=true;el.anim=tpl.elements.filter(x=>x.kind==='hero').length%3;el.text=String(op.text||'').toUpperCase().split(/\s+/).slice(0,2).join(' ')}
     next.elements.push(el);state.template=window.ReplotreTemplateCatalog?.sanitize(next)||next;window.ReplotreTemplates?.invalidate?.();window.ReplotreTemplates?.rerender?.();count++;break}
    case 'edit_scene':{const next=JSON.parse(JSON.stringify(state.template||{elements:[]})),sc=next.elements.filter(e=>e.type==='scene'),e=sc[op.scene];if(!e)break;const D=totalDuration();
     if(op.start!=null)e.start=Math.min(op.start,Math.max(0,D-.3));if(op.duration!=null)e.duration=op.duration;e.duration=Math.max(.3,Math.min(e.duration,D-e.start));

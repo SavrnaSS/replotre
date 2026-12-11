@@ -156,3 +156,13 @@ test('Lavender Editorial hero word: the name the speaker introduces, once, behin
  assert.ok(!scenes('There are three things that grew my channel. First, post every single day. Second, reply to every comment.').some(e=>e.kind==='hero'),'no name, no hero');
  const s=Catalog.sanitize(Catalog.build('lavender-editorial',{duration:12,words:'this tool called Notion changed my life'.split(' ').map((w,i)=>({w,t:1+i*.4,d:.3}))}));assert.equal(s.elements.find(e=>e.kind==='hero').behind,true);
 });
+
+test('hero words: 1-3 by length, spaced out, each with its own entrance',()=>{
+ const mk=(text,step=.36)=>text.split(' ').map((w,i)=>({w,t:+(.3+i*step).toFixed(2),d:step*.85}));
+ const heroes=text=>{const W=mk(text);return Catalog.sanitize(Catalog.build('lavender-editorial',{duration:W.at(-1).t+1,words:W})).elements.filter(e=>e.kind==='hero').sort((a,b)=>a.start-b.start)};
+ const long='I made 50,000 rupees last month from brand deals. Most creators never ask for money. The secret is a simple pitch email. I send it to ten brands every week. Within a month three of them replied with paid offers. Start today and you will see results. Here is the pitch I use. I tell them who I am, what my audience looks like and what I can make for them. Then I attach two reels that performed well and a simple price. That is it, no media kit needed.';
+ const h=heroes(long);assert.ok(h.length>=2&&h.length<=3,'long video gets 2-3');assert.deepEqual(h.map(e=>e.anim),h.map((_,i)=>i%3));
+ for(let i=1;i<h.length;i++)assert.ok(h[i].start-h[i-1].start>=3.8,'spaced out');
+ assert.ok(h.every(e=>e.behind===true));
+ assert.ok(heroes('Aaj main ek app ke baare mein bataungi jiska naam hai Notion. Ye sab organize karta hai.').length<=1,'short video gets one');
+});

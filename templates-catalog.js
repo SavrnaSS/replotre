@@ -41,7 +41,9 @@ const THEME_RECIPES={
    rows:{noun:/^(mistakes|errors|problems|myths|tips|hacks|tricks|lessons|reasons|ideas|galtiyan|galtiyaan|problems|tarike)$/i,dur:1.9},
    path:{cue:/^(distribution|delivery|deliver|shipping|ship|journey|reach|funnel|pipeline|flow|sales|products?|customers?|audience|traffic)$/i,dur:1.8},
    // hero word: a name the speaker introduces ("a platform called Relancer", "iska naam X hai"), huge and behind them
-   hero:{cue:/^(called|named|introducing|introduce|meet|presenting|naam|brand|app|tool|platform|website|channel)$/i,skip:/^(is|hai|ka|ki|ke|the|a|an|my|our|this|it|its|it's|ye|yeh|h)$/i,dur:2.6},
+   hero:{cue:/^(called|named|introducing|introduce|meet|presenting|naam|brand|app|tool|platform|website|channel)$/i,skip:/^(is|hai|ka|ki|ke|the|a|an|my|our|this|it|its|it's|ye|yeh|h)$/i,dur:2.6,extra:2.3,
+    // words worth a hero moment when no name is introduced: money, numbers, big outcomes (English + Hinglish)
+    power:/^(free|paid|money|paisa|paise|kamai|earn|earning|earnings|income|salary|secret|viral|million|millions|lakh|lakhs|crore|crores|growth|results?|followers|views|brands?|gigs?|deals?|hack|mistakes?|never|everything|opportunit(?:y|ies)|success|profit|sales|clients|famous|creators?)$/i},
    title:{lead:/^(welcome|this|that|thats|that's|it's|its|is|called|to|of|into|was|so|and|do|ye|yeh|hai|ko|ka|ki|bas)$/i,window:5.5}
   }}
 };
@@ -164,11 +166,11 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
  const GAP=.9,room=(a,b)=>busy.every(([x,y],k)=>k===0?a>=y:b+GAP<=x||a>=y+GAP),isContent=w=>{const c=cleanW(w);return c.length>=3&&!STOP.has(c)};
  const raw=w=>String(w||'').replace(/[.,!?;:]+$/,''),ends=w=>/[.,!?;:]$/.test(w||''),cap1=x=>x?x.charAt(0).toUpperCase()+x.slice(1):x;
  const itemAt=(k,max=4)=>{const out=[];for(let j=k;j<W.length&&out.length<max;j++){const c=cleanW(W[j].w);if(!out.length&&(STOP.has(c)||c.length<2))continue;if(S.list.ordinal.test(c)&&out.length)break;out.push(raw(W[j].w));if(ends(W[j].w))break}while(out.length>1&&STOP.has(cleanW(out.at(-1))))out.pop();return out.join(' ')};
- // ---- hero word behind the speaker: the name they introduce; one per video ----
+ // ---- hero words behind the speaker: first the name they introduce, more later (1-3 by length) ----
  {const NAMEY=w=>{const r=raw(w);return r.length>=4&&/^[A-Z][a-z0-9]+[A-Za-z0-9]*$/.test(r)&&!STOP.has(cleanW(w))&&!S.action.player.test(cleanW(w))&&!S.action.search.test(cleanW(w))};
   let hi=-1;for(let i=0;i<W.length-1&&hi<0;i++){if(!S.hero.cue.test(cleanW(W[i].w))||ends(W[i].w))continue;for(let k=i+1;k<=i+3&&k<W.length;k++){const c=cleanW(W[k].w);if(S.hero.skip.test(c))continue;if(c.length>=3&&!STOP.has(c)&&(NAMEY(W[k].w)||/^(called|named|naam|introducing|meet|presenting)$/.test(cleanW(W[i].w))))hi=k;break}}
   if(hi<0)for(let i=1;i<W.length;i++)if(!ends(W[i-1].w)&&NAMEY(W[i].w)&&W[i].t>S.intro.dur+.3){hi=i;break}
-  if(hi>=0){const a=Math.max(S.intro.dur+.1,W[hi].t-.2),b=Math.min(D-.2,a+S.hero.dur);if(b-a>=1.4&&room(a,b)){out.push(el('scene',a,b-a,{kind:'hero',theme:id,text:raw(W[hi].w).toUpperCase(),behind:true}));busy.push([a,b])}}}
+  if(hi>=0){const a=Math.max(S.intro.dur+.1,W[hi].t-.2),b=Math.min(D-.2,a+S.hero.dur);if(b-a>=1.4&&room(a,b)){out.push(el('scene',a,b-a,{kind:'hero',theme:id,text:raw(W[hi].w).toUpperCase(),behind:true,anim:0}));busy.push([a,b])}}}
  let items=[];
  // ordinal lists: "first … second … third …" (2+ in order, within 40 s)
  {const marks=[];for(let i=0;i<W.length;i++){const c=cleanW(W[i].w);if(S.list.ordinal.test(c)&&!(c==='first'&&/^(the|my|your|a)$/.test(cleanW(W[i-1]?.w))))marks.push(i)}
@@ -214,6 +216,19 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
  // the line-and-dot cue on a time/progress/quantity word in the first part of the video
  for(let i=0;i<W.length;i++){const w=cleanW(W[i].w),t=W[i].t;if(!S.line.cue.test(w)||t>D*S.line.maxShare||t<.4)continue;const a=Math.max(S.intro.dur,t-.9),next=Math.min(...busy.map(([x])=>x).filter(x=>x>a),D),b=Math.min(D,t+.6,next-.05);if(b-a<.8||!free(a,b))continue;
   out.push(el('scene',a,b-a,{kind:'line',theme:id,emphasis:[w]}));busy.push([a,b]);break}
+ // ---- more hero words, in whatever room the other scenes left: names, numbers/money, power words ----
+ {const max=D<14?1:D<32?2:3,heroes=()=>out.filter(e=>e.kind==='hero'),spacing=Math.max(3.8,D/(max+1)*.55);
+  const cands=[];for(let i=1;i<W.length;i++){const r=raw(W[i].w),c=cleanW(W[i].w),t=W[i].t;if(t<S.intro.dur+.4||t>D-S.hero.extra-.2)continue;
+   const num=/^[₹$€£]?\d[\d,.]*(?:k|K|m|M|x|X|%|\+)?$/.test(r)&&r.replace(/[^\d]/g,'').length>=2;
+   const name=r.length>=4&&r.length<=12&&/^[A-Z][a-z0-9]+[A-Za-z0-9]*$/.test(r)&&!ends(W[i-1].w)&&!STOP.has(c);
+   const power=S.hero.power.test(c)&&c.length>=4;if(!num&&!name&&!power)continue;
+   // stronger when the speaker lands on it (end of a phrase) and when it is longer / a number
+   cands.push({i,t,text:(num?r:r.toUpperCase()).slice(0,12),score:(num?3.2:name?3:2)+(ends(W[i].w)?.6:0)+Math.min(.6,c.length/20)})}
+  cands.sort((a,b)=>b.score-a.score||a.t-b.t);
+  for(const k of cands){const hs=heroes();if(hs.length>=max)break;if(hs.some(h=>h.text===k.text||Math.abs(h.start-k.t)<spacing))continue;
+   const a=Math.max(S.intro.dur+.1,k.t-.2),b=Math.min(D-.2,a+S.hero.extra);if(b-a<1.4||!room(a,b))continue;
+   out.push(el('scene',a,b-a,{kind:'hero',theme:id,text:k.text,behind:true,anim:0}));busy.push([a,b])}
+  heroes().sort((x,y)=>x.start-y.start).forEach((h,n)=>h.anim=n%3)}
  return out}
 
 /** Every template is one caption track over the whole timeline, styled by the template; emphasis = the clip's key words. */
@@ -239,7 +254,7 @@ function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.i
  if(Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3)out.scale=round(Math.min(1.8,Math.max(.6,e.scale)));
  if(typeof e.font==='string'&&FONTS.includes(e.font))out.font=e.font;
  if(out.type==='captions'&&e.off===true)out.off=true;
- if(out.type==='scene'){if(!SCENE_KINDS.includes(e.kind))return null;out.kind=e.kind;out.theme=THEME_RECIPES[e.theme]?e.theme:'lavender-editorial';if(e.off===true)out.off=true;if(e.edited===true)out.edited=true}
+ if(out.type==='scene'){if(!SCENE_KINDS.includes(e.kind))return null;out.kind=e.kind;out.theme=THEME_RECIPES[e.theme]?e.theme:'lavender-editorial';if(e.off===true)out.off=true;if(e.edited===true)out.edited=true;if(e.kind==='hero'){out.behind=e.behind!==false;out.anim=[0,1,2].includes(e.anim)?e.anim:0}}
  if(out.type==='keyword'&&out.items.length){const strong=out.items.filter(x=>{const w=String(x).toLowerCase().replace(/[^a-z0-9'’-]/g,'');return w.length>=3&&!STOP.has(w)});if(strong.length)out.items=strong}
  if(Array.isArray(e.beats))out.beats=e.beats.filter(t=>typeof t==='number'&&Number.isFinite(t)&&t>=0&&t<=3600).slice(0,200).map(round);
  if(Array.isArray(e.words))out.words=e.words.filter(w=>Array.isArray(w)&&(w.length===3||w.length===4)&&typeof w[1]==='number'&&typeof w[2]==='number'&&Number.isFinite(w[1])&&Number.isFinite(w[2])).slice(0,600).map(w=>{const o=[str(w[0],40),round(Math.max(0,w[1])),round(num(w[2],.02,10,.3))];if(w[3]===1)o.push(1);return o});// a 4th value of 1 marks the last word of a line the user edited
