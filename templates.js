@@ -383,48 +383,61 @@ function paperBg(c,P,w,h,a,dark){if(a<=0)return;c.save();c.globalAlpha=a;c.fillS
 function presenterCard(c,info,f,w){if(f.rect.h<2)return;c.save();c.shadowColor='rgba(40,20,90,.28)';c.shadowBlur=w*.05;c.shadowOffsetY=w*.015;c.fillStyle='#fff';rr(c,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad);c.fill();c.restore();drawPresenter(c,info,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad)}
 let heroShine=null;
 function drawScene2(c,e,t,info,P){const {w,h}=info,D=e.duration;
- if(e.kind==='hero'){// one huge word behind the speaker; three entrances (rise+sweep, tracking-in+shine, mask-up+echoes), a slow push-in, a staggered exit
+ if(e.kind==='hero'){// one huge word behind the speaker, in the theme's look: lilac glow, white-to-lilac letters on a violet offset,
+  // the line-and-dot label above; three entrances and three matching exits, a slow push-in and a gentle float while it holds
   const word=String(e.text||'').toUpperCase().trim();if(!word)return;const behind=!!info.behindPass,anim=[0,1,2].includes(e.anim)?e.anim:0;
-  const xo=clamp((t-(D-.42))/.42);if(xo>=1)return;
-  const land=w>h*.9;// landscape / square: the word may be taller, it has more width to fill
-  let fs=w*.3;c.save();c.font=font('sans',fs,{weight:900});fs=Math.min(fs*(w*(behind?1.04:.9))/Math.max(1,c.measureText(word).width),h*(behind?(land?.3:.2):.11));c.font=font('sans',fs,{weight:900});
+  const XD=.5,xo=clamp((t-(D-XD))/XD);if(xo>=1)return;const xe=ease(xo);
+  const land=w>h*.9;
+  let fs=w*.3;c.save();c.font=font('sans',fs,{weight:900});fs=Math.min(fs*(w*(behind?.92:.86))/Math.max(1,c.measureText(word).width),h*(behind?(land?.28:.19):.11));c.font=font('sans',fs,{weight:900});
   const chars=[...word],ws=chars.map(ch=>c.measureText(ch).width),track=-fs*.02,total=ws.reduce((n,x)=>n+x,0)+track*(chars.length-1),n=chars.length;
-  const cy=behind&&info.headY!=null?clamp(info.headY+fs*.5,h*.12+fs*.5,h*.42):behind?h*.24:h*.08+fs*.55;
-  const push=1+.045*ease(clamp(t/D)),sc=push*(1+xo*.04);
-  c.globalAlpha*=behind?1:.92;c.translate(w/2,cy);c.scale(sc,sc);c.translate(-w/2,-cy);c.textBaseline='middle';c.textAlign='left';c.lineJoin='round';
-  // per-letter layout; tracking-in starts wide and closes up
-  const spread=anim===1?(1-ease(clamp(t/.7)))*fs*.55:0,tot=total+spread*(n-1),x0=w/2-tot/2,pos=[];let x=x0;for(let i=0;i<n;i++){pos.push(x);x+=ws[i]+track+spread}
-  // exit: letters lift and fade left to right
-  const outK=i=>clamp(xo*1.6-i/n*.6),lift=i=>-outK(i)*fs*.4,alphaOut=i=>1-outK(i);
-  const grad=()=>{const g=c.createLinearGradient(0,cy-fs*.5,0,cy+fs*.5);g.addColorStop(0,'#ffffff');g.addColorStop(1,P.lilac);return g};
+  const cy=behind&&info.headY!=null?clamp(info.headY+fs*.5,h*.14+fs*.5,h*.42):behind?h*.25:h*.09+fs*.55;
+  const sc=1+.045*ease(clamp(t/D))+(anim===1?xe*.06:0);
+  c.translate(w/2,cy);c.scale(sc,sc);c.translate(-w/2,-cy);c.textBaseline='middle';c.textAlign='left';c.lineJoin='round';
+  // letter positions: tracking closes in (style 2) and opens out again on its exit
+  const spread=anim===1?((1-ease(clamp(t/.7)))+xe*.8)*fs*.5:0,tot=total+spread*(n-1),x0=w/2-tot/2,pos=[];{let x=x0;for(let i=0;i<n;i++){pos.push(x);x+=ws[i]+track+spread}}
+  const hold=clamp(t/.9)*(1-xe),fl=i=>Math.sin(info.time*2.1+i*.7)*fs*.012*hold;// gentle float once it has landed
+  const fillG=c.createLinearGradient(0,cy-fs*.5,0,cy+fs*.5);fillG.addColorStop(0,'#ffffff');fillG.addColorStop(.55,'#f1ecff');fillG.addColorStop(1,P.lilac);
+  const off=fs*.034;
+  const letter=(ch,x,y,al)=>{if(al<=0)return;c.save();c.globalAlpha*=al;c.fillStyle=P.violetDeep||P.violet;c.fillText(ch,x+off,y+off);c.fillStyle=fillG;c.fillText(ch,x,y);c.restore()};
+  const enter=ease(clamp(t/.55)),vis=enter*(1-(anim===1?xe:0));
+  // lilac glow behind the word (the theme's wash, focused)
+  {const ga=.32*enter*(1-xe);if(ga>0){c.save();c.translate(w/2,cy);c.scale(1,(fs*1.1)/(tot*.62));const g=c.createRadialGradient(0,0,0,0,0,tot*.62);g.addColorStop(0,`rgba(201,184,255,${ga})`);g.addColorStop(.55,`rgba(139,92,246,${ga*.35})`);g.addColorStop(1,'rgba(139,92,246,0)');c.fillStyle=g;c.fillRect(-tot*.62,-tot*.62,tot*1.24,tot*1.24);c.restore()}}
   if(anim===0){
-   const wipe=ease(clamp((t-.3)/.55));
-   c.lineWidth=Math.max(1.5,fs*.03);c.strokeStyle='rgba(255,255,255,.95)';c.shadowColor='rgba(40,20,90,.35)';c.shadowBlur=fs*.06;
-   chars.forEach((ch,i)=>{const k=ease(clamp((t-i*.035)/.4));if(k<=0)return;c.save();c.globalAlpha*=k*alphaOut(i);c.strokeText(ch,pos[i],cy+(1-k)*fs*.35+lift(i));c.restore()});c.shadowBlur=0;
-   if(wipe>0){c.save();c.beginPath();c.rect(x0-fs*.1,cy-fs*1.5,(tot+fs*.2)*wipe,fs*3);c.clip();c.fillStyle=grad();
-    chars.forEach((ch,i)=>{const k=ease(clamp((t-i*.035)/.4));c.save();c.globalAlpha*=alphaOut(i);c.fillText(ch,pos[i],cy+(1-k)*fs*.35+lift(i));c.restore()});c.restore();
-    if(wipe<1){const ex=x0-fs*.1+(tot+fs*.2)*wipe;const eg=c.createLinearGradient(ex-fs*.25,0,ex,0);eg.addColorStop(0,'rgba(139,92,246,0)');eg.addColorStop(1,P.violet);c.save();c.fillStyle=eg;c.globalAlpha*=.55;c.fillRect(ex-fs*.25,cy-fs*.55,fs*.25,fs*1.1);c.restore()}}
+   // enter: outlines rise letter by letter, then the fill sweeps in behind a violet edge; exit: the fill sweeps off to the right, the outlines fade
+   const wipeIn=ease(clamp((t-.3)/.55)),wipeOut=xe,rise=i=>ease(clamp((t-i*.035)/.4));
+   c.lineWidth=Math.max(1.5,fs*.028);c.strokeStyle=P.lilac;
+   chars.forEach((ch,i)=>{const k=rise(i);if(k<=0)return;c.save();c.globalAlpha*=k*(1-clamp(xo*1.4-.4));c.strokeText(ch,pos[i],cy+(1-k)*fs*.35+fl(i));c.restore()});
+   if(wipeIn>0&&wipeOut<1){const L=x0-fs*.12,W2=tot+fs*.3;c.save();c.beginPath();c.rect(L+W2*wipeOut,cy-fs*1.5,W2*(wipeIn-wipeOut),fs*3);c.clip();
+    chars.forEach((ch,i)=>letter(ch,pos[i],cy+(1-rise(i))*fs*.35+fl(i),1));c.restore();
+    const edge=wipeIn<1?L+W2*wipeIn:wipeOut>0?L+W2*wipeOut:null;if(edge!=null){const eg=c.createLinearGradient(edge-fs*.28,0,edge,0);eg.addColorStop(0,'rgba(139,92,246,0)');eg.addColorStop(1,P.violet);c.save();c.fillStyle=eg;c.globalAlpha*=.6;c.fillRect(edge-fs*.28,cy-fs*.56,fs*.28,fs*1.12);c.restore()}}
   }else if(anim===1){
-   // letters fade/scale in from the centre outwards while the tracking closes, then a light band sweeps across
-   const mid=(n-1)/2;c.fillStyle=grad();c.shadowColor='rgba(40,20,90,.35)';c.shadowBlur=fs*.05;
-   chars.forEach((ch,i)=>{const k=ease(clamp((t-Math.abs(i-mid)*.05)/.45));if(k<=0)return;c.save();c.globalAlpha*=k*alphaOut(i);const cx=pos[i]+ws[i]/2,yy=cy+lift(i);c.translate(cx,yy);c.scale(.6+.4*k,.6+.4*k);c.fillText(ch,-ws[i]/2,0);c.restore()});c.shadowBlur=0;
-   const sh=clamp((t-.75)/.6);if(sh>0&&sh<1){// a light band that only lights the letters: glyphs as a mask on a reused offscreen canvas
+   // enter: letters scale in from the centre outwards as the tracking closes, then a light band passes; exit: tracking opens, letters fade
+   const mid=(n-1)/2,kin=i=>ease(clamp((t-Math.abs(i-mid)*.05)/.45));
+   chars.forEach((ch,i)=>{const k=kin(i);if(k<=0)return;const cx=pos[i]+ws[i]/2,s2=.6+.4*k;c.save();c.translate(cx,cy+fl(i));c.scale(s2,s2);letter(ch,-ws[i]/2,0,k*(1-clamp(xo*1.6-Math.abs(i-mid)/n)));c.restore()});
+   const sh=clamp((t-.75)/.6);if(sh>0&&sh<1){// the band only lights the letters: glyph mask on a reused offscreen canvas
     const m=heroShine||(heroShine=document.createElement('canvas'));if(m.width!==c.canvas.width||m.height!==c.canvas.height){m.width=c.canvas.width;m.height=c.canvas.height}
     const mc=m.getContext('2d'),T=c.getTransform(),bx=x0-fs+(tot+fs*2)*ease(sh);mc.setTransform(1,0,0,1,0,0);mc.globalCompositeOperation='source-over';mc.clearRect(0,0,m.width,m.height);
-    mc.setTransform(T);mc.font=c.font;mc.textBaseline='middle';mc.textAlign='left';mc.fillStyle='#fff';chars.forEach((ch,i)=>{const k=ease(clamp((t-Math.abs(i-mid)*.05)/.45));const cx=pos[i]+ws[i]/2;mc.save();mc.translate(cx,cy+lift(i));mc.scale(.6+.4*k,.6+.4*k);mc.fillText(ch,-ws[i]/2,0);mc.restore()});
-    mc.globalCompositeOperation='source-in';const bg=mc.createLinearGradient(bx-fs*.5,0,bx+fs*.5,0);bg.addColorStop(0,'rgba(255,255,255,0)');bg.addColorStop(.5,'rgba(255,255,255,.9)');bg.addColorStop(1,'rgba(255,255,255,0)');mc.fillStyle=bg;mc.fillRect(bx-fs*.5,cy-fs,fs,fs*2);
+    mc.setTransform(T);mc.font=c.font;mc.textBaseline='middle';mc.textAlign='left';mc.fillStyle='#fff';chars.forEach((ch,i)=>{const k=kin(i),cx=pos[i]+ws[i]/2;mc.save();mc.translate(cx,cy+fl(i));mc.scale(.6+.4*k,.6+.4*k);mc.fillText(ch,-ws[i]/2,0);mc.restore()});
+    mc.globalCompositeOperation='source-in';const bg=mc.createLinearGradient(bx-fs*.5,0,bx+fs*.5,0);bg.addColorStop(0,'rgba(255,255,255,0)');bg.addColorStop(.5,'rgba(255,255,255,.95)');bg.addColorStop(1,'rgba(255,255,255,0)');mc.fillStyle=bg;mc.fillRect(bx-fs*.5,cy-fs,fs,fs*2);
     c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(m,0,0);c.restore()}
   }else{
-   // the word slides up out of a mask line, trailed by two outline echoes that settle above it
-   const k=ease(clamp(t/.5)),base=cy+fs*.5,echo=ease(clamp((t-.25)/.6));
-   c.save();c.beginPath();c.rect(0,-h,w,base+fs*.08+h);c.clip();
+   // enter: the word slides up out of a violet line, trailed by two lilac outline echoes; exit: it sinks back into the line
+   const base=cy+fs*.5,echo=ease(clamp((t-.25)/.6))*(1-xe),up=i=>ease(clamp((t-i*.025)/.5))*(1-ease(clamp(xo*1.3-i/n*.3)));
+   c.save();c.beginPath();c.rect(-w,-h,w*3,base+fs*.08+h);c.clip();
    c.lineWidth=Math.max(1.2,fs*.022);
-   for(const [j,a] of [[2,.28],[1,.5]]){const dy=-j*fs*.42*echo;c.strokeStyle=`rgba(200,182,255,${a*echo})`;chars.forEach((ch,i)=>{c.save();c.globalAlpha*=alphaOut(i);c.strokeText(ch,pos[i],cy+dy+lift(i));c.restore()})}
-   c.fillStyle=grad();c.shadowColor='rgba(40,20,90,.35)';c.shadowBlur=fs*.05;
-   chars.forEach((ch,i)=>{const ki=ease(clamp((t-i*.025)/.5));c.save();c.globalAlpha*=alphaOut(i);c.fillText(ch,pos[i],cy+(1-ki)*fs*1.1+lift(i));c.restore()});c.restore();
-   // the mask line itself draws out and fades once the word is up
-   const ln=ease(clamp(t/.35))*(1-clamp((t-.7)/.4));if(ln>0){c.fillStyle=P.violet;c.globalAlpha*=ln;c.fillRect(w/2-tot/2*ease(clamp(t/.35)),base+fs*.06,tot*ease(clamp(t/.35)),Math.max(2,fs*.03))}
+   for(const [j,al] of [[2,.3],[1,.55]]){const dy=-j*fs*.42*echo;if(echo<=0)break;c.strokeStyle=P.lilac;c.save();c.globalAlpha*=al*echo;chars.forEach((ch,i)=>c.strokeText(ch,pos[i],cy+dy+fl(i)));c.restore()}
+   chars.forEach((ch,i)=>letter(ch,pos[i],cy+(1-up(i))*fs*1.15+fl(i),1));c.restore();
+   const lnIn=ease(clamp(t/.35)),ln=Math.max(lnIn*(1-clamp((t-.7)/.4)),xe>0?Math.sin(Math.PI*clamp(xo*1.1)):0);if(ln>0){c.save();c.fillStyle=P.violet;c.globalAlpha*=ln;c.fillRect(w/2-tot/2*lnIn,base+fs*.06,tot*lnIn,Math.max(2,fs*.03));c.restore()}
   }
+  // the theme's line-and-dot label above the word: a dot, the label, then a thin line that draws out to the word's edge
+  {const kin=ease(clamp((t-.35)/.5)),kout=ease(clamp(xo*1.5));const ka=kin*(1-kout);if(ka>0){
+   const ky=cy-fs*.66,dotR=Math.max(2.5,fs*.05),lab=String(e.sub||'').toUpperCase().trim(),ks=Math.max(10,fs*.17);
+   c.save();c.font=font('sans',ks,{weight:700});c.textBaseline='middle';c.textAlign='left';
+   const lx=x0+fs*.04,tx=lx+dotR*2.6,tw=lab?c.measureText(lab).width+ks*.03*lab.length:0,ls=tx+tw+(lab?ks*.7:0),le=x0+tot-fs*.04;
+   c.globalAlpha*=ka;c.fillStyle=P.violet;c.beginPath();c.arc(lx+dotR,ky,dotR*(.6+.4*kin),0,7);c.fill();
+   if(lab){c.fillStyle='#ffffff';let x=tx;for(const ch of lab){c.fillText(ch,x,ky);x+=c.measureText(ch).width+ks*.03}}
+   const lineK=ease(clamp((t-.55)/.6))*(1-kout);if(lineK>0&&le>ls){c.strokeStyle=P.lilac;c.lineWidth=Math.max(1,fs*.012);c.beginPath();c.moveTo(ls,ky);c.lineTo(ls+(le-ls)*lineK,ky);c.stroke();c.fillStyle=P.lilac;c.beginPath();c.arc(ls+(le-ls)*lineK,ky,Math.max(1.5,fs*.022),0,7);c.fill()}
+   c.restore()}}
   c.restore();return}
  if(e.kind==='list'){// footage on top, the list card below; each row arrives when it is said
   const f=coverFrame(t,D,{x:w*.07,y:h*.08,w:w*.86,h:h*.28},w,h);paperBg(c,P,w,h,f.paper);presenterCard(c,info,f,w);if(f.a<=0)return;
@@ -531,20 +544,22 @@ function tooHidden(e,cut,info){const key=`${templateRevision}:${e.id}:${e.start}
    part of the letters, the rest stays readable). Low fuel: the cutout is shrunk to a 48-px-wide probe (~4k pixels),
    read at most every half second of timeline time, and the result is eased so the text never jitters. */
 let probeCv=null;const headState=new Map();
+let lastPersonPeak=1;// share of the widest row the person covers in the last probe; 1 until we know better
 function probeHead(cut,info){
  const PW=48,PH=Math.max(24,Math.round(PW*info.h/info.w));if(!probeCv)probeCv=document.createElement('canvas');if(probeCv.width!==PW||probeCv.height!==PH){probeCv.width=PW;probeCv.height=PH}
  const p=probeCv.getContext('2d',{willReadFrequently:true});p.clearRect(0,0,PW,PH);p.drawImage(cut,0,0,PW,PH);let d;try{d=p.getImageData(0,0,PW,PH).data}catch{return null}
  const x0=Math.round(PW*.2),x1=Math.round(PW*.8),need=Math.max(4,Math.round((x1-x0)*.13));// head-wide, so a raised arm or hat brim doesn't count
  const tx0=Math.round(PW*.06),tx1=Math.round(PW*.94),rows=new Float32Array(PH);let top=null;// rows: share of the text's width the person covers
  for(let y=0;y<PH;y++){let n=0,m=0;for(let x=tx0;x<tx1;x++)if(d[(y*PW+x)*4+3]>140){m++;if(x>=x0&&x<x1)n++}rows[y]=m/(tx1-tx0);if(top==null&&n>=need)top=y/PH*info.h}
+ let peak=0;for(let y=0;y<PH;y++)if(rows[y]>peak)peak=rows[y];lastPersonPeak=peak;
  return top==null||top>=info.h*.72?null:{top,rows}}
 /** Share of a horizontal band [y0,y1] (canvas px) the person covers, from the last probe. */
 function bandCover(rows,y0,y1,h){const n=rows.length,a=Math.max(0,Math.floor(y0/h*n)),b=Math.min(n-1,Math.ceil(y1/h*n));let s=0,k=0;for(let i=a;i<=b;i++){s+=rows[i];k++}return k?s/k:0}
 function headY(cut,info){
  const key=info.srcKey?String(info.srcKey).split(':')[0].replace(/\d+$/,''):'clip',st=headState.get(key),t=info.time;
- if(!st||Math.abs(t-st.t)>.5){const p=probeHead(cut,info),target=p?p.top:null;const near=st&&Math.abs(t-st.t)<1.2&&st.y!=null&&target!=null;
-  const next={t,target,rows:p?p.rows:null,y:near?st.y:target};headState.set(key,next);if(headState.size>24)headState.delete(headState.keys().next().value)}
- const cur=headState.get(key);if(cur.target==null)return null;
+ if(!st||Math.abs(t-st.t)>.5||st.target==null&&st.seg!==Seg.version){const p=probeHead(cut,info),target=p?p.top:null;const near=st&&Math.abs(t-st.t)<1.2&&st.y!=null&&target!=null;
+  const next={t,target,rows:p?p.rows:null,y:near?st.y:target,seg:Seg.version,peak:lastPersonPeak};headState.set(key,next);if(headState.size>24)headState.delete(headState.keys().next().value)}
+ const cur=headState.get(key);info.personPeak=cur.peak;if(cur.target==null)return null;
  cur.y=(info.playing||info.exporting)&&cur.y!=null?cur.y+(cur.target-cur.y)*.2:cur.target;return {y:cur.y,rows:cur.rows}}
 /* Where big text goes: tucked behind the head when the letters stay readable there (the person covers at most about a
    third of the text band), otherwise in front at chest height so the face stays clear. Decided once per element and
@@ -570,10 +585,10 @@ function drawUnder(c,info){
  drawLeak(c,s,w,h,info.time);drawFlicker(c,s,w,h,info.time);
  const cut=depth?subjectCutout(info,mask):null;
  // Occlusion-aware depth: text behind the person only stays behind while it can still be read.
- const big=depth?els.filter(e=>e.behind&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero')):[],head=big.length?headY(cut,info):null;
+ info.personPeak=null;const big=depth?els.filter(e=>e.behind&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero')):[],head=big.length?headY(cut,info):null;
  const mode=e=>head?depthMode(e,head,info):null;
  // a hero word only plays while a person is on screen: on a cut to a screen recording or b-roll it steps aside
- const noPerson=e=>e.kind==='hero'&&depth&&!head;
+ const noPerson=e=>e.kind==='hero'&&depth&&!head&&info.personPeak!=null&&info.personPeak<.04;
  const behind=depth?els.filter(e=>e.behind&&(BEHIND_OK.has(e.type)||e.type==='scene'&&e.kind==='hero'&&!e.off)&&((e.type!=='headline'&&e.type!=='keyword')||(head?mode(e)==='behind':!tooHidden(e,cut,info)))):[];
  for(const e of behind){info.headY=head&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero')?head.y:null;info.behindPass=true;R[e.type]?.(c,e,info.time-e.start,info)}info.headY=null;info.behindPass=false;
  if(depth&&(behind.length||s.backdrop>.01)){c.save();c.globalAlpha=clamp(1-(info.fade||0));c.drawImage(cut,0,0);c.restore()}
@@ -673,7 +688,7 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
   ${e.type==='captions'&&!e.words?.length?`<p class="tpl-el-note">Captions appear once the clip is transcribed (Insights → Transcribe) or a script is added. Then re-apply the template.</p>`:''}
   ${e.type==='scene'||e.type==='captions'?`<label class="tpl-el-check"><input type="checkbox" ${e.off?'':'checked'} data-tpl-el="show" data-index="${i}"> ${e.type==='captions'?'Show captions':'Show this scene'}</label>`:''}
   ${hasText&&e.type!=='captions'&&!(e.type==='scene'&&!SCENE_TEXT.has(e.kind))?`<label>${e.type==='scene'&&e.kind==='list'?'Heading':e.type==='scene'&&e.kind==='title'?'Title (both layers)':'Text'}<input type="text" maxlength="160" value="${esc(e.text)}" data-tpl-el="text" data-index="${i}"></label>`:''}
-  ${['headline','keyword','glassCard','phoneCard','lowerThird','quote','counter','dateStamp'].includes(e.type)||(e.type==='scene'&&SCENE_SUB.has(e.kind))?`<label>${e.type==='scene'?(e.kind==='question'?'Answer line':e.kind==='emph'?'Line above':'Follow-up line'):'Small line'}<input type="text" maxlength="90" value="${esc(e.sub)}" data-tpl-el="sub" data-index="${i}"></label>`:''}
+  ${['headline','keyword','glassCard','phoneCard','lowerThird','quote','counter','dateStamp'].includes(e.type)||(e.type==='scene'&&SCENE_SUB.has(e.kind))?`<label>${e.type==='scene'?(e.kind==='question'?'Answer line':e.kind==='emph'||e.kind==='hero'?'Line above':'Follow-up line'):'Small line'}<input type="text" maxlength="90" value="${esc(e.sub)}" data-tpl-el="sub" data-index="${i}"></label>`:''}
   ${hasItems?`<label>Items <small>comma separated</small><input type="text" value="${esc(e.items.join(', '))}" data-tpl-el="items" data-index="${i}"></label>`:''}
   ${['headline','captions'].includes(e.type)||(e.type==='scene'&&['player','search','statement'].includes(e.kind))?`<label>Accent words<input type="text" value="${esc(e.emphasis.join(', '))}" data-tpl-el="emphasis" data-index="${i}"></label>`:''}
   ${e.type==='counter'?`<label>Count to<input type="number" value="${e.value}" data-tpl-el="value" data-index="${i}"></label>`:''}
@@ -717,7 +732,7 @@ function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role
 /* ---------- Detail sheet: big preview, what's inside, apply ---------- */
 const VARIANT_LABEL={pill:'Key-word highlight',pillword:'Word-by-word highlight',box:'Box',karaoke:'Karaoke',minimal:'Minimal',outline:'Outline'};
 const SCENE_LABEL={hero:'Hero word',intro:'Opening sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
-const SCENE_TEXT=new Set(['hero','player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question']),SCENE_ITEMS=new Set(['list','carry','rows']);
+const SCENE_TEXT=new Set(['hero','player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question','hero']),SCENE_ITEMS=new Set(['list','carry','rows']);
 const ELEMENT_LABEL={scene:'Scene',headline:'Kinetic headline',keyword:'Beat keyword',glassCard:'Frosted card',phoneCard:'Phone card',captions:'Captions',steps:'Progress steps',counter:'Counter',chips:'Tag chips',streaks:'Light streaks',lowerThird:'Lower third',cta:'Call to action',badge:'Badge',flash:'Beat flash',quote:'Pull quote',dateStamp:'Date stamp'};
 const EL_ICON={scene:'sparkles',headline:'type',keyword:'zap',glassCard:'layout',phoneCard:'monitor-play',captions:'captions',steps:'sliders-horizontal',counter:'grid',chips:'link',streaks:'sparkles',lowerThird:'overlay',cta:'mouse-pointer-2',badge:'plus',flash:'zap',quote:'pencil',dateStamp:'film'};
 /* Detail sheet: plain-language traits of the design, and a live "Try it" (your words, colour, typeface on the swatch). */

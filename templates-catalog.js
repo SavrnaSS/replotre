@@ -167,10 +167,11 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
  const raw=w=>String(w||'').replace(/[.,!?;:]+$/,''),ends=w=>/[.,!?;:]$/.test(w||''),cap1=x=>x?x.charAt(0).toUpperCase()+x.slice(1):x;
  const itemAt=(k,max=4)=>{const out=[];for(let j=k;j<W.length&&out.length<max;j++){const c=cleanW(W[j].w);if(!out.length&&(STOP.has(c)||c.length<2))continue;if(S.list.ordinal.test(c)&&out.length)break;out.push(raw(W[j].w));if(ends(W[j].w))break}while(out.length>1&&STOP.has(cleanW(out.at(-1))))out.pop();return out.join(' ')};
  // ---- hero words behind the speaker: first the name they introduce, more later (1-3 by length) ----
+ const heroKicker=k=>{for(let j=k-1;j>=Math.max(0,k-4);j--){const c=cleanW(W[j].w);if(/^(platform|app|tool|website|site|brand|channel|startup|company|course|community|product|software|extension|page)$/.test(c))return ('the '+c).toUpperCase();if(ends(W[j].w))break}return ''};
  {const NAMEY=w=>{const r=raw(w);return r.length>=4&&/^[A-Z][a-z0-9]+[A-Za-z0-9]*$/.test(r)&&!STOP.has(cleanW(w))&&!S.action.player.test(cleanW(w))&&!S.action.search.test(cleanW(w))};
   let hi=-1;for(let i=0;i<W.length-1&&hi<0;i++){if(!S.hero.cue.test(cleanW(W[i].w))||ends(W[i].w))continue;for(let k=i+1;k<=i+3&&k<W.length;k++){const c=cleanW(W[k].w);if(S.hero.skip.test(c))continue;if(c.length>=3&&!STOP.has(c)&&(NAMEY(W[k].w)||/^(called|named|naam|introducing|meet|presenting)$/.test(cleanW(W[i].w))))hi=k;break}}
   if(hi<0)for(let i=1;i<W.length;i++)if(!ends(W[i-1].w)&&NAMEY(W[i].w)&&W[i].t>S.intro.dur+.3){hi=i;break}
-  if(hi>=0){const a=Math.max(S.intro.dur+.1,W[hi].t-.2),b=Math.min(D-.2,a+S.hero.dur);if(b-a>=1.4&&room(a,b)){out.push(el('scene',a,b-a,{kind:'hero',theme:id,text:raw(W[hi].w).toUpperCase(),behind:true,anim:0}));busy.push([a,b])}}}
+  if(hi>=0){const a=Math.max(S.intro.dur+.1,W[hi].t-.2),b=Math.min(D-.2,a+S.hero.dur);if(b-a>=1.4&&room(a,b)){out.push(el('scene',a,b-a,{kind:'hero',theme:id,text:raw(W[hi].w).toUpperCase(),behind:true,anim:0,sub:heroKicker(hi)}));busy.push([a,b])}}}
  let items=[];
  // ordinal lists: "first … second … third …" (2+ in order, within 40 s)
  {const marks=[];for(let i=0;i<W.length;i++){const c=cleanW(W[i].w);if(S.list.ordinal.test(c)&&!(c==='first'&&/^(the|my|your|a)$/.test(cleanW(W[i-1]?.w))))marks.push(i)}
