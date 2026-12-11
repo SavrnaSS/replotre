@@ -7,7 +7,7 @@
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
 const ELEMENT_TYPES=['captions','scene'];
 // Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
-const SCENE_KINDS=['gnumber','gcards','gflare','ptitle','pcollage','pintro','pend','pstamp','pnote','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
+const SCENE_KINDS=['gfollow','gzoom','gnumber','gcards','gflare','ptitle','pcollage','pintro','pend','pstamp','pnote','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -383,6 +383,14 @@ function bindGlow(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[],D
  // 3. orange flares on the big words (they sit over everything and need no room)
  {let n=0,last=-99;for(let i=0;i<W.length&&n<S.flare.max;i++){if(!S.flare.power.test(cleanW(W[i].w))||W[i].t<1.5||W[i].t-last<6||W[i].t>D-1)continue;if(out.some(e=>e.kind==='gcards'&&W[i].t>e.start-.3&&W[i].t<e.start+e.duration+.3))continue;
    out.push(el('scene',Math.max(0,W[i].t-.1),S.flare.dur,{kind:'gflare',theme:id}));last=W[i].t;n++}}
+ // 5. a follow card when the speaker asks for it ("follow me", "subscribe", "comment below", "link in bio")
+ {let n=0,last=-99;for(let i=0;i<W.length&&n<(D>40?2:1);i++){const c=cleanW(W[i].w);if(!/^(follow|subscribe|subscribed|comment|bio|share|save)$/.test(c)||W[i].t-last<15)continue;
+   let st=i;while(st>0&&i-st<5&&!ends(W[st-1].w))st--;const sub=W.slice(st,Math.min(W.length,i+3)).map(x=>raw(x.w)).join(' '),a=Math.max(0,W[i].t-.35),b=Math.min(D,a+2.8);
+   if(b-a>=2&&room(a,b,.1)){out.push(el('scene',a,b-a,{kind:'gfollow',theme:id,text:/subscrib/.test(c)?'Subscribe for more':/comment/.test(c)?'Tell me in the comments':/bio/.test(c)?'Link in bio':'Follow for more',sub}));take(a,b);n++;last=W[i].t}}}
+ // 4. jump-cut punch-ins: every other sentence cuts to a closer framing (alternating a little closer and closer still), as a fast edit does
+ {const sents=[];let st=0;for(let i=0;i<W.length;i++){if(ends(W[i].w)||i===W.length-1){sents.push([W[st].t,W[i].t+W[i].d]);st=i+1}}
+  sents.forEach(([a,b],i)=>{if(i%2===0)return;const next=sents[i+1]?sents[i+1][0]:D,A=Math.max(0,a-.06),B=Math.min(D,next-.06);if(B-A<1)return;
+   out.push(el('scene',A,B-A,{kind:'gzoom',theme:id,value:i%4===1?1.14:1.22}))})}
  return out}
 
 /* ---------- Validation ---------- */

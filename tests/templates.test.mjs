@@ -237,7 +237,7 @@ test('Glow List: numbered points, glow cards and flares come from the speaker’
  assert.deepEqual(of('gnumber').map(e=>[e.sub,e.text]),[['#1','communication'],['#2','negotiation']]);
  assert.ok(of('gcards').length>=1&&of('gcards')[0].items.length>=2,'a glow card lists what is said after a point');
  assert.ok(of('gflare').length>=1,'a flare on a big word');
- const main=sc.filter(e=>e.kind!=='gflare').sort((a,b)=>a.start-b.start);for(let i=1;i<main.length;i++)assert.ok(main[i].start>=main[i-1].start+main[i-1].duration-1e-6,`${main[i-1].kind} overlaps ${main[i].kind}`);
+ assert.ok(of('gzoom').length>=1,'jump-cut punch-ins');const main=sc.filter(e=>e.kind!=='gflare'&&e.kind!=='gzoom').sort((a,b)=>a.start-b.start);for(let i=1;i<main.length;i++)assert.ok(main[i].start>=main[i-1].start+main[i-1].duration-1e-6,`${main[i-1].kind} overlaps ${main[i].kind}`);
  // "first" on its own is not a list
  let u=.3;const lone='At first I did not know what to do with my channel at all.'.split(' ').map(w=>{const o={w,t:+u.toFixed(2),d:.26};u+=.29;return o});
  assert.equal(Catalog.build('glow-list',{duration:u+1,words:lone}).elements.filter(e=>e.kind==='gnumber').length,0);

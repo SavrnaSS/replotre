@@ -289,27 +289,36 @@ function labelCaption(c,e,g,info){const {w,h}=info,s=info.template.style,t=info.
 const GLOW_WEAK=/^(someone|something|anyone|anything|people|thing|things|really|actually|because|about|their|there|these|those|would|could|should|being|going|doing|agar|aapne|aapko|aapki|aapka|apne|apni|unke|jaise|kaise|kyunki|lekin|matlab|wala|wali|hota|hoti|karna|karte|sakti|sakta|raha|rahi)$/;
 function glowCaption(c,e,g,info){const {w,h}=info,t=info.time,settle=!info.playing&&!info.exporting,els=info.template.elements;
  if(els.some(x=>(x.kind==='gnumber'||x.kind==='gcards')&&!x.off&&t>=x.start-.02&&t<x.start+x.duration))return;
- const W=g.words.filter(x=>String(x[0]).trim());if(!W.length)return;const endT=W.at(-1)[1]+W.at(-1)[2],outK=settle?0:clamp((t-endT-.06)/.14);if(outK>=1)return;
+ const W=g.words.filter(x=>String(x[0]).trim());if(!W.length)return;const endT=W.at(-1)[1]+W.at(-1)[2],outK=settle?0:clamp((t-endT-.08)/.06);if(outK>=1)return;// it cuts out, as in a fast edit
  const emph=new Set((e.emphasis||[]).map(x=>String(x).toLowerCase())),key=x=>String(x).toLowerCase().replace(/[^\p{L}\p{N}%'’-]/gu,''),num=x=>/\d/.test(key(x)),ok=x=>{const k=key(x);return k.length>=4&&!GLOW_WEAK.test(k)};
  // the big span: a figure (with the word after it), else a key word, else the longest real word
  let a=W.findIndex(x=>num(x[0]));if(a<0){let best=-1;W.forEach((x,i)=>{const k=key(x[0]);if(ok(x[0])&&(best<0||(emph.has(k)&&!emph.has(key(W[best][0])))||(emph.has(k)===emph.has(key(W[best][0]))&&k.length>key(W[best][0]).length)))best=i});a=best<0?W.length-1:best}
+ // no real key word in this phrase: it stays small, in peach, centred on one line
+ const keyish=W.some(x=>num(x[0])||(ok(x[0])&&(emph.has(key(x[0]))||key(x[0]).length>=7)));
+ if(!keyish&&W.length>1){const S0=Math.min(w,h*.75)*(info.capScale||1),fs0=S0*.05,cy0=h*(Number.isFinite(e.y)?e.y:.64);c.save();c.globalAlpha*=1-outK;c.font=`700 ${Math.round(fs0)}px 'Plus Jakarta Sans','Inter','Helvetica Neue',Arial,sans-serif`;
+  const txt=W.map(x=>String(x[0])),wsm=txt.map(x=>c.measureText(x).width),gap=c.measureText(' ').width,tw=wsm.reduce((p,q)=>p+q,0)+gap*(wsm.length-1);let x=w/2-tw/2;
+  W.forEach((wd,i)=>{if(settle||t>=wd[1]-.03){const kk=settle?1:clamp((t-wd[1]+.03)/.22),e2=easeOut(kk);c.save();c.textAlign='left';c.textBaseline='alphabetic';c.lineJoin='round';c.lineWidth=fs0*.16;c.strokeStyle='rgba(40,20,10,.75)';c.globalAlpha*=clamp(kk*2);const yy=cy0+(1-e2)*fs0*.6;c.strokeText(txt[i],x,yy);c.fillStyle='#f8d6b8';c.fillText(txt[i],x,yy);c.restore()}x+=wsm[i]+gap});c.restore();return}
  let b=a;if(W[a+1]&&(num(W[a][0])||(ok(W[a+1][0])&&(emph.has(key(W[a+1][0]))||key(W[a+1][0]).length>=5))))b=a+1;if(W.length===1)a=b=0;
  const pre=W.slice(0,a),big=W.slice(a,b+1),post=W.slice(b+1),S=Math.min(w,h*.75)*(info.capScale||1),cy=h*(Number.isFinite(e.y)?e.y:.64);
  let fb=S*.15;const FB=sz=>`400 ${Math.round(sz)}px ${FONT_STACK.condensed}`,FS=sz=>`600 ${Math.round(sz)}px 'Plus Jakarta Sans','Inter','Helvetica Neue',Arial,sans-serif`;
  c.save();c.font=FB(fb);const bigTxt=big.map(x=>String(x[0]).toUpperCase().replace(/[.,!?;:]+$/,'')),sp=fb*.22;let ws=bigTxt.map(x=>c.measureText(x).width),bw=ws.reduce((p,q)=>p+q,0)+sp*(ws.length-1);
  if(bw>w*.86){const k=w*.86/bw;fb*=k;c.font=FB(fb);ws=bigTxt.map(x=>c.measureText(x).width);bw=ws.reduce((p,q)=>p+q,0)+sp*(ws.length-1)}
  const fs=Math.max(S*.036,fb*.27),seen=x=>settle||t>=x[1]-.03,k=x=>settle?1:clamp((t-x[1]+.03)/.18);
- c.globalAlpha*=1-outK;c.translate(0,-outK*S*.02);c.textBaseline='alphabetic';
- // big line: centred on the words already said, sliding to the full centre as the next one lands
- const vis=big.filter(seen).length;if(vis){const last=big[vis-1],slide=vis>=big.length?ease(k(last)):0,cwv=ws.slice(0,vis).reduce((p,q)=>p+q,0)+sp*(vis-1),x0=w/2-(cwv+(bw-cwv)*slide)/2;let x=x0;
-  big.forEach((wd,i)=>{if(i>=vis)return;const kk=k(wd),sc=1+(1-easeOut(kk))*.35,al=clamp(kk*2.2);c.save();c.font=FB(fb);c.globalAlpha*=al;c.translate(x+ws[i]/2,cy);c.scale(sc,sc);
-   const gr=c.createLinearGradient(0,-fb*.75,0,0);gr.addColorStop(0,'#ffeedd');gr.addColorStop(1,'#f2bf98');c.shadowColor='rgba(255,140,60,.38)';c.shadowBlur=fb*.35;c.fillStyle=gr;c.textAlign='center';c.fillText(bigTxt[i],0,0);
-   c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=fb*.12;c.shadowOffsetY=fb*.03;c.fillText(bigTxt[i],0,0);c.restore();x+=ws[i]+sp});
-  big.bw=bw;big.x0=w/2-bw/2}
- // small lines: before the big words above them (from their left), after them below (to their right)
- const small=(arr,y,align)=>{if(!arr.length)return;c.font=FS(fs);const txt=arr.map(x=>String(x[0])),wsm=txt.map(x=>c.measureText(x).width),gap=c.measureText(' ').width,tw=wsm.reduce((p,q)=>p+q,0)+gap*(wsm.length-1);
-  let x=align<0?Math.max(w*.06,w/2-bw/2+fs*.4):align>0?Math.min(w*.94,w/2+bw/2-fs*.4)-tw:w/2-tw/2;arr.forEach((wd,i)=>{if(seen(wd)){const kk=k(wd);c.save();c.globalAlpha*=clamp(kk*1.6);c.fillStyle='#ffffff';c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=fs*.4;c.textAlign='left';c.fillText(txt[i],x,y+(1-easeOut(kk))*fs*.5);c.restore()}x+=wsm[i]+gap})};
- small(pre,cy-fb*.82,big.length?-1:0);small(post,cy+fs*1.25,1);c.restore()}
+ c.globalAlpha*=1-outK;c.textBaseline='alphabetic';
+ // big words sit in their final places from the start; each rises into place as it is said, from dim brown and blurred to bright peach
+ const x0=w/2-bw/2;let x=x0;const RISE=.3;
+ big.forEach((wd,i)=>{const cx=x+ws[i]/2;x+=ws[i]+sp;if(!seen(wd))return;const kk=settle?1:clamp((t-wd[1]+.03)/RISE),e2=easeOut(kk),dy=(1-e2)*fb*(.42+i*.16);
+  c.save();c.font=FB(fb);c.textAlign='center';
+  if(kk<1)for(let j=2;j>=1;j--){c.globalAlpha=(1-e2)*.22;c.fillStyle='#b98a6c';c.fillText(bigTxt[i],cx,cy+dy+j*fb*.09*(1-e2))}// vertical motion blur
+  c.globalAlpha=.4+.6*e2;c.fillStyle='rgba(66,32,14,.62)';c.fillText(bigTxt[i],cx+fb*.026,cy+dy+fb*.036);// hard drop shadow
+  c.fillStyle='#8c6650';c.fillText(bigTxt[i],cx,cy+dy);
+  const gr=c.createLinearGradient(0,cy+dy-fb*.75,0,cy+dy);gr.addColorStop(0,'#ffeedf');gr.addColorStop(1,'#f4c7a3');c.globalAlpha=e2;c.shadowColor='rgba(0,0,0,.25)';c.shadowBlur=fb*.12;c.fillStyle=gr;c.fillText(bigTxt[i],cx,cy+dy);c.restore()});
+ // small words: before the key words above them, from their left edge; after them below, starting under their right half. Each floats up
+ // from grey to white as it is said, a little staggered
+ const small=(arr,y,x1)=>{if(!arr.length)return;c.font=FS(fs);const txt=arr.map(x=>String(x[0])),wsm=txt.map(x=>c.measureText(x).width),gap=c.measureText(' ').width,tw=wsm.reduce((p,q)=>p+q,0)+gap*(wsm.length-1);
+  let x=Math.max(w*.05,Math.min(x1,w*.95-tw));arr.forEach((wd,i)=>{if(seen(wd)){const kk=settle?1:clamp((t-wd[1]+.03)/.22),e2=easeOut(kk);c.save();c.textAlign='left';c.shadowColor='rgba(0,0,0,.5)';c.shadowBlur=fs*.35;c.shadowOffsetY=fs*.06;
+   c.globalAlpha=clamp(kk*2.5);c.fillStyle='#a7a7a7';c.fillText(txt[i],x,y+(1-e2)*fs*.7);c.globalAlpha=e2;c.fillStyle='#ffffff';c.fillText(txt[i],x,y+(1-e2)*fs*.7);c.restore()}x+=wsm[i]+gap})};
+ small(pre,cy-fb*.84,big.length?x0+fs*.2:w/2-fb);small(post,cy+fs*1.3,big.length?x0+bw*.42:w/2-fb);c.restore()}
 const GEO_STACK="'Plus Jakarta Sans','Poppins','Inter','Helvetica Neue',Arial,sans-serif";
 /* Editorial captions (Lavender Editorial): clean geometric white type at chest height. Each word arrives with a short
    horizontal motion-blur smear and its letters brighten left to right as it is spoken; the key word drops to a bigger
@@ -664,7 +673,7 @@ function sceneLabel(c,e,P,x,y,size,a){const words=String(e.text||'').split(/\s+/
  for(const p of parts){c.font=font('sans',p.hero?size*1.3:size,{weight:p.hero?700:500});c.fillStyle=p.hero?P.violet:P.ink;c.fillText(p.wd,cx,y+(1-a)*size*.4);cx+=p.ww+gap}c.restore()}
 /* ---------- Paper Archive scenes ---------- */
 const easeOut=x=>1-Math.pow(1-clamp(x),3);
-const GLOW_SCENES=new Set(['gnumber','gcards','gflare']);
+const GLOW_SCENES=new Set(['gnumber','gcards','gflare','gzoom','gfollow']);
 const PAPER_SCENES=new Set(['ptitle','pcollage','pintro','pend','pstamp','pnote','pstrips','pdoodle','poutline','ptear']);
 const paperCache=new Map();
 /* The theme's dark paper: a scanned worn charcoal sheet (folds, specks, a halftone patch). Until it has loaded, the drawn paper stands in. */
@@ -881,6 +890,25 @@ function drawFlare(c,w,h,k,x0,y0,S){// an orange light leak blooming from (x0,y0
  c.strokeStyle='rgba(255,160,80,.35)';c.lineWidth=S*.01;c.beginPath();c.arc(w-x0*.6,h-y0*.7,S*.18,0,7);c.stroke();
  g=c.createRadialGradient(x0,y0,0,x0,y0,S*.08);g.addColorStop(0,'rgba(255,255,245,1)');g.addColorStop(1,'rgba(255,230,200,0)');c.fillStyle=g;c.beginPath();c.arc(x0,y0,S*.08,0,7);c.fill();c.restore()}
 function drawGlow(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=info.src,g=info.geom;
+ if(e.kind==='gzoom'){// a jump-cut punch-in: the frame cuts to a closer framing for this sentence (around the face), and back on the next
+  if(!src||!g)return;const z=Math.min(1.3,Math.max(1.04,+e.value||1.14)),px=w/2,py=h*.36,drift=1+.012*clamp(t/Math.max(.5,D));c.save();c.beginPath();c.rect(0,0,w,h);c.clip();c.fillStyle='#000';c.fillRect(0,0,w,h);c.drawImage(src,px+(g.x-px)*z*drift,py+(g.y-py)*z*drift,g.dw*z*drift,g.dh*z*drift);c.restore();return}
+ if(e.kind==='gfollow'){// a follow card pops up at the lower right: a live avatar of you, your call to action, a Follow button that a red box
+  // draws itself around, then a hand cursor taps it and it turns into "Following"
+  const inK=easeBack(clamp(t/.35)),outK=clamp((t-(D-.3))/.3),cw=Math.min(w*.7,S*.78),ch=cw*.32,x=w*.95-cw,y=h*.73,r2=ch*.36;
+  c.save();c.globalAlpha*=clamp(t/.15)*(1-outK);c.translate(x+cw/2,y+ch/2+(1-inK)*ch*.6+outK*ch*.4);c.scale(.82+.18*inK,.82+.18*inK);c.translate(-cw/2,-ch/2);
+  c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=S*.04;c.shadowOffsetY=S*.012;c.fillStyle='rgba(20,20,22,.94)';rr(c,0,0,cw,ch,ch*.16);c.fill();c.shadowColor='transparent';c.strokeStyle='rgba(255,255,255,.08)';c.lineWidth=1;rr(c,0,0,cw,ch,ch*.16);c.stroke();
+  const ax=ch*.5,ay=ch*.5;c.save();c.beginPath();c.arc(ax,ay,r2,0,7);c.clip();c.fillStyle='#333';c.fillRect(ax-r2,ay-r2,r2*2,r2*2);if(src&&g){const z=2.6,dw=g.dw*z*(r2*2/w),dh=g.dh*z*(r2*2/w);c.drawImage(src,ax-dw/2,ay-dh*.3,dw,dh)}c.restore();
+  const ring=c.createLinearGradient(ax-r2,ay-r2,ax+r2,ay+r2);ring.addColorStop(0,'#ff7a1a');ring.addColorStop(1,'#ffd27a');c.strokeStyle=ring;c.lineWidth=ch*.04;c.beginPath();c.arc(ax,ay,r2+ch*.04,0,7);c.stroke();
+  const tx=ch*.98,fs=ch*.17;c.textAlign='left';c.textBaseline='middle';c.fillStyle='#ffffff';c.font=`700 ${Math.round(fs)}px 'Inter','Helvetica Neue',Arial,sans-serif`;c.fillText(String(e.text||'Follow for more'),tx,ch*.3);
+  c.fillStyle='#9a9aa2';c.font=`500 ${Math.round(fs*.78)}px 'Inter',Arial,sans-serif`;let sub=String(e.sub||'');const maxW=cw-tx-ch*.15;while(sub&&c.measureText(sub).width>maxW)sub=sub.replace(/\s*\S+…?$/,'…');c.fillText(sub,tx,ch*.52);
+  // the button, the red box and the tap
+  const bw=cw-tx-ch*.15,bh=ch*.22,bx=tx,by=ch*.66,tap=t-1.15,pressed=tap>0,press=tap>0&&tap<.16?Math.sin(tap/.16*Math.PI)*.08:0;
+  c.save();c.translate(bx+bw/2,by+bh/2);c.scale(1-press,1-press);c.fillStyle=pressed?'#2c2c30':'#ff7a1a';rr(c,-bw/2,-bh/2,bw,bh,bh*.3);c.fill();c.fillStyle='#fff';c.textAlign='center';c.font=`700 ${Math.round(bh*.55)}px 'Inter',Arial,sans-serif`;c.fillText(pressed?'Following ✓':'Follow',0,bh*.04);c.restore();
+  const rk=clamp((t-.45)/.4);if(rk>0&&t<D-.5){const pad=ch*.06,px=bx-pad,py=by-pad,pw=bw+pad*2,ph=bh+pad*2,per=2*(pw+ph);c.save();c.strokeStyle='#ff3b30';c.lineWidth=Math.max(1.5,ch*.03);c.lineCap='round';c.setLineDash([per*rk,per]);rr(c,px,py,pw,ph,ph*.3);c.stroke();c.restore()}
+  const ck=clamp((t-.75)/.4);if(ck>0&&t<1.9){const hx=bx+bw*.6+(1-easeOut(ck))*cw*.4,hy=by+bh*.7+(1-easeOut(ck))*ch*.8,sc=pressed&&tap<.16?.9:1;c.save();c.translate(hx,hy);c.scale(sc,sc);c.fillStyle='#ffffff';c.strokeStyle='#111';c.lineWidth=ch*.015;
+   c.beginPath();c.moveTo(0,0);c.lineTo(0,ch*.3);c.lineTo(ch*.07,ch*.23);c.lineTo(ch*.12,ch*.33);c.lineTo(ch*.16,ch*.31);c.lineTo(ch*.11,ch*.21);c.lineTo(ch*.2,ch*.21);c.closePath();c.fill();c.stroke();
+   if(pressed&&tap<.4){c.strokeStyle=`rgba(255,255,255,${1-tap/.4})`;c.lineWidth=ch*.02;c.beginPath();c.arc(0,0,ch*(.08+tap*.5),0,7);c.stroke()}c.restore()}
+  c.restore();return}
  if(e.kind==='gflare'){const k=Math.sin(clamp(t/D)*Math.PI),x0=w*(.15+.25*clamp(t/D)),y0=h*(.82-.3*clamp(t/D));drawFlare(c,w,h,k*1.1,x0,y0,S*1.2);return}
  if(e.kind==='gnumber'){// a giant outlined number pops in, then the point's name slams over it and the number steps back
   const outK=clamp((t-(D-.25))/.25),nk=easeBack(clamp(t/.3)),at=+e.value||.4,ik=clamp((t-at)/.2),cy=h*.62,num=String(e.sub||'#1');
@@ -1235,7 +1263,7 @@ function drawUnder(c,info){
  // the near half of things that wrap around the speaker (the title's halo)
  for(const e of behind)if(e.kind==='ptitle'){info.frontPass=true;R.scene(c,e,info.time-e.start,info);info.frontPass=false}
  drawVignette(c,s,w,h);
- const outroOn=els.some(e=>e.kind==='outro'&&!e.off),rank=e=>e.kind==='intro'?0:e.kind==='outro'?2:outroOn&&e.type==='captions'?3:1;
+ const outroOn=els.some(e=>e.kind==='outro'&&!e.off),rank=e=>e.kind==='gzoom'?-1:e.kind==='intro'?0:e.kind==='outro'?2:outroOn&&e.type==='captions'?3:1;
  for(const e of [...els].sort((x,y)=>rank(x)-rank(y)))if(!behind.includes(e)&&e.type!=='flash'&&!noPerson(e)){info.faceSafeY=head&&e.behind&&mode(e)==='front'?h*.6:null;R[e.type]?.(c,e,info.time-e.start,info)}info.faceSafeY=null;
  c.restore();
 }
@@ -1376,8 +1404,8 @@ function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role
 
 /* ---------- Detail sheet: big preview, what's inside, apply ---------- */
 const VARIANT_LABEL={pill:'Key-word highlight',pillword:'Word-by-word highlight',box:'Box',karaoke:'Karaoke',minimal:'Minimal',outline:'Outline'};
-const SCENE_LABEL={steps:'Steps card',hero:'Hero word',intro:'Opening sweep',ptitle:'Title card',gnumber:'Numbered point',gcards:'Glow cards',gflare:'Orange flare',pcollage:'Cut-out collage',pintro:'Paper opening',pend:'Paper ending',pstamp:'Number stamp',pnote:'News clipping',pstrips:'Word strips',pdoodle:'Question doodle',poutline:'Person outline',ptear:'Torn paper',outro:'Closing sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
-const SCENE_TEXT=new Set(['gnumber','ptitle','pstamp','pnote','steps','hero','player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question','hero']),SCENE_ITEMS=new Set(['gcards','list','carry','rows','steps','pstrips','pdoodle','pcollage']);
+const SCENE_LABEL={steps:'Steps card',hero:'Hero word',intro:'Opening sweep',ptitle:'Title card',gzoom:'Punch-in zoom',gfollow:'Follow card',gnumber:'Numbered point',gcards:'Glow cards',gflare:'Orange flare',pcollage:'Cut-out collage',pintro:'Paper opening',pend:'Paper ending',pstamp:'Number stamp',pnote:'News clipping',pstrips:'Word strips',pdoodle:'Question doodle',poutline:'Person outline',ptear:'Torn paper',outro:'Closing sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
+const SCENE_TEXT=new Set(['gfollow','gnumber','ptitle','pstamp','pnote','steps','hero','player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question','hero']),SCENE_ITEMS=new Set(['gcards','list','carry','rows','steps','pstrips','pdoodle','pcollage']);
 const ELEMENT_LABEL={scene:'Scene',headline:'Kinetic headline',keyword:'Beat keyword',glassCard:'Frosted card',phoneCard:'Phone card',captions:'Captions',steps:'Progress steps',counter:'Counter',chips:'Tag chips',streaks:'Light streaks',lowerThird:'Lower third',cta:'Call to action',badge:'Badge',flash:'Beat flash',quote:'Pull quote',dateStamp:'Date stamp'};
 const EL_ICON={scene:'sparkles',headline:'type',keyword:'zap',glassCard:'layout',phoneCard:'monitor-play',captions:'captions',steps:'sliders-horizontal',counter:'grid',chips:'link',streaks:'sparkles',lowerThird:'overlay',cta:'mouse-pointer-2',badge:'plus',flash:'zap',quote:'pencil',dateStamp:'film'};
 /* Detail sheet: plain-language traits of the design, and a live "Try it" (your words, colour, typeface on the swatch). */
