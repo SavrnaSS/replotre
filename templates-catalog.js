@@ -171,7 +171,7 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
    if(cue>=0){const a=Math.max(S.intro.dur+.1,W[cue].t-.15),b=Math.min(D-.3,a+S.screen.dur);if(b-a>=1.8&&free(a,b)){out.push(el('scene',a,b-a,{kind:'screen',theme:id,text:(name||cap0(cleanW(W[cue].w))).toLowerCase(),sub:lead.text}));busy.push([a,b]);steps=steps.slice(1)}}
    if(steps.length>4)steps=[...steps.slice(0,3),{...steps[3],text:steps.slice(3).map((x,j)=>j?x.text.charAt(0).toLowerCase()+x.text.slice(1):x.text).join(' & ')}];
    const prevEnd=Math.max(...busy.map(([,y])=>y)),a=Math.max(steps[0].t-.35,busy.length>1?prevEnd+.9:0,S.intro.dur+.1),b=Math.min(D-.15,steps.at(-1).t+S.steps.tail);
-   if(steps.length>=3&&b-a>=2.5&&free(a,b)){out.push(el('scene',a,b-a,{kind:'steps',theme:id,text:name?`How ${name} works`:'How it works',items:steps.map(x=>x.text.slice(0,40)),beats:steps.map(x=>+Math.max(0,x.t-a).toFixed(3))}));busy.push([a,b])}}}
+   if(steps.length>=3&&b-a>=2.5&&free(a,b)){out.push(el('scene',a,b-a,{kind:'steps',theme:id,text:name||'How it works',items:steps.map(x=>x.text.slice(0,40)),beats:steps.map(x=>+Math.max(0,x.t-a).toFixed(3))}));busy.push([a,b])}}}
  for(let i=0;i<W.length;i++){const w=cleanW(W[i].w),t=W[i].t;if(t<S.action.minAt||t>D-2.2)continue;const kind=S.action.player.test(w)?'player':S.action.search.test(w)?'search':null;if(!kind)continue;
   const a=Math.max(0,t-.15),b=Math.min(D-.4,a+S.action.dur);if(b-a<1.6||!free(a,b))continue;
   // label: the words the speaker says from the action word (e.g. "Watching Videos"); the strongest of them is emphasised

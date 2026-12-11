@@ -389,48 +389,59 @@ function paperBg(c,P,w,h,a,dark){if(a<=0)return;c.save();c.globalAlpha=a;c.fillS
 function presenterCard(c,info,f,w){if(f.rect.h<2)return;c.save();c.shadowColor='rgba(40,20,90,.28)';c.shadowBlur=w*.05;c.shadowOffsetY=w*.015;c.fillStyle='#fff';rr(c,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad);c.fill();c.restore();drawPresenter(c,info,f.rect.x,f.rect.y,f.rect.w,f.rect.h,f.rad)}
 let heroShine=null,stepsFrost=null,stepsFrost2=null;
 function drawScene2(c,e,t,info,P){const {w,h}=info,D=e.duration;
- if(e.kind==='steps'){// a calm checklist card: the frame frosts and dims behind it, the card rises in, each step glides up when it is said
-  // (number circle fills, then draws a check when the next step arrives), a slim progress bar fills along the bottom
+ if(e.kind==='steps'){// full-screen "blueprint" moment: a white wave wipes over the video into a dark grid with drifting violet/white glows,
+  // a portrait card floats in the middle, each step's gem appears and its letters fade in out of order when said;
+  // at the end the card dims and the whole scene whips up (motion blur) back to the video
   const S=Math.min(w,h),items=(e.items||[]).slice(0,6),n=items.length;if(!n)return;
-  const oq=x=>1-Math.pow(1-clamp(x),5),io=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
-  const IN=.6,OUT=.5,ki=oq(t/IN),ko=io((t-(D-OUT))/OUT),vis=ki*(1-ko);if(vis<=0)return;
-  const at=i=>Math.max(+(e.beats?.[i])||0,.45+i*.22),lt=i=>t-at(i),shown=items.reduce((k,_,i)=>lt(i)>0?i+1:k,0);
+  const oq=x=>1-Math.pow(1-clamp(x),4),io=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+  const W1=.24,W2=.48,OUT=.5,xo=clamp((t-(D-OUT))/OUT),dim=clamp(xo/.3),whip=io((xo-.25)/.75);if(whip>=1)return;
+  const at=i=>Math.max(+(e.beats?.[i])||0,W2+.15+i*.2),lt=i=>t-at(i);
+  const seed=[...String(e.id||'s')].reduce((a,ch)=>a*31+ch.charCodeAt(0)>>>0,11),rnd=k=>{const x=Math.sin(seed*.0013+k*12.9898)*43758.5453;return x-Math.floor(x)};
+  const scene=(oy,al)=>{if(al<=0)return;c.save();c.globalAlpha*=al;c.translate(0,oy);
+   // background: near-black, fine grid, a violet glow drifting in from the top left, a soft white glow bottom right
+   c.fillStyle='#060509';c.fillRect(0,-2,w,h+4);
+   const cell=w/11;c.strokeStyle='rgba(255,255,255,.055)';c.lineWidth=Math.max(1,S*.0015);c.beginPath();for(let x=cell*.5;x<w;x+=cell){c.moveTo(x,0);c.lineTo(x,h)}for(let y=cell*.5;y<h;y+=cell){c.moveTo(0,y);c.lineTo(w,y)}c.stroke();
+   const glow=(x,y,rx,ry,stops)=>{c.save();c.translate(x,y);c.scale(1,ry/rx);const g=c.createRadialGradient(0,0,0,0,0,rx);stops.forEach(([o,col])=>g.addColorStop(o,col));c.fillStyle=g;c.beginPath();c.arc(0,0,rx,0,7);c.fill();c.restore()};
+   const dr=clamp(t/D);glow(w*.02+dr*w*.06,h*.1+dr*h*.05,S*.36,S*.5,[[0,'rgba(124,40,255,1)'],[.6,'rgba(118,45,240,.95)'],[1,'rgba(124,58,237,0)']]);
+   glow(w*.98-dr*w*.05,h*.8-dr*h*.04,S*.3,S*.42,[[0,'rgba(255,255,255,1)'],[.55,'rgba(236,228,255,.92)'],[1,'rgba(201,184,255,0)']]);
+   // the card
+   let tf=S*.1,fs=S*.06;const head0=String(e.text||'').trim();c.font=font('sans',tf,{weight:700});let hW=c.measureText(head0).width;c.font=font('sans',fs,{weight:500});let iW=Math.max(...items.map(x=>c.measureText(String(x)).width));
+   const want=Math.max(hW,iW+fs*1.5),maxIn=w*.8-S*.12;if(want>maxIn){const k=maxIn/want;tf*=k;fs*=k;hW*=k;iW*=k}
+   const pad=S*.055,cw=clamp(Math.max(hW,iW+fs*1.5)+pad*2,S*.5,w*.8),row=fs*1.62,ch=pad*.95+tf*1.2+n*row+Math.max(cw*.3,S*.16),cx=(w-cw)/2,rad=S*.04;
+   const ck=oq((t-W1)/.5),float=Math.sin(info.time*1.4)*S*.004,top=h*.46-ch/2+float+(1-ck)*S*.03,sc=1.05-.05*ck;
+   c.save();c.globalAlpha*=clamp((t-W1)/.18);c.translate(w/2,top+ch/2);c.scale(sc,sc);c.translate(-w/2,-(top+ch/2));
+   c.shadowColor='rgba(0,0,0,.5)';c.shadowBlur=S*.06;c.shadowOffsetY=S*.015;c.fillStyle='#fff';rr(c,cx,top,cw,ch,rad);c.fill();c.shadowColor='transparent';
+   c.save();rr(c,cx,top,cw,ch,rad);c.clip();
+   // lavender curve in the lower left, faint italic initial in the lower right
+   {const g=c.createLinearGradient(cx,top+ch,cx+cw*.6,top+ch*.45);g.addColorStop(0,'rgba(214,198,255,.95)');g.addColorStop(1,'rgba(240,234,255,0)');c.fillStyle=g;c.beginPath();c.arc(cx+cw*.95,top+ch*.15,cw*1.05,Math.PI*.55,Math.PI*1.02);c.lineTo(cx-1,top+ch+1);c.closePath();c.fill()}
+   const initial=(String(e.text||'').match(/\b(?!How\b)([A-Z])[A-Za-z]+/)||[])[1]||String(e.text||'S').trim().charAt(0).toUpperCase();
+   c.font=font('serif',Math.max(cw*.5,S*.3),{weight:700,italic:true});c.fillStyle='rgba(23,22,27,.09)';c.textAlign='right';c.textBaseline='alphabetic';c.fillText(initial.toLowerCase(),cx+cw-pad*.6,top+ch-pad*.5);c.textAlign='left';c.textBaseline='middle';c.restore();
+   // heading: violet gradient
+   const head=head0;c.font=font('sans',tf,{weight:700});const hw=c.measureText(head).width,hs=Math.min(1,(cw-pad*2)/Math.max(1,hw));c.font=font('sans',tf*hs,{weight:700});
+   const hg=c.createLinearGradient(cx+pad,0,cx+pad+hw*hs,0);hg.addColorStop(0,P.violetDeep||'#6d28d9');hg.addColorStop(1,P.lilac);c.fillStyle=hg;c.fillText(head,cx+pad,top+pad*.9+tf*.55);
+   // steps: the gem first, then the letters fade in out of order
+   items.forEach((it,i)=>{const l=lt(i);if(l<=0)return;const ry=top+pad*.9+tf*1.25+i*row+row*.5,gx=cx+pad+fs*.45,gr=fs*.45,gk=oq(l/.25);
+    c.save();c.globalAlpha*=gk;const gg=c.createLinearGradient(gx-gr,ry-gr,gx+gr,ry+gr);gg.addColorStop(0,P.lilac);gg.addColorStop(1,P.violetDeep||P.violet);c.fillStyle=gg;c.beginPath();c.arc(gx,ry,gr,0,7);c.fill();
+     // a cube seen from its corner: a lighter top face and three white edges meeting in the middle
+     const q=gr*.62,pt=a=>[gx+Math.cos(a)*q,ry+Math.sin(a)*q],up=-Math.PI/2,ul=up-Math.PI*2/3+Math.PI/3,ur=up+Math.PI/3;
+     c.fillStyle='rgba(255,255,255,.35)';c.beginPath();c.moveTo(gx,ry);c.lineTo(...pt(Math.PI*7/6));c.lineTo(...pt(up));c.lineTo(...pt(-Math.PI/6));c.closePath();c.fill();
+     c.strokeStyle='#fff';c.lineWidth=Math.max(1.2,gr*.14);c.lineCap='round';c.beginPath();[Math.PI*7/6,-Math.PI/6,Math.PI/2].forEach(a=>{c.moveTo(gx,ry);c.lineTo(...pt(a))});c.stroke();c.restore();
+    const txt=String(it);c.font=font('sans',fs,{weight:500});const x0=gx+gr+fs*.45,tw=c.measureText(txt).width,fit=Math.min(1,(cx+cw-pad*.7-x0)/Math.max(1,tw));if(fit<1)c.font=font('sans',fs*fit,{weight:500});
+    c.fillStyle=P.ink||'#111018';const base=c.globalAlpha;let x=x0;[...txt].forEach((ch2,k)=>{const a=clamp((l-.12-rnd(i*40+k)*.45)/.18);if(a>0){c.globalAlpha=base*a;c.fillText(ch2,x,ry)}x+=c.measureText(ch2).width});c.globalAlpha=base});
+   // the end: the card dims before the whip
+   if(dim>0){c.fillStyle=`rgba(20,18,28,${.38*dim})`;rr(c,cx,top,cw,ch,rad);c.fill()}
+   c.restore();c.restore()};
   c.save();c.textBaseline='middle';c.textAlign='left';
-  // backdrop: frosted frame + dim + one slow glow, all fading with the card
-  if(info.src&&info.geom){const fw=Math.max(8,Math.round(w/18)),fh=Math.max(8,Math.round(h/18));const f=stepsFrost||(stepsFrost=document.createElement('canvas'));if(f.width!==fw||f.height!==fh){f.width=fw;f.height=fh}
-   const fc=f.getContext('2d');fc.setTransform(1,0,0,1,0,0);fc.clearRect(0,0,fw,fh);fc.setTransform(fw/w,0,0,fh/h,0,0);try{drawGeom(fc,info.src,info.geom)}catch{}
-   const m2=stepsFrost2||(stepsFrost2=document.createElement('canvas')),mw=fw*4,mh=fh*4;if(m2.width!==mw||m2.height!==mh){m2.width=mw;m2.height=mh}const mc=m2.getContext('2d');mc.imageSmoothingEnabled=true;mc.imageSmoothingQuality='high';mc.clearRect(0,0,mw,mh);if('filter' in mc)mc.filter='blur(3px)';mc.drawImage(f,0,0,mw,mh);mc.filter='none';
-   c.save();c.globalAlpha*=vis;c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(m2,0,0,w,h);c.restore()}
-  c.save();c.globalAlpha*=vis;c.fillStyle='rgba(16,12,28,.6)';c.fillRect(0,0,w,h);
-  {const gx=w*.5+Math.sin(info.time*.4)*w*.08,gy=h*.3,gr=S*.75,g=c.createRadialGradient(gx,gy,0,gx,gy,gr);g.addColorStop(0,'rgba(139,92,246,.38)');g.addColorStop(1,'rgba(139,92,246,0)');c.fillStyle=g;c.fillRect(0,0,w,h)}c.restore();
-  // card geometry: grows smoothly with the steps said so far
-  const tf=S*.074,fs=S*.054,rowH=fs*2.05,pad=S*.07,cw=Math.min(w*.82,S*.82),cx=(w-cw)/2,barH=Math.max(3,S*.008);
-  const grow=shown?io(lt(shown-1)/.45):0,rowsH=(Math.max(0,shown-1)+grow)*rowH,headH=pad*.95+tf*1.15,ch=headH+Math.max(rowsH,rowH*.25)+pad*.85;
-  const fullCh=headH+n*rowH+pad*.85,top0=clamp(h*.42-fullCh/2,h*.1,h-fullCh-h*.08),rad=S*.05;
-  const dy=(1-ki)*S*.08-ko*S*.06,sc=.95+.05*ki-.03*ko,top=top0+dy;
-  c.globalAlpha*=vis;c.translate(w/2,top+ch/2);c.scale(sc,sc);c.translate(-w/2,-(top+ch/2));
-  c.shadowColor='rgba(20,8,60,.45)';c.shadowBlur=S*.09;c.shadowOffsetY=S*.025;c.fillStyle='#ffffff';rr(c,cx,top,cw,ch,rad);c.fill();c.shadowColor='transparent';
-  c.save();rr(c,cx,top,cw,ch,rad);c.clip();
-  const tg=c.createLinearGradient(0,top,0,top+headH);tg.addColorStop(0,'rgba(240,235,255,1)');tg.addColorStop(1,'rgba(255,255,255,1)');c.fillStyle=tg;c.fillRect(cx,top,cw,headH);
-  // heading: one soft wipe, violet gradient
-  const head=String(e.text||'').trim();c.font=font('sans',tf,{weight:800});const hw=c.measureText(head).width,hs=Math.min(1,(cw-pad*2)/Math.max(1,hw));c.font=font('sans',tf*hs,{weight:800});
-  const hy=top+pad*.95+tf*.5,hk=oq((t-.15)/.6);if(hk>0){const hg=c.createLinearGradient(cx+pad,0,cx+pad+hw*hs,0);hg.addColorStop(0,P.violetDeep||P.violet);hg.addColorStop(1,P.violet);c.save();c.beginPath();c.rect(cx,hy-tf,pad+(hw*hs+tf)*hk,tf*2);c.clip();c.globalAlpha*=hk;c.fillStyle=hg;c.fillText(head,cx+pad,hy+(1-hk)*tf*.15);c.restore()}
-  // steps
-  const cr=fs*.62,ix=cx+pad+cr,tx0=ix+cr+fs*.7,maxW=cx+cw-pad-tx0;
-  items.forEach((it,i)=>{const l=lt(i);if(l<=0)return;const k=oq(l/.55),ry=top+headH+i*rowH+rowH*.5+(1-k)*fs*.6,cur=i===shown-1,done=i<shown-1,dk=done?io(lt(i+1)/.45):0;
-   c.save();c.globalAlpha*=k;
-   // number circle: lilac ring -> filled violet (current) -> check (done)
-   c.lineWidth=Math.max(1.5,S*.0035);c.strokeStyle=P.lilac;c.fillStyle='#fff';c.beginPath();c.arc(ix,ry,cr,0,7);c.fill();c.stroke();
-   const fill=cur?oq(l/.4):1;if(cur||done){c.fillStyle=P.violet;c.beginPath();c.arc(ix,ry,cr*fill,0,7);c.fill()}
-   if(dk<1){c.save();c.globalAlpha*=1-dk;c.font=font('sans',fs*.72,{weight:800});c.textAlign='center';c.fillStyle=cur||done?'#fff':P.violet;c.fillText(String(i+1),ix,ry+fs*.03);c.restore()}
-   if(dk>0){c.strokeStyle='#fff';c.lineWidth=Math.max(1.8,fs*.11);c.lineCap='round';c.lineJoin='round';const p0=[ix-cr*.4,ry+cr*.02],p1=[ix-cr*.1,ry+cr*.32],p2=[ix+cr*.42,ry-cr*.28],l1=Math.hypot(p1[0]-p0[0],p1[1]-p0[1]),l2=Math.hypot(p2[0]-p1[0],p2[1]-p1[1]),d=(l1+l2)*dk;
-    c.beginPath();c.moveTo(...p0);if(d<=l1)c.lineTo(p0[0]+(p1[0]-p0[0])*d/l1,p0[1]+(p1[1]-p0[1])*d/l1);else{c.lineTo(...p1);const r2=(d-l1)/l2;c.lineTo(p1[0]+(p2[0]-p1[0])*r2,p1[1]+(p2[1]-p1[1])*r2)}c.stroke()}
-   // text: soft wipe in; current step bold ink, finished steps quieter
-   const txt=String(it);c.font=font('sans',fs,{weight:cur?700:500});const tw=c.measureText(txt).width,fit=Math.min(1,maxW/Math.max(1,tw));if(fit<1)c.font=font('sans',fs*fit,{weight:cur?700:500});
-   const wk=oq((l-.05)/.55);c.beginPath();c.rect(tx0-fs*.2,ry-fs,(tw*fit+fs*.6)*wk,fs*2);c.clip();c.fillStyle=done?'rgba(29,26,36,.55)':(P.ink||'#1d1a24');c.fillText(txt,tx0,ry);c.restore()});
-  // progress bar along the bottom edge
-  const pr=n?(Math.max(0,shown-1)+grow)/n:0;c.fillStyle='rgba(201,184,255,.35)';c.fillRect(cx,top+ch-barH,cw,barH);const bg=c.createLinearGradient(cx,0,cx+cw,0);bg.addColorStop(0,P.violetDeep||P.violet);bg.addColorStop(1,P.lilac);c.fillStyle=bg;c.fillRect(cx,top+ch-barH,cw*pr,barH);
-  c.restore();c.restore();return}
+  if(t<W1){// the wave rises over the video
+   const k=io(t/W1),edge=h*(1.05-1.15*k);scene(0,0);c.save();c.beginPath();c.moveTo(0,h);for(let x=0;x<=w;x+=w/24)c.lineTo(x,edge+Math.sin(x/w*Math.PI*2.2+t*9)*h*.035);c.lineTo(w,h);c.closePath();
+   const g=c.createLinearGradient(0,edge-h*.05,0,edge+h*.12);g.addColorStop(0,'rgba(139,92,246,.95)');g.addColorStop(.35,'rgba(221,210,255,1)');g.addColorStop(1,'#ffffff');c.fillStyle=g;c.fill();c.restore();
+  }else{
+   if(whip>0){for(let g=4;g>=1;g--)scene(-whip*h*1.1+g*h*.05*Math.sin(whip*Math.PI),.16*(1-whip));scene(-whip*h*1.1,1-whip*.6)}else scene(0,1);
+   if(t<W2){// the white band keeps going up and off, uncovering the scene
+    const k=io((t-W1)/(W2-W1)),edge=h*(1.05-1.2*k);c.save();c.beginPath();c.moveTo(0,-2);c.lineTo(0,edge);for(let x=0;x<=w;x+=w/24)c.lineTo(x,edge+Math.sin(x/w*Math.PI*2.2+t*9)*h*.035);c.lineTo(w,-2);c.closePath();
+     const g=c.createLinearGradient(0,edge-h*.1,0,edge+h*.04);g.addColorStop(0,'#ffffff');g.addColorStop(.7,'rgba(221,210,255,1)');g.addColorStop(1,'rgba(139,92,246,.9)');c.fillStyle=g;c.globalAlpha*=1-clamp((k-.85)/.15);c.fill();c.restore()}
+  }
+  c.restore();return}
  if(e.kind==='screen'){// browser bar slides down, the address types itself, a cursor glides in and clicks; the action pops as a chip
   const S=Math.min(w,h),inK=easeBack(clamp(t/.5)),fade=1-clamp((t-(D-.4))/.4);if(fade<=0)return;
   const bx=w*.07,bw=w*.86,bh=Math.max(28,S*.095),by=h*.075-(1-inK)*bh*1.6;
