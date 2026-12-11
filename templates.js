@@ -649,7 +649,14 @@ function drawTornBand(c,w,y,amp,seed,tone=28){// paper above the torn edge, with
 let headProbe={key:'',v:null};
 function headTop(info){const cut=info.cut;if(!cut)return null;const key=`${info.srcKey||''}:${Math.round(info.time*10)}`;if(headProbe.key===key)return headProbe.v;
  const G=40,H2=72;let k=headTop.cv;if(!k){k=headTop.cv=document.createElement('canvas');k.width=G;k.height=H2}const x=k.getContext('2d',{willReadFrequently:true});x.clearRect(0,0,G,H2);x.drawImage(cut,0,0,G,H2);
- const d=x.getImageData(0,0,G,H2).data;let v=null;for(let y=0;y<H2&&!v;y++){let n=0,sx=0;for(let i=Math.floor(G*.15);i<G*.85;i++){const a=d[(y*G+i)*4+3];if(a>140){n++;sx+=i}}if(n>=3)v={x:(sx/n+.5)/G*info.w,y:y/H2*info.h}}
+ const d=x.getImageData(0,0,G,H2).data,on=(i,y)=>d[(y*G+i)*4+3]>140;
+ // climb from the shoulders: follow the body's centre upward, past the neck, and stop where the head ends; something
+ // that touches the head but is much wider (a card or screen behind it) ends the climb instead of being taken for hair
+ let y0=-1;for(let y=H2-1;y>=H2*.4;y--){let n=0;for(let i=0;i<G;i++)if(on(i,y))n++;if(n>=G*.18){y0=y;break}}
+ let v=null;if(y0>=0){let cx=G/2,minW=G,gap=0,top=-1;for(let y=y0;y>=0;y--){let n=0,sx=0,l=G,r=-1;const lo=Math.max(0,Math.round(cx-G*.24)),hi=Math.min(G-1,Math.round(cx+G*.24));
+   for(let i=lo;i<=hi;i++)if(on(i,y)){n++;sx+=i;l=Math.min(l,i);r=Math.max(r,i)}
+   if(n<2){if(++gap>=2)break;continue}gap=0;const wd=r-l+1;if(y<y0-H2*.08&&minW<G*.3&&wd>Math.max(minW*2.6,G*.42))break;minW=Math.min(minW,Math.max(3,wd));cx=cx*.7+(sx/n)*.3;top=y}
+  if(top>=0&&top<y0-H2*.05)v={x:(cx+.5)/G*info.w,y:top/H2*info.h}}
  headProbe={key,v};return v}
 // a torn paper edge profile: big irregular chunks plus fine fibre jitter (seeded, 0..1 across the width)
 const tearCache=new Map();
@@ -704,11 +711,12 @@ function typeLetters(c,txt,x,y,k,spacing=0){// letters appear one after another;
  let cx=x;const chars=[...txt],n=chars.length;chars.forEach((ch,i)=>{if(i<Math.floor(k*n+1e-6))c.fillText(ch,cx,y);cx+=c.measureText(ch).width+spacing});return cx-x}
 function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),seed=[...String(e.id||e.kind)].reduce((a,ch)=>a*31+ch.charCodeAt(0)>>>0,5);
  const rnd=k=>{const x=Math.sin(seed*.001+k*12.9898)*43758.5453;return x-Math.floor(x)},gold=P.gold||'#c99a2e';
- if(e.kind==='ptitle'&&info.frontPass){const bh=bandMemo.get(e.id)??h*.4;drawHalo(c,haloState(e,t,D,info,S,bh),'front',info.time,S);return}
+ if(e.kind==='ptitle'&&info.behindPass)return;// drawn on top, after the speaker: its torn edge stops above their head
  if(e.kind==='ptitle'){// torn dark paper rips down over the top of the frame (left to right); a halo spins in over the speaker's head and the
   // title's letters orbit around it in depth before landing in their rows; the key word gets a gold block wiped in behind it
   const OUT=.42,outK=clamp((t-(D-OUT))/OUT),hd=headTop(info);
-  let bandH=bandMemo.get(e.id);if(bandH==null){bandH=hd?clamp(hd.y+S*.05,h*.3,h*.44):h*.4;if(hd||t>.6){bandMemo.set(e.id,bandH);if(bandMemo.size>40)bandMemo.delete(bandMemo.keys().next().value)}}
+  // decided once, from the first frame where the speaker's head is found (until then a default height)
+  let bandH=bandMemo.get(e.id);if(bandH==null){bandH=hd?clamp(hd.y-S*.02,h*.2,h*.42):h*.38;if(hd){bandMemo.set(e.id,bandH);if(bandMemo.size>40)bandMemo.delete(bandMemo.keys().next().value)}}
   const amp=S*.03,edge=u=>{const pin=clamp((t-u*.16)/.32),din=pin<1?1-Math.pow(1-pin,3)*Math.cos(pin*3.2)*(1-pin*.2):1,pout=clamp((outK*1.25)-(1-u)*.25);return bandH*din*(1-easeInOut(pout))+(1-din)*-amp*2-easeInOut(pout)*amp*3};
   if(edge(0)<-amp*2&&edge(1)<-amp*2)return;
   c.save();drawRipBand(c,w,h,edge,amp,seed%997+3);
@@ -720,6 +728,7 @@ function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),s
   let fit=1;for(const L of lines){c.font=`${L.weight} ${Math.round(L.size)}px ${serif}`;const tw=[...L.txt].reduce((a2,ch)=>a2+c.measureText(ch).width+L.sp,0)-L.sp;fit=Math.min(fit,w*.84/Math.max(1,tw+(L.box?L.size*.4:0)))}
   // the halo: over the head when the cutout finds one, else just under the torn edge
   const HS=haloState(e,t,D,info,S,bandH),hx=HS.x,hy=HS.y;
+  {const room=bandH-amp*1.6-lines[0].y+lines[0].size*fit*.6,span=lines.at(-1).y+lines.at(-1).size*fit*.6-(lines[0].y-lines[0].size*fit*.6);if(span>room){const k2=Math.max(.45,room/span),y0=lines[0].y;fit*=k2;lines.forEach(L=>L.y=y0+(L.y-y0)*k2)}}
   // keep the title clear of the halo over a tall speaker: lift it, then shrink it if it still won't fit
   {const limit=hy-S*.07,bottom=L=>L.y+L.size*fit*.6;let over=bottom(lines.at(-1))-limit;if(over>0){const lift=Math.min(over,lines[0].y-h*.03);lines.forEach(L=>L.y-=lift);over-=lift;
    if(over>0){const span=bottom(lines.at(-1))-lines[0].y,k2=Math.max(.6,(span-over)/span);fit*=k2;const y0=lines[0].y;lines.forEach(L=>L.y=y0+(L.y-y0)*k2)}}}
@@ -734,7 +743,7 @@ function drawPaper(c,e,t,info,P){const {w,h}=info,D=e.duration,S=Math.min(w,h),s
    const x=ox+(g.x-ox)*land,y=oy+(g.y-oy)*land,sc=(.62+.22*(depth+1))*(1-land)+land,rot=(th+Math.PI/2)*(1-land)*.35;
    c.save();c.globalAlpha*=clamp((t-born)/.15)*((.55+.45*(depth+1)/2)*(1-land)+land)*(1-outK);c.font=g.font;c.translate(x,y);c.rotate(rot);c.scale(sc,sc);c.fillStyle='#f3efe6';c.fillText(g.ch,0,0);c.restore()});
   // the halo: the far half here (behind the speaker when the cutout works); the near half is drawn after the speaker
-  drawHalo(c,HS,info.behindPass?'back':'all',info.time,S);
+  drawHalo(c,HS,'all',info.time,S);
   c.restore();return}
  if(e.kind==='pstrips'){// white paper strips with typewriter words, each pops in when said and types itself; they stack beside the speaker
   const items=(e.items||[]).slice(0,4);if(!items.length)return;const OUT=.3,outK=clamp((t-(D-OUT))/OUT),fs=S*.052,mono=FONT_STACK.mono;
@@ -1423,7 +1432,7 @@ window.ReplotreTemplates={swapStyle,captionLines:()=>{const t=E()?.template?.get
  // theme scenes for the timeline's G1 row, and opening one of them in Properties
  sceneBlocks(){const t=E()?.template?.get?.();return (t?.elements||[]).map((e,i)=>({e,i})).filter(x=>x.e.type==='scene').map(({e,i})=>({i,id:e.id,kind:e.kind,label:SCENE_LABEL[e.kind]||'Scene',text:e.text||'',start:e.start,end:e.start+e.duration,off:!!e.off,edited:!!e.edited}))},
  selectElement(i){const e=E().template.get()?.elements[i];if(!e)return;ui.selected=e.id;ui.open.elements=true;rerender();window.dispatchEvent(new CustomEvent('replotre:edit-captions'))},
- captionPhraseAt(time){let best=null,bd=1e9;for(const l of this.captionLines()){const d=time<l.start?l.start-time:time>l.end?time-l.end:0;if(d<bd){bd=d;best=l}}return best&&bd<1.2?best:null},captionPhrases:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];for(const e of t.elements||[])if(e.type==='captions'&&!e.off)for(const g of captionGroups(e))out.push({start:g.start,end:Math.max(g.end,g.start+.2),text:g.words.map(w=>w[0]).join(' ')});return out.sort((a,b)=>a.start-b.start)},designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},renderActive,openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,depthDebug:()=>({cutoutAlpha:(()=>{const am=cv=>{if(!cv)return null;try{const d=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data;let s=0,k=0;for(let i=3;i<d.length;i+=4*53){s+=d[i];k++}return +(s/k/255).toFixed(3)}catch(e){return 'err '+e.message}};return {tmp:am(Seg.tmp),mask:am(Seg.mask),cut:am(cutCanvas)}})(),status:Seg.status,error:Seg.error,seen:Seg.seen,version:Seg.version,peak:+lastPersonPeak.toFixed(3),cover:+lastPersonCover.toFixed(3),mask:Seg.mask?Seg.mask.width+'x'+Seg.mask.height:null}),loadDepth:loadSegmenter,
+ captionPhraseAt(time){let best=null,bd=1e9;for(const l of this.captionLines()){const d=time<l.start?l.start-time:time>l.end?time-l.end:0;if(d<bd){bd=d;best=l}}return best&&bd<1.2?best:null},captionPhrases:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];for(const e of t.elements||[])if(e.type==='captions'&&!e.off)for(const g of captionGroups(e))out.push({start:g.start,end:Math.max(g.end,g.start+.2),text:g.words.map(w=>w[0]).join(' ')});return out.sort((a,b)=>a.start-b.start)},designLabel:id=>designLabel(Catalog.get(id)),captionSprites,mountSwatches,drawUnder,drawOver,frameKey,render:root=>{bind(root);renderPanel(root)},renderActive,openGallery,openDetail:id=>openDetail(id),segmentation:()=>Seg.status,depthDebug:()=>({head:headProbe.v,headKey:headProbe.key,cutoutAlpha:(()=>{const am=cv=>{if(!cv)return null;try{const d=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data;let s=0,k=0;for(let i=3;i<d.length;i+=4*53){s+=d[i];k++}return +(s/k/255).toFixed(3)}catch(e){return 'err '+e.message}};return {tmp:am(Seg.tmp),mask:am(Seg.mask),cut:am(cutCanvas)}})(),status:Seg.status,error:Seg.error,seen:Seg.seen,version:Seg.version,peak:+lastPersonPeak.toFixed(3),cover:+lastPersonCover.toFixed(3),mask:Seg.mask?Seg.mask.width+'x'+Seg.mask.height:null}),loadDepth:loadSegmenter,
  workspace:()=>({filter:ui.filter,query:ui.query,view:ui.view}),
  restoreWorkspace:settings=>{const s=window.ReplotreWorkspaceState?.sanitize({templates:settings}).templates;if(s){ui.filter=s.filter;ui.query=s.query;ui.view=s.view}},
  invalidate:()=>{templateRevision++},rerender,_paintPreview:paintPreview,_previewInstance:previewInstance};
