@@ -371,11 +371,23 @@ function bindGlow(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[],D
   let item=raw(W[k].w);if(W[k+1]&&strong(W[k+1].w)&&!skip.test(cleanW(W[k+1].w))&&W[k+1].t-W[k].t<.6&&!ends(W[k].w)&&cleanW(W[k+1].w).length>=4)item+=' '+raw(W[k+1].w);
   pts.push({n,t:W[i].t,i,item,it:W[k].t})}
  if(pts.length<2)pts.length=0;// a lone "first" is just a word, not a list
+ // not numbered aloud: the talk's key topics become the points (#1, #2, ...), each followed by its glowing cards, the reference's rhythm.
+ // A topic is a name being introduced, a big quantity, a brand in capitals mid-sentence, or a long strong word; one per ~5.5 s
+ let synth=false;if(!pts.length){const QTY=/^(\d[\d,.]*[k%]?|₹\d[\d,.]*|hazaron|hazaaron|hazar|hazaar|lakhs?|lakho|lakhon|crores?|croron|thousands?|millions?|billions?|hundreds?)$/i,INTRO=/^(called|named|naam|platform|app|website|brand|company|channel|tool)$/,COMMONCAP=/^(I|If|In|And|But|So|The|This|That|You|We|My|Our|Hi|Hello|Ok|Okay|Yes|No|Search|Also|Then|Now|Today)$/;
+  const cand=[];for(let i=0;i<W.length;i++){const r=raw(W[i].w),c=cleanW(W[i].w),prevEnd=i===0||ends(W[i-1].w);let item='',sc=0;
+   if(QTY.test(r)||QTY.test(c)){const nx=W[i+1];if(nx&&strong(nx.w)&&!ends(W[i].w)&&nx.t-W[i].t<.9){item=r+' '+raw(nx.w);sc=2.5}}
+   else if(/^[A-Z][A-Za-z0-9]{2,}$/.test(r)&&!COMMONCAP.test(r)&&i>0&&INTRO.test(cleanW(W[i-1].w))){item=r;sc=3}
+   else if(/^[A-Z][A-Za-z0-9]{2,}$/.test(r)&&!COMMONCAP.test(r)&&!prevEnd){item=r;sc=2}
+   else if(strong(W[i].w)&&!skip.test(c)&&c.length>=7&&/^[a-z]+$/.test(c)){item=r;sc=1+Math.min(1,(c.length-7)/5)}
+   if(item&&W[i].t>.8&&W[i].t<D-2.5)cand.push({i,t:W[i].t,item,sc})}
+  const pick=[];cand.sort((a,b)=>b.sc-a.sc||a.t-b.t);const maxN=Math.min(5,Math.max(2,Math.floor(D/5.5)));
+  for(const k of cand){if(pick.length>=maxN)break;if(pick.some(p=>Math.abs(p.t-k.t)<4.2))continue;pick.push(k)}
+  if(pick.length>=2){pick.sort((a,b)=>a.t-b.t);pick.forEach((k,x)=>pts.push({n:x+1,t:Math.max(0,k.t-.45),i:k.i,item:k.item,it:k.t}));synth=true}}
  pts.forEach((p,x)=>{const a=Math.max(0,p.t-.1),next=pts[x+1]?pts[x+1].t-.25:D,b=Math.min(D,next,Math.max(a+S.number.min,p.it+S.number.dur-.4));if(b-a<S.number.min-.01||!room(a,b))return;
   out.push(el('scene',a,b-a,{kind:'gnumber',theme:id,behind:true,text:p.item,sub:'#'+p.n,value:round(Math.max(.25,p.it-a))}));take(a,b);p.end=b});
  // 1b. name and figure slams (any talk, list or not): a name the speaker introduces ("a platform called Reelencer", a brand in
  // capitals mid-sentence) or a big quantity ("hazaron followers", "12000 rupees") slams in huge over an outlined echo of itself
- {const QTY=/^(\d[\d,.]*[k%]?|₹\d[\d,.]*|hazaron|hazaaron|hazar|hazaar|lakhs?|lakho|lakhon|crores?|croron|thousands?|millions?|billions?|hundreds?|sau)$/i,INTRO=/^(called|named|naam|name|platform|app|website|brand|company|channel|tool)$/,COMMONCAP=/^(I|If|In|And|But|So|The|This|That|You|We|My|Our|Hi|Hello|Ok|Okay|Yes|No|Search|Also|Then|Now|Today)$/;
+ if(!synth){const QTY=/^(\d[\d,.]*[k%]?|₹\d[\d,.]*|hazaron|hazaaron|hazar|hazaar|lakhs?|lakho|lakhon|crores?|croron|thousands?|millions?|billions?|hundreds?|sau)$/i,INTRO=/^(called|named|naam|name|platform|app|website|brand|company|channel|tool)$/,COMMONCAP=/^(I|If|In|And|But|So|The|This|That|You|We|My|Our|Hi|Hello|Ok|Okay|Yes|No|Search|Also|Then|Now|Today)$/;
   const cand=[];for(let i=0;i<W.length;i++){const r=raw(W[i].w),c=cleanW(W[i].w),prevEnd=i===0||ends(W[i-1].w);let text='',kind='';
    if(QTY.test(r)||QTY.test(c)){const nx=W[i+1];if(nx&&strong(nx.w)&&!ends(W[i].w)&&nx.t-W[i].t<.9){text=r+' '+raw(nx.w);kind='qty'}}
    else if(/^[A-Z][A-Za-z0-9]{2,}$/.test(r)&&!COMMONCAP.test(r)&&(!prevEnd||(i>0&&INTRO.test(cleanW(W[i-1].w))))){text=r;kind=i>0&&INTRO.test(cleanW(W[i-1].w))?'intro':'cap'}
@@ -386,7 +398,9 @@ function bindGlow(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[],D
  // 2. glowing cards: the phrases said right after a point (every other point, or two moments when nothing is numbered)
  const phrases=a0=>{const res=[];let cur=[],lead=0;for(let i=0;i<W.length;i++){const x=W[i];if(x.t<a0)continue;if(!res.length&&!cur.length&&i>0&&!/[.!?,;]$/.test(W[i-1].w)&&lead<3){lead++;continue}// start on a phrase boundary
   cur.push(x);if(((ends(x.w)||/[,;]$/.test(x.w))&&cur.length>=3)||cur.length>=S.cards.phrase){if(cur.some(y=>strong(y.w)&&cleanW(y.w).length>=4))res.push(cur);cur=[];if(res.length>=3)break}}return res};
- const card=a=>{const ph=phrases(a+.05).filter(q=>q[0].t<a+S.cards.dur-.6);if(ph.length<2)return false;const b=Math.min(D,Math.max(a+S.cards.dur,ph.at(-1).at(-1).t+.6),a+3.6);if(b-a<2||!room(a,b,0))return false;
+ const chunks=a=>{const ws=W.filter(x=>x.t>=a+.05&&x.t<a+3.3);if(ws.length<5)return [];const n=Math.min(3,Math.max(2,Math.round(ws.length/4))),per=Math.ceil(ws.length/n),res=[];let cur=[];for(const x of ws){cur.push(x);if(cur.length>=per||(/[.!?,;]$/.test(x.w)&&cur.length>=2)){res.push(cur);cur=[]}}if(cur.length>=2)res.push(cur);return res.slice(0,3)};// rows break at punctuation where they can
+ const card=a=>{let ph=phrases(a+.05).filter(q=>q[0].t<a+S.cards.dur-.3);if(ph.length<2)ph=chunks(a);// loose talk: the next few seconds, in rows of a few words
+  if(ph.length<2)return false;const nb=Math.min(D,...busy.map(([x])=>x).filter(x=>x>a+.1)),b=Math.min(D,Math.max(a+S.cards.dur,ph.at(-1).at(-1).t+.6),a+3.6,nb-.05);if(b-a<2.1||!room(a,b,0))return false;
   const b2=Math.min(D,b+.4);out.push(el('scene',a,b2-a,{kind:'gcards',theme:id,items:ph.map(q=>q.map(y=>raw(y.w)).join(' ')),beats:ph.map(q=>round(Math.max(.2,q[0].t-a)))}));take(a,b);return true};
  let made=0;pts.forEach((p,x)=>{if(made>=S.cards.max||!p.end)return;if(pts.length>3&&x%2)return;if(card(p.end+.02))made++});
  if(!pts.length){let last=-99;for(let i=1;i<W.length&&made<2;i++){if(!ends(W[i-1].w)||W[i].t<4||W[i].t-last<8||W[i].t>D-4)continue;if(card(W[i].t-.1)){made++;last=W[i].t}}}
