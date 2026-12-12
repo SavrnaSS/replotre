@@ -2604,7 +2604,8 @@ window.ReplotreTemplates?.restoreWorkspace?.(bootWorkspace.templates);
 /* Signed in: never show the device's local project (or an empty studio) while the cloud project loads. The copy saved on the last
    visit paints at once (cloud.js confirms or replaces it); with no copy, a loading skeleton shows until it arrives (rp-restoring). */
 const bootHint=(()=>{try{return JSON.parse(document.documentElement.dataset.boot||'null')}catch{return null}})();
-const cloudCopy=(()=>{if(!bootHint?.auth||!bootHint.uid)return null;try{const c=JSON.parse(localStorage.getItem('replotre_cloud_cache_v1')||'null');return c&&c.uid===bootHint.uid&&c.project?.id&&c.data&&Array.isArray(c.assets)?c:null}catch{return null}})();
+const cloudCopy=(()=>{if(!bootHint?.auth||!bootHint.uid)return null;try{const c=JSON.parse(localStorage.getItem('replotre_cloud_cache_v1')||'null');// opening another project by link: don't flash the cached one first
+ const qp=new URLSearchParams(location.search).get('project');return c&&c.uid===bootHint.uid&&c.project?.id&&c.data&&Array.isArray(c.assets)&&(!qp||qp===c.project.id)?c:null}catch{return null}})();
 if(cloudCopy){const paint=()=>{if(window.ReplotreEditor.loadedFromCloud)return;try{window.ReplotreEditor.loadCloudProject(cloudCopy.data,cloudCopy.assets);window.ReplotreEditor.cloudCopy=cloudCopy;$('#savedLabel')&&($('#savedLabel').textContent='Syncing…')}catch(e){console.warn('Saved copy skipped',e);window.ReplotreEditor.cloudCopy=null}};
  // wait a moment for this device's copies so the first paint plays local files instead of streaming from the server
  const V=window.ReplotreVault;if(V)Promise.race([V.prepare(cloudCopy.assets.map(a=>a.id)),new Promise(r=>setTimeout(r,250))]).then(paint);else paint()}

@@ -3321,3 +3321,55 @@ html{overflow-x:clip}
   .su-signin{padding:0 5px 0 14px}
   .su-ar{width:13px;height:13px;padding:8px}
 }
+
+/* Signed in: the account hub that replaces the sign-up bar */
+.mh{width:min(660px,100%);margin-top:clamp(20px,3.6svh,32px);display:flex;flex-direction:column;gap:12px;animation:mh-in .45s var(--ease) both}
+@keyframes mh-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.mh-bar{display:flex;align-items:center;gap:12px;min-height:62px;padding:7px 7px 7px 12px;border-radius:999px;background:var(--prompt-bg);border:1px solid color-mix(in oklab,var(--text) 14%,transparent);box-shadow:0 1px 2px rgba(40,24,10,.06),0 18px 44px rgba(0,0,0,.12)}
+.mh-av{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;color:#fff;font:650 16px/1 var(--display);background:linear-gradient(140deg,var(--av-a,#8aa6c8),var(--av-b,#5d7ea8));box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.mh-av i{position:absolute;right:-3px;bottom:-3px;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:var(--su-ok,#3f8f5c);box-shadow:0 0 0 2px var(--prompt-bg)}
+.mh-av svg{width:11px;height:11px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.mh-who{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.mh-who b{font:600 16px/1.2 var(--display);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mh-who small{display:flex;align-items:center;gap:8px;min-width:0;font-size:12.5px;color:color-mix(in oklab,var(--text) 60%,transparent)}
+.mh-mail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mh-plan{flex:none;font-style:normal;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--accent-soft,rgba(226,140,70,.18));color:var(--text)}
+.mh-go{flex:none;display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 22px;border-radius:999px;background:var(--text);color:var(--prompt-bg);font-weight:600;font-size:15px;text-decoration:none;transition:transform .2s var(--ease),box-shadow .2s}
+.mh-go svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s var(--ease)}
+.mh-go:hover{transform:translateY(-1px);box-shadow:0 10px 24px rgba(0,0,0,.18)}.mh-go:hover svg{transform:translateX(3px)}
+.mh-go:focus-visible,.mh-card:focus-visible,.mh-out:focus-visible{outline:2px solid var(--sel,#e28c46);outline-offset:3px}
+.mh-recent{display:flex;flex-direction:column;gap:8px}
+.mh-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 6px;font-size:12.5px;font-weight:600;color:color-mix(in oklab,var(--text) 72%,transparent)}
+.mh-head small{font-weight:500;color:color-mix(in oklab,var(--text) 50%,transparent)}
+.mh-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.mh-card{position:relative;display:flex;align-items:center;gap:11px;min-width:0;padding:11px 12px;border-radius:16px;background:color-mix(in oklab,var(--prompt-bg) 82%,transparent);border:1px solid color-mix(in oklab,var(--text) 11%,transparent);color:var(--text);text-decoration:none;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:transform .2s var(--ease),border-color .2s,box-shadow .2s}
+.mh-card:hover{transform:translateY(-2px);border-color:color-mix(in oklab,var(--text) 26%,transparent);box-shadow:0 12px 28px rgba(0,0,0,.12)}
+.mh-shape{flex:none;display:grid;place-items:center;width:34px;height:40px;border-radius:9px;background:color-mix(in oklab,var(--text) 7%,transparent)}
+.mh-shape i{display:block;border-radius:3px;background:linear-gradient(150deg,#f2b076,#e07a3c)}
+.mh-shape.is-tall i{width:15px;height:26px}.mh-shape.is-wide i{width:26px;height:15px}.mh-shape.is-square i{width:20px;height:20px}
+.mh-ct{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.mh-ct b{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mh-ct small,.mh-ct em{font-size:11.5px;font-style:normal;color:color-mix(in oklab,var(--text) 58%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mh-ar{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.35;transition:opacity .2s,transform .2s var(--ease)}
+.mh-card:hover .mh-ar{opacity:.8;transform:translateX(2px)}
+.mh-newc{border-style:dashed}
+.mh-plus{flex:none;display:grid;place-items:center;width:34px;height:40px;border-radius:9px;border:1px dashed color-mix(in oklab,var(--text) 25%,transparent)}
+.mh-plus svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.mh-skel{height:64px;border-radius:16px;background:linear-gradient(90deg,color-mix(in oklab,var(--text) 6%,transparent),color-mix(in oklab,var(--text) 12%,transparent),color-mix(in oklab,var(--text) 6%,transparent));background-size:200% 100%;animation:mh-sk 1.2s linear infinite}
+@keyframes mh-sk{to{background-position:-200% 0}}
+.mh-foot{display:flex;align-items:center;justify-content:center;gap:10px;margin:2px 0 0;font-size:12px;color:color-mix(in oklab,var(--text) 55%,transparent)}
+.mh-foot span::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--su-ok,#3f8f5c);vertical-align:1px}
+.mh-out{border:0;background:none;padding:4px 6px;border-radius:8px;color:var(--text);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.mh-out:disabled{opacity:.6;cursor:default}
+.nav-open.is-in{gap:8px}
+.nav-av{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:linear-gradient(140deg,var(--av-a,#8aa6c8),var(--av-b,#5d7ea8));color:#fff}
+@media (max-width:600px){
+ .mh-bar{flex-wrap:wrap;border-radius:24px;padding:12px}
+ .mh-go{width:100%;justify-content:center;height:50px}
+ .mh-list{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;margin:0 -16px;padding:2px 16px 6px;scrollbar-width:none}
+ .mh-list::-webkit-scrollbar{display:none}
+ .mh-card{flex:0 0 min(78%,260px);scroll-snap-align:start}
+ .mh-skel{flex:0 0 70%}
+}
+@media (prefers-reduced-motion:reduce){.mh,.mh-skel{animation:none}.mh-card,.mh-go{transition:none}}
+.mh-bar,.mh-card,.mh-head{text-align:left}
