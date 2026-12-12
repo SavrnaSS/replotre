@@ -632,23 +632,32 @@ function streetBlock(c,e,x,m,p,info){const {w,h}=info,t=info.time,settle=!info.p
  const boxes=[];
  lines.forEach(L=>{const base=L.base;c.font=L.font;let xx=L.x;
   L.ws.forEach((k,j)=>{const said=settle||t>=k.x[1]-.06,rk=settle?1:clamp((t-k.x[1]+.06)/wD);
-   const vis=fresh?1:rk;if(vis<=0){xx+=L.wd[j]+L.sp;return}
-   const rise=fresh?0:(1-easeOut(rk))*L.fs*.45,isKey=k.i===a,fill=!said?'rgba(228,228,228,.55)':isKey?col:k.role==='giant'?'rgba(229,227,223,.95)':k.i===b2?'rgba(240,240,240,.82)':'#ffffff';
+   /* the hero words of a phrase tucked behind the speaker rise up from behind the head as they are said: hidden until then,
+      they shoot up through a mask at their own baseline (so they come out from behind the head, which stays in front), overshoot
+      a touch and settle, with a vertical blur on the way up */
+   const emerge=!!p.behind&&L.big&&e.emerge!==false&&!settle,ek=emerge?clamp((t-(k.x[1]-.12))/.36):1;
+   if(emerge&&ek<=0){xx+=L.wd[j]+L.sp;return}
+   const vis=emerge?1:fresh?1:rk;if(vis<=0){xx+=L.wd[j]+L.sp;return}
+   const riseE=emerge?(1-easeBack(ek))*(L.asc+L.desc)*1.12:0;
+   const rise=emerge?riseE:fresh?0:(1-easeOut(rk))*L.fs*.45,isKey=k.i===a,fill=!(said||emerge)?'rgba(228,228,228,.55)':isKey?col:k.role==='giant'?'rgba(229,227,223,.95)':k.i===b2?'rgba(240,240,240,.82)':'#ffffff';
    const pk=isKey&&!settle?clamp((t-k.x[1]+.04)/.2):1,punch=isKey&&pk<1&&pk>0?1+.07*Math.sin(pk*Math.PI):1;
    // as the key word is said a light band sweeps across it
    const shine=isKey&&said&&!settle?clamp((t-k.x[1]+.02)/.38):1;let fillK=fill;if(shine<1){const gw=L.wd[j],gr=c.createLinearGradient(0,-L.fs*.7,gw,0),bp=-.12+1.24*shine;gr.addColorStop(0,fill);gr.addColorStop(clamp(bp-.06),fill);gr.addColorStop(clamp(bp),'#fffde8');gr.addColorStop(clamp(bp+.06),fill);gr.addColorStop(1,fill);fillK=gr}
    // the coloured key word is brushed: paint streaks and grain inside the letters, as in hand-made edits
-   const tex=isKey&&said&&e.texture!==false;
+   const tex=isKey&&(said||emerge)&&e.texture!==false;
    const draw=tex?()=>{const im=stTexWord(c,k.txt,L,fill,shine);c.drawImage(im.cv,im.x,im.y,im.w,im.h)}:()=>{c.fillStyle=fillK;c.fillText(k.txt,0,0)};
+   const masked=emerge&&ek<1;if(masked){c.save();c.beginPath();c.rect(xx-L.fs,base+L.desc+L.fs*.04-L.fs*20,L.wd[j]+L.fs*2,L.fs*20);c.clip()}
    c.save();c.globalAlpha*=clamp(vis*1.6);c.translate(xx+L.wd[j]/2,base+rise);c.scale(punch,punch);c.translate(-L.wd[j]/2,0);c.textAlign='left';c.textBaseline='alphabetic';
-   if(!fresh&&rk<1){for(let q=1;q<=3;q++){c.save();c.globalAlpha*=.18*(1-rk);c.translate(0,q*L.fs*.09*(1-rk));draw();c.restore()}}
-   smearCopies(draw);shadow();draw();c.restore();
+   if(!emerge&&!fresh&&rk<1){for(let q=1;q<=3;q++){c.save();c.globalAlpha*=.18*(1-rk);c.translate(0,q*L.fs*.09*(1-rk));draw();c.restore()}}
+   if(masked&&ek<.7){const sp=1-ek/.7;for(let q=1;q<=4;q++){c.save();c.globalAlpha*=.16*sp;c.translate(0,q*L.fs*.11*sp);draw();c.restore()}}
+   smearCopies(draw);shadow();draw();c.restore();if(masked)c.restore();
    boxes.push({i:k.i,x:xx,y:base-L.asc,w:L.wd[j],h:L.asc+L.desc});xx+=L.wd[j]+L.sp})});
  if(m.num){const kb=boxes.find(q=>q.i===a);const mk=settle?1:clamp((t-W[a][1]-.08)/.4);if(kb&&mk>0){const cx2=kb.x+kb.w/2,cy2=kb.y+kb.h/2,rx=kb.w*.62+S*.02,ry=kb.h*.72+S*.01,a0=-2.5,span=Math.PI*2*1.12*easeOut(mk);
    c.save();c.strokeStyle=ST_RED;c.lineWidth=Math.max(2,S*.012);c.lineCap='round';c.shadowColor='rgba(0,0,0,.25)';c.shadowBlur=S*.008;c.beginPath();for(let q=0;q<=48;q++){const an=a0+span*q/48,wob=1+.04*Math.sin(an*3+1)+.05*q/48;const px2=cx2+Math.cos(an)*rx*wob,py2=cy2+Math.sin(an)*ry*wob-q/48*ry*.12;q?c.lineTo(px2,py2):c.moveTo(px2,py2)}c.stroke();c.restore()}}
  if(e.doodles!==false)stDoodles(c,e,x,m,boxes,info,settle);
  // the sounds of the words: a swish as a sentence slides in, a punch as the key word lands, a marker or bells with the doodles, a slash for the strike
  if(SFX.win&&!settle){const id=(e.id||'cap')+':'+g.start.toFixed(2);if(fresh)sfxAt(info,g.start-(x.lead||0),'swish',.55,{dir:1},id+'in');
+  if(p.behind&&e.emerge!==false)for(const L of lines)if(L.big&&W[L.ws[0].i])sfxAt(info,W[L.ws[0].i][1]-.12,'swish',.5,{dur:.22,dir:-1},id+'e'+L.ws[0].i);
   if(a>=0&&W[a])sfxAt(info,W[a][1],'hit',x.slot===0?.85:.6,null,id+'k');if(neg>=0&&W[neg])sfxAt(info,W[neg][1],'slash',.7,null,id+'n');if(m.num&&W[a])sfxAt(info,W[a][1]+.08,'scribble',.55,{dur:.35},id+'r');
   const dd=e.doodles!==false?x.doodle:null;if(dd&&W[dd.i])sfxAt(info,W[dd.i][1]+.04,dd.k==='spark'?'twinkle':'scribble',dd.k==='spark'?.6:.55,{dur:dd.k==='house'?.42:.3},id+'d')}
  if(neg>=0){const sk=settle?1:clamp((t-W[neg][1])/.3);const tgt=boxes.filter(q=>q.i===a||(q.i>=neg&&q.i<=a)||(q.i<=neg&&q.i>=a));if(sk>0&&tgt.length){
@@ -1989,7 +1998,7 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
   <label>Position<select data-tpl-el="position" data-index="${i}">${Catalog.POSITIONS.map(p=>`<option ${p===e.position?'selected':''}>${p}</option>`).join('')}</select></label>
   ${['captions','headline','phoneCard','dateStamp'].includes(e.type)?`<label>Style<select data-tpl-el="variant" data-index="${i}">${Catalog.VARIANTS.map(p=>`<option value="${p}" ${p===e.variant?'selected':''}>${VARIANT_LABEL[p]||p}</option>`).join('')}</select></label>`:''}</div>
   ${BEHIND_OK.has(e.type)||e.type==='captions'&&e.design==='street'?`<label class="tpl-check"><input type="checkbox" ${e.behind?'checked':''} data-tpl-el="behind" data-index="${i}"> Place behind the person</label>`:''}
-  ${e.type==='captions'&&e.design==='street'?`<label class="tpl-check"><input type="checkbox" ${e.doodles!==false?'checked':''} data-tpl-el="doodles" data-index="${i}"> Hand-drawn doodles and key-word impact burst</label><label class="tpl-check"><input type="checkbox" ${e.texture!==false?'checked':''} data-tpl-el="texture" data-index="${i}"> Brushed texture on the key word</label><label class="tpl-check"><input type="checkbox" ${e.stack!==false?'checked':''} data-tpl-el="stack" data-index="${i}"> Power stack (big words stacked, growing to a giant last word)</label>`:''}
+  ${e.type==='captions'&&e.design==='street'?`<label class="tpl-check"><input type="checkbox" ${e.doodles!==false?'checked':''} data-tpl-el="doodles" data-index="${i}"> Hand-drawn doodles and key-word impact burst</label><label class="tpl-check"><input type="checkbox" ${e.texture!==false?'checked':''} data-tpl-el="texture" data-index="${i}"> Brushed texture on the key word</label><label class="tpl-check"><input type="checkbox" ${e.stack!==false?'checked':''} data-tpl-el="stack" data-index="${i}"> Power stack (big words stacked, growing to a giant last word)</label><label class="tpl-check"><input type="checkbox" ${e.emerge!==false?'checked':''} data-tpl-el="emerge" data-index="${i}"> Big words rise from behind the head</label>`:''}
   <div class="tpl-el-actions"><button type="button" data-tpl-action="seek-element" data-index="${i}">${ico('play')} Preview</button><button type="button" data-tpl-action="delete-element" data-index="${i}">${ico('trash-2')} Remove</button></div>
  </div>`:''}</li>`}
 /* Street Bold editors: the call card's caller, status line and photo; the followers list's handle and starting count; the
@@ -2371,7 +2380,7 @@ if(el.type==='color')el.parentElement?.style.setProperty('--c',el.value);
  const sk=el.dataset.tplStyle;if(sk){editTemplate(t=>{let v;if(el.type==='checkbox')v=el.checked;else if(el.type==='range')v=Number(el.value)/100;else v=el.value;t.style[sk]=v;if(sk==='washA'){const n=parseInt(v.slice(1),16),f=x=>Math.round(x*.3).toString(16).padStart(2,'0');t.style.washB=`#${f(n>>16&255)}${f(n>>8&255)}${f(n&255)}`}},{label:'Template style',final});const out=el.parentElement?.querySelector('output');if(out)out.textContent=el.value;if(sk==='sfx'&&final&&Number(el.value)>0)sfxPlay('hit',0,Number(el.value)/100*1.6);return}
  if(el.matches('[data-gc-upload]')){if(final&&el.files?.[0]){const f=el.files[0];el.value='';gcUpload(Number(el.dataset.index),Number(el.dataset.row),f)}return}
  const gk=el.dataset.gc;if(gk){const i=Number(el.dataset.index),r=Number(el.dataset.row);if(gk==='look'&&!final)return;editTemplate(t=>{const e=t.elements[i];if(!e)return;gcRows(e);if(gk==='title'){e.items[r]=el.value.trim()||e.items[r]}else if(gk==='word')e.thumbs[r]=el.value.trim();else if(gk==='tags')e.tags[r]=el.value.trim();else if(gk==='badge')e.badges[r]=el.value.trim();else if(gk==='look')e.looks[r]=Number(el.value);e.edited=true},{label:'Edit card row',final});return}
- const ek=el.dataset.tplEl;if(ek){const i=Number(el.dataset.index);editTemplate(t=>{const e=t.elements[i];if(!e)return;if(ek==='items'||ek==='emphasis')e[ek]=el.value.split(',').map(x=>x.trim()).filter(Boolean);else if(ek==='behind')e.behind=el.checked;else if(ek==='doodles'||ek==='texture'||ek==='stack'){if(el.checked)delete e[ek];else e[ek]=false}else if(ek==='show'){if(el.checked)delete e.off;else e.off=true}else if(['start','duration','value'].includes(ek)){const n=Number(el.value);if(Number.isFinite(n))e[ek]=n}else e[ek]=el.value;if(ek==='text'&&e.type==='keyword'&&!e.items.length)e.items=[el.value];if(e.type==='scene')e.edited=true},{label:'Edit template element',final});
+ const ek=el.dataset.tplEl;if(ek){const i=Number(el.dataset.index);editTemplate(t=>{const e=t.elements[i];if(!e)return;if(ek==='items'||ek==='emphasis')e[ek]=el.value.split(',').map(x=>x.trim()).filter(Boolean);else if(ek==='behind')e.behind=el.checked;else if(ek==='doodles'||ek==='texture'||ek==='stack'||ek==='emerge'){if(el.checked)delete e[ek];else e[ek]=false}else if(ek==='show'){if(el.checked)delete e.off;else e.off=true}else if(['start','duration','value'].includes(ek)){const n=Number(el.value);if(Number.isFinite(n))e[ek]=n}else e[ek]=el.value;if(ek==='text'&&e.type==='keyword'&&!e.items.length)e.items=[el.value];if(e.type==='scene')e.edited=true},{label:'Edit template element',final});
   if(final&&['start','duration','position','variant','behind'].includes(ek))rerender();return}}
 function onOver(ev){if(ev.pointerType==='touch')return;const card=ev.target.closest?.('.tpl-card');if(card&&card!==hoverAnim?.card)startHover(card)}
 function onOut(ev){const card=ev.target.closest?.('.tpl-card');if(card&&!card.contains(ev.relatedTarget))stopHover()}
