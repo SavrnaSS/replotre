@@ -414,45 +414,83 @@ function streetPlan(e){let p=stPlanCache.get(e);if(p)return p;const G=captionGro
   // gone when its place is taken, or when the sentence ends (with a smear straight into the next one, else a fade)
   x.until=repl?repl.g.start:nextS&&nextS.g.start-sEnd<.5?Math.max(nextS.g.start,sEnd+.12):Math.min(sEnd+.45,nextS?nextS.g.start:1e9);x.smear=!!repl||!!(nextS&&nextS.g.start-sEnd<.5);x.endT=endT});
  stPlanCache.set(e,p);return p}
-function streetTrack(c,e,info){const t=info.time,settle=!info.playing&&!info.exporting;const P=streetPlan(e);if(!P.length)return;
- let live=P.filter(x=>t>=x.g.start-.02&&t<x.until);
- if(!live.length&&settle){// paused between phrases: show the nearest one, finished
-  const n=P.reduce((b,x)=>Math.abs(x.g.start-t)<Math.abs(b.g.start-t)?x:b,P[0]);if(Math.abs(n.g.start-t)<1.2)live=[n]}
- const els=info.template.elements,busy=els.some(x=>(x.kind==='scall'||x.kind==='slist')&&!x.off&&t>=x.start&&t<x.start+x.duration);
- if(busy&&live.length>1)live=[live.reduce((b,y)=>y.g.start>b.g.start?y:b)];// one place left while a card is up
- for(const x of live){const slot=busy?1:x.slot;if(slot===0&&info.frontPass)continue;if(slot===1&&info.behindPass)continue;streetBlock(c,e,x,slot,info)}}
-function streetBlock(c,e,x,slot,info){const {w,h}=info,t=info.time,settle=!info.playing&&!info.exporting,g=x.g;
- const W=g.words.filter(q=>String(q[0]).trim());if(!W.length)return;const fresh=x.fresh&&slot===x.slot;
- const outK=settle?0:clamp((t-(x.until-.13))/.13);if(outK>=1)return;const smear=x.smear;
+/* Layout: every phrase is measured once (real letter heights, so lines sit tight without touching), then placed where it is
+   clear of everything else on screen: the other phrase, the call card, the followers list, the edges of the frame. A phrase
+   keeps the place it got for its whole life, so nothing jumps; if no place is free it shrinks to fit. */
+const stMeasCache=new WeakMap(),stIconPos=new WeakMap();let stLay={t:-1,rects:[]};
+function streetMeasure(c,e,x,info){const {w,h}=info,acc=info.template?.style?.accent,key0=`${w}x${h}:${info.capScale||1}:${acc}:${(e.emphasis||[]).join(',')}`;
+ const hit=stMeasCache.get(x);if(hit&&hit.k===key0)return hit.m;const g=x.g;
+ const W=g.words.filter(q=>String(q[0]).trim());if(!W.length)return null;
  const emph=new Set((e.emphasis||[]).map(q=>String(q).toLowerCase())),key=q=>String(q).toLowerCase().replace(/[^\p{L}\p{N}%'’-]/gu,''),num=q=>/\d/.test(key(q)),ok=q=>{const k=key(q);return k.length>=3&&!GLOW_WEAK.test(k)&&!ST_WEAK.test(k)};
  let a=W.findIndex(q=>num(q[0]));if(a<0)a=W.findIndex(q=>ok(q[0])&&emph.has(key(q[0])));if(a<0)a=W.findIndex(q=>ok(q[0])&&key(q[0]).length>=4);if(a<0)a=W.findIndex(ok);if(a<0)a=W.length-1;
  let b2=-1;if(W.length>=3)W.forEach((q,i)=>{if(i>a&&b2<0&&ok(q[0])&&(emph.has(key(q[0]))||key(q[0]).length>=6))b2=i});
  const clean=q=>String(q).replace(/[.,!?;:"“”]+$/g,'').replace(/^["“]+/,'');const neg=W.findIndex(q=>ST_NEG.test(key(q[0])));
  const lone=W.length===1&&key(W[a][0]).length<=7&&!num(W[a][0]);
- const acc=info.template?.style?.accent,LIME=/^#[0-9a-f]{6}$/i.test(acc||'')?acc:ST_LIME;// your accent colour leads; red is the second voice
+ const LIME=/^#[0-9a-f]{6}$/i.test(acc||'')?acc:ST_LIME;// your accent colour leads; red is the second voice
  const col=lone?'#ffffff':neg>=0?LIME:(Math.round(g.start*7)%3===1?ST_RED:LIME);
  const S=Math.min(w,h*.75)*(info.capScale||1),fs=S*.088,bigBase=S*.2;
- c.save();
  const toks=W.map((q,i)=>({x:q,i,big:i===a||i===b2,txt:clean(q[0])})),lines=[];for(const k of toks){const L=lines.at(-1);if(!k.big&&L&&!L.big)L.ws.push(k);else lines.push({big:k.big,ws:[k]})}
+ c.save();
  for(const L of lines){if(L.big){c.font=`800 ${Math.round(bigBase)}px ${ST_FONT}`;L.fs=bigBase*Math.min(1,w*.86/Math.max(1,c.measureText(L.ws[0].txt).width))}else L.fs=fs;
-  c.font=L.big?`800 ${Math.round(L.fs)}px ${ST_FONT}`:`300 ${Math.round(L.fs)}px ${ST_FONT}`;L.sp=c.measureText(' ').width*(L.big?1:1.1);L.wd=L.ws.map(k=>c.measureText(k.txt).width);L.tw=L.wd.reduce((s2,v)=>s2+v,0)+L.sp*(L.ws.length-1);L.font=c.font}
+  c.font=L.big?`800 ${Math.round(L.fs)}px ${ST_FONT}`:`300 ${Math.round(L.fs)}px ${ST_FONT}`;L.font=c.font;L.sp=c.measureText(' ').width*(L.big?1:1.1);L.wd=L.ws.map(k=>c.measureText(k.txt).width);L.tw=L.wd.reduce((s2,v)=>s2+v,0)+L.sp*(L.ws.length-1);
+  // how far the letters of this line really reach above and below the baseline
+  const m=c.measureText(L.ws.map(k=>k.txt).join(' '));L.asc=Number.isFinite(m.actualBoundingBoxAscent)&&m.actualBoundingBoxAscent>0?m.actualBoundingBoxAscent:L.fs*.74;L.desc=Number.isFinite(m.actualBoundingBoxDescent)?Math.max(0,m.actualBoundingBoxDescent):L.fs*.2}
+ c.restore();
  // a lone short word after the big one sits flush right ("show / up"); everything else is flush left
  const bw=Math.max(...lines.map(L=>L.tw)),n=lines.length;lines.forEach((L,li)=>{L.x=li===n-1&&li>0&&!L.big&&L.ws.length===1&&lines[li-1].big?bw-L.tw:0});
- const lh=L=>L.big?L.fs*.8:L.fs*.98,total=lines.reduce((s2,L)=>s2+lh(L),0);
- // place: above the head (bottom edge just touching it) or on the chest
- const hy=info.headY,cy0=Number.isFinite(e.y)?h*e.y:null;
- let cy=slot===0?(hy!=null?hy+h*.035-total/2:h*.3):(hy!=null?clamp(hy+h*.3,h*.52,h*.78):h*.63);if(cy0!=null&&slot===0)cy=cy0;cy=Math.max(cy,h*.035+total/2);
- const life=clamp((t-g.start)/Math.max(.6,x.until-g.start)),drift=settle?0:life*w*.03,grow=1+(settle?0:life*.04);
+ const gap=S*.012;let y=0;lines.forEach((L,li)=>{y+=(li?gap:0)+L.asc;L.base=y;y+=L.desc});const total=y;
+ const m={W,a,b2,neg,num:num(W[a][0]),col,S,lines,bw,total};stMeasCache.set(x,{k:key0,m});return m}
+const stOverlap=(r,q)=>Math.max(0,Math.min(r.x+r.w,q.x+q.w)-Math.max(r.x,q.x))*Math.max(0,Math.min(r.y+r.h,q.y+q.h)-Math.max(r.y,q.y));
+// where the cards sit (matching how they are drawn), with a little breathing room
+function streetObstacles(info,a,b){const {w,h}=info,S=Math.min(w,h),pad=S*.03,out=[];
+ for(const e of info.template.elements){if(e.off||e.type!=='scene'||e.start>=b||e.start+e.duration<=a)continue;
+  if(e.kind==='scall'){const cw=Math.min(w*.5,S*.52),chh=cw*1.02;out.push({x:w/2-cw/2-pad,y:h*.1-pad,w:cw+pad*2,h:chh+pad*2})}
+  if(e.kind==='slist'){const pw=w*.56,ph=h*.44;out.push({x:w*.97-pw-pad,y:h*.03-pad,w:pw+pad*2,h:ph+h*.05+pad*2})}}
+ return out}
+function streetPlace(e,x,m,slot,info,taken){const {w,h}=info,hy=info.headY,top0=h*.035,bot=h*.86,gap=m.S*.03;
+ const obs=streetObstacles(info,x.g.start,x.until),all=[...obs,...taken];
+ const rect=(y,sc)=>{const bw=m.bw*sc*1.05,bh=m.total*sc*1.05;return {x:clamp(w/2-bw/2,w*.04,Math.max(w*.04,w*.96-bw)),y,w:bw+w*.03,h:bh}};
+ const fits=r=>r.y>=top0-1&&r.y+r.h<=bot+1&&all.every(q=>stOverlap(r,q)<=1);
+ let pref;if(slot===0){const fixed=Number.isFinite(e.y)?h*e.y-m.total/2:null;pref=fixed??(hy!=null?hy+h*.035-m.total:h*.3-m.total/2)}else pref=(hy!=null?clamp(hy+h*.3,h*.52,h*.78):h*.63)-m.total/2;
+ pref=clamp(pref,top0,bot-m.total);
+ for(const sc of [1,.88,.76]){const tot=m.total*sc*1.05;
+  // the preferred place, then just below or above anything in the way, nearest first
+  const cands=[pref];for(const q of all){cands.push(q.y+q.h+gap,q.y-gap-tot)}const sorted=[...new Set(cands.map(v=>Math.round(clamp(v,top0,bot-tot))))].sort((p,q)=>Math.abs(p-pref)-Math.abs(q-pref)+(slot===1?0:0));
+  for(const y of sorted){const r=rect(y,sc);if(fits(r))return {x:r.x,y,sc,r,o:0}}}
+ // nothing free: the spot with the least overlap, at the smallest size
+ let best=null;for(let y=top0;y<=bot-m.total*.76;y+=h*.02){const r=rect(y,.76),o=all.reduce((s2,q)=>s2+stOverlap(r,q),0)+Math.abs(y-pref)*.01;if(!best||o<best.o)best={x:r.x,y,sc:.76,r,o}}return best}
+const stPlaceCache=new WeakMap();
+function streetTrack(c,e,info){const t=info.time,settle=!info.playing&&!info.exporting;const P=streetPlan(e);if(!P.length)return;
+ let live=P.filter(x=>t>=x.g.start-.02&&t<x.until);
+ if(!live.length&&settle){// paused between phrases: show the nearest one, finished
+  const n=P.reduce((b,x)=>Math.abs(x.g.start-t)<Math.abs(b.g.start-t)?x:b,P[0]);if(Math.abs(n.g.start-t)<1.2)live=[n]}
+ // the top phrase is placed first, then the chest one around it; an older phrase keeps its place and the new one works around it
+ live=[...live].sort((p,q)=>p.g.start-q.g.start);const taken=[],placed=[];
+ for(const x of live){const m=streetMeasure(c,e,x,info);if(!m)continue;
+  // keep the place a phrase was given (only the head may nudge it a little), so nothing jumps while it is up
+  const hk=info.headY==null?'n':Math.round(info.headY/(info.h*.04));const ck=`${info.w}x${info.h}:${hk}:${taken.map(r=>Math.round(r.y)).join(',')}`;let pl=stPlaceCache.get(x);
+  if(!pl||pl.k!==ck){const p2=streetPlace(e,x,m,x.slot,info,taken);pl={k:ck,p:p2};stPlaceCache.set(x,pl)}
+  let p=pl.p;if(!p)continue;
+  // no clear place left: the newest phrase wins and whatever it would land on gives way
+  if(p.o>0&&placed.length){const keep=[];for(const q of placed)if(stOverlap(q.p.r,p.r)<=1)keep.push(q);if(keep.length<placed.length){placed.length=0;placed.push(...keep);taken.length=0;taken.push(...keep.map(q=>q.p.r));
+    const p2=streetPlace(e,x,m,x.slot,info,taken);pl={k:`${info.w}x${info.h}:${hk}:${taken.map(r=>Math.round(r.y)).join(',')}`,p:p2};stPlaceCache.set(x,pl);p=p2;if(!p)continue}}
+  taken.push(p.r);placed.push({x,m,p})}
+ stLay={t,rects:placed.map(q=>({...q.p.r,slot:q.x.slot}))};
+ for(const {x,m,p} of placed){// the top phrase goes behind the person, the chest one in front (when the person can be cut out)
+  const front=p.y+m.total*p.sc/2>(info.headY!=null?info.headY+info.h*.06:info.h*.45);if(front&&info.behindPass)continue;if(!front&&info.frontPass)continue;streetBlock(c,e,x,m,p,info)}}
+function streetBlock(c,e,x,m,p,info){const {w,h}=info,t=info.time,settle=!info.playing&&!info.exporting,g=x.g;const {W,a,b2,neg,col,S,lines,bw,total}=m;
+ const fresh=x.fresh,outK=settle?0:clamp((t-(x.until-.13))/.13);if(outK>=1)return;const smear=x.smear;
+ c.save();
+ const life=clamp((t-g.start)/Math.max(.6,x.until-g.start)),drift=settle?0:life*w*.03,grow=p.sc*(1+(settle?0:life*.04));
  const inK=settle||!fresh?1:easeOut(clamp((t-g.start+.05)/.22)),slide=(1-inK)*-w*.8;
- let bx=w/2-bw/2+drift;bx=clamp(bx,w*.04,Math.max(w*.04,w*.96-bw*grow));
- const ox=bx+slide+(smear?outK*outK*w*.3:0),oy=cy+(smear?outK*outK*h*.06:0);
- c.translate(ox+bw/2,oy);c.scale(grow*(1-outK*.12),grow*(1-outK*.12));c.translate(-bw/2,0);c.globalAlpha*=clamp(inK*2.5)*(1-outK*(smear?.7:1));
+ const ox=p.x+drift+slide+(smear?outK*outK*w*.3:0),oy=p.y+(smear?outK*outK*h*.06:0);
+ c.translate(ox+bw*p.sc/2,oy);c.scale(grow*(1-outK*.12),grow*(1-outK*.12));c.translate(-bw/2,0);c.globalAlpha*=clamp(inK*2.5)*(1-outK*(smear?.7:1));
  const shadow=()=>{c.shadowColor='rgba(0,0,0,.28)';c.shadowBlur=S*.016;c.shadowOffsetY=S*.004};
  const speedX=fresh&&inK<1?(1-inK):0,speedO=smear?outK:0;
  const smearCopies=fn=>{if(speedX>.04)for(let k=1;k<=6;k++){c.save();c.globalAlpha*=.12*speedX;c.translate(-k*w*.05*speedX,0);fn();c.restore()}
   if(speedO>.04)for(let k=1;k<=6;k++){c.save();c.globalAlpha*=.12*speedO;c.translate(-k*w*.045*speedO,-k*h*.01*speedO);fn();c.restore()}};
- let y=-total/2;const boxes=[];
- lines.forEach(L=>{const base=y+lh(L)*(L.big?.94:.8);y+=lh(L);c.font=L.font;let xx=L.x;
+ const boxes=[];
+ lines.forEach(L=>{const base=L.base;c.font=L.font;let xx=L.x;
   L.ws.forEach((k,j)=>{const said=settle||t>=k.x[1]-.08,rk=settle?1:clamp((t-k.x[1]+.08)/.16);
    const vis=fresh?1:rk;if(vis<=0){xx+=L.wd[j]+L.sp;return}
    const rise=fresh?0:(1-easeOut(rk))*L.fs*.45,isKey=k.i===a,fill=!said?'rgba(228,228,228,.55)':isKey?col:k.i===b2?'rgba(240,240,240,.82)':'#ffffff';
@@ -463,15 +501,15 @@ function streetBlock(c,e,x,slot,info){const {w,h}=info,t=info.time,settle=!info.
    c.save();c.globalAlpha*=clamp(vis*1.6);c.translate(xx+L.wd[j]/2,base+rise);c.scale(punch,punch);c.translate(-L.wd[j]/2,0);c.textAlign='left';c.textBaseline='alphabetic';
    if(!fresh&&rk<1){for(let q=1;q<=3;q++){c.save();c.globalAlpha*=.18*(1-rk);c.translate(0,q*L.fs*.09*(1-rk));draw();c.restore()}}
    smearCopies(draw);shadow();draw();c.restore();
-   boxes.push({i:k.i,x:xx,y:base-L.fs*(L.big?.74:.72),w:L.wd[j],h:L.fs*(L.big?.8:.78)});xx+=L.wd[j]+L.sp})});
- if(num(W[a][0])){const kb=boxes.find(q=>q.i===a);const mk=settle?1:clamp((t-W[a][1]-.08)/.4);if(kb&&mk>0){const cx2=kb.x+kb.w/2,cy2=kb.y+kb.h/2,rx=kb.w*.62+S*.02,ry=kb.h*.72+S*.01,a0=-2.5,span=Math.PI*2*1.12*easeOut(mk);
+   boxes.push({i:k.i,x:xx,y:base-L.asc,w:L.wd[j],h:L.asc+L.desc});xx+=L.wd[j]+L.sp})});
+ if(m.num){const kb=boxes.find(q=>q.i===a);const mk=settle?1:clamp((t-W[a][1]-.08)/.4);if(kb&&mk>0){const cx2=kb.x+kb.w/2,cy2=kb.y+kb.h/2,rx=kb.w*.62+S*.02,ry=kb.h*.72+S*.01,a0=-2.5,span=Math.PI*2*1.12*easeOut(mk);
    c.save();c.strokeStyle=ST_RED;c.lineWidth=Math.max(2,S*.012);c.lineCap='round';c.shadowColor='rgba(0,0,0,.25)';c.shadowBlur=S*.008;c.beginPath();for(let q=0;q<=48;q++){const an=a0+span*q/48,wob=1+.04*Math.sin(an*3+1)+.05*q/48;const px2=cx2+Math.cos(an)*rx*wob,py2=cy2+Math.sin(an)*ry*wob-q/48*ry*.12;q?c.lineTo(px2,py2):c.moveTo(px2,py2)}c.stroke();c.restore()}}
  if(neg>=0){const sk=settle?1:clamp((t-W[neg][1])/.3);const tgt=boxes.filter(q=>q.i===a||(q.i>=neg&&q.i<=a)||(q.i<=neg&&q.i>=a));if(sk>0&&tgt.length){
    const x1=Math.min(...tgt.map(q=>q.x))-S*.01,y1=Math.min(...tgt.map(q=>q.y)),x2=Math.max(...tgt.map(q=>q.x+q.w))+S*.01,y2=Math.max(...tgt.map(q=>q.y+q.h));
    c.save();c.shadowColor='rgba(0,0,0,.3)';c.shadowBlur=S*.01;c.strokeStyle=ST_RED;c.lineCap='round';c.lineWidth=Math.max(2,S*.011);
    const k1=clamp(sk*2),k2=clamp(sk*2-1);c.beginPath();c.moveTo(x1,y1);c.lineTo(x1+(x2-x1)*k1,y1+(y2-y1)*k1);c.stroke();if(k2>0){c.beginPath();c.moveTo(x2,y1);c.lineTo(x2+(x1-x2)*k2,y1+(y2-y1)*k2);c.stroke()}c.restore()}}
  c.restore()}
-function streetCaption(c,e,g,info){const x=streetPlan(e).find(q=>q.g===g);if(x)streetBlock(c,e,x,x.slot,info)}
+function streetCaption(c,e,g,info){const x=streetPlan(e).find(q=>q.g===g);if(!x)return;const m=streetMeasure(c,e,x,info);if(!m)return;const p=streetPlace(e,x,m,x.slot,info,[]);if(p)streetBlock(c,e,x,m,p,info)}
 
 const STREET_SCENES=new Set(['scall','sreel','sghost','slist','sicon','swhip','srim']);
 const ST_NAMES=['jason.m','emily.carter','the.daniels.family','mike_rodriguez','sara.nguyen','alex.parker','dana.reed','chris_hill','maya.lopez','ryan.cole','nina.brooks','omar.k'];
@@ -582,7 +620,11 @@ function drawStreet(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),sr
    if(t>=tapT){const rp=clamp((t-tapT)/.35);c.strokeStyle=`rgba(255,255,255,${1-rp})`;c.lineWidth=s2*.06;c.beginPath();c.arc(0,0,s2*(.15+rp*.6),0,7);c.stroke()}c.restore()}
   c.restore();return}
  if(e.kind==='sicon'){// a glossy 3D icon for what was just named bounces in beside the words, with a little burst
-  const ent=easeBack(clamp(t/.35)),ex=clamp((t-(D-.22))/.22);if(ent<=0)return;const s=S*.19,x=w*.75,y=h*.17,ty=String(e.text||'calendar');
+  const ent=easeBack(clamp(t/.35)),ex=clamp((t-(D-.22))/.22);if(ent<=0)return;const s=S*.19,ty=String(e.text||'calendar');
+  // beside the words: to the right of the phrase, else its left, else above it; never on top of text or a card
+  let x=w*.75,y=h*.17;{const rects=stLay.t===info.time?stLay.rects:[],obs=streetObstacles(info,e.start,e.start+D),hs=s*.62,box=(cx,cy)=>({x:cx-hs,y:cy-hs,w:hs*2,h:hs*2}),ok2=b=>b.x>=w*.02&&b.x+b.w<=w*.98&&b.y>=h*.03&&b.y+b.h<=h*.9&&[...rects,...obs].every(q=>stOverlap(b,q)<=1);
+   const r=rects.slice().sort((p,q)=>p.y-q.y)[0];const cands=r?[[r.x+r.w+hs*.9,r.y+hs],[r.x-hs*.9,r.y+hs],[r.x+r.w-hs,r.y-hs*1.1],[r.x+hs,r.y-hs*1.1],[r.x+r.w+hs*.9,r.y+r.h-hs]]:[];cands.push([w*.75,h*.17],[w*.25,h*.17],[w*.78,h*.5]);
+   const kk=`${w}x${h}`,old=stIconPos.get(e);if(old&&old.k===kk&&t>.05){x=old.x;y=old.y}else{const f=cands.find(([cx,cy])=>ok2(box(cx,cy)));if(f){x=f[0];y=f[1]}stIconPos.set(e,{k:kk,x,y})}}
   c.save();c.globalAlpha*=clamp(t/.1)*(1-ex);c.translate(x,y);
   const bk=clamp(t/.45);if(bk<1){c.save();c.strokeStyle=ST_LIME;c.lineCap='round';c.lineWidth=s*.04;for(let i=0;i<8;i++){const an=i*Math.PI/4+.3,r1=s*(.6+.5*easeOut(bk)),r2=r1+s*.18*(1-bk);c.globalAlpha*=1;c.beginPath();c.moveTo(Math.cos(an)*r1,Math.sin(an)*r1);c.lineTo(Math.cos(an)*r2,Math.sin(an)*r2);c.stroke()}c.restore()}
   c.rotate(-.18+.1*Math.sin(t*3)-(1-ent)*.6);c.scale(ent*(1-ex*.4),ent*(1-ex*.4));c.translate(0,Math.sin(t*4)*s*.03);
@@ -2182,7 +2224,7 @@ function mountSwatches(root){if(!root)return;SW.still=matchMedia('(prefers-reduc
  root.querySelectorAll('canvas.mt-cap[data-tpl]').forEach((cv,k)=>{if(SW.items.has(cv))return;const sp=swatchSpec(cv.dataset.tpl,cv.dataset.detail?'detail':!!cv.dataset.live);if(!sp)return;
   const it={cv,sp,state:SW.still?-1:0,visible:false,t0:performance.now()/1000-k*.37};SW.items.set(cv,it);SW.io.observe(cv);SW.ro.observe(cv);sizeSwatch(it)});
  if(!SW.timer&&SW.items.size)SW.timer=setInterval(tickSwatches,100)}
-window.ReplotreTemplates={swapStyle,sceneTextAt,setEditing:x=>{sceneEditing=x||null},captionLines:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];t.elements.forEach((e,ei)=>{if(e.type!=='captions'||e.off||!e.words?.length)return;for(const g of captionGroups(e)){const i0=e.words.indexOf(g.words[0]);if(i0>=0)out.push({ei,i0,n:g.words.length,start:g.start,end:g.end,text:g.words.map(w=>w[0]).join(' ')})}});return out.sort((a,b)=>a.start-b.start)},
+window.ReplotreTemplates={streetLayout:()=>stLay,swapStyle,sceneTextAt,setEditing:x=>{sceneEditing=x||null},captionLines:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];t.elements.forEach((e,ei)=>{if(e.type!=='captions'||e.off||!e.words?.length)return;for(const g of captionGroups(e)){const i0=e.words.indexOf(g.words[0]);if(i0>=0)out.push({ei,i0,n:g.words.length,start:g.start,end:g.end,text:g.words.map(w=>w[0]).join(' ')})}});return out.sort((a,b)=>a.start-b.start)},
  // theme scenes for the timeline's G1 row, and opening one of them in Properties
  sceneBlocks(){const t=E()?.template?.get?.();return (t?.elements||[]).map((e,i)=>({e,i})).filter(x=>x.e.type==='scene').map(({e,i})=>({i,id:e.id,kind:e.kind,label:SCENE_LABEL[e.kind]||'Scene',text:e.text||'',start:e.start,end:e.start+e.duration,off:!!e.off,edited:!!e.edited}))},
  selectElement(i){const e=E().template.get()?.elements[i];if(!e)return;ui.selected=e.id;ui.open.elements=true;rerender();window.dispatchEvent(new CustomEvent('replotre:edit-captions'))},
