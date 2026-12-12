@@ -1996,11 +1996,11 @@ function cardMarkup(d,big=false){const current=E()?.template?.get?.()?.id===d.id
  return `<article class="tpl-card${big?' tpl-card-big':''}${current?' is-current':''}" data-tpl="${esc(d.id)}" data-ratio="${esc(d.ratio)}" draggable="true" title="Tap to apply, or drag onto the video to swap styles">
  <div class="tpl-thumb tpl-swatch" style="--bg:${esc(d.thumb?.bg||'#1b1c1e')}"><canvas class="mt-cap" data-tpl="${esc(d.id)}" aria-hidden="true"></canvas>
   <button class="tpl-open" type="button" data-tpl-action="detail" data-id="${esc(d.id)}" aria-label="Preview ${esc(d.name)}: ${esc(d.desc)}"></button>
-  <div class="tpl-badges" aria-hidden="true"><span class="tpl-ratio" title="${ratioWord(d.ratio)} ${esc(d.ratio)}">${esc(d.ratio)}</span>${d.needsSubject?`<span class="tpl-depth" title="Type goes behind the person">${ico('layers')}<b>Depth</b></span>`:''}</div>
+  <div class="tpl-badges" aria-hidden="true"><span class="tpl-ratio" title="${ratioWord(d.ratio)} ${esc(d.ratio)}">${esc(d.ratio)}</span>${d.needsSubject?`<span class="tpl-depth" title="Type goes behind the person">${ico('layers')}<b>Depth</b></span>`:''}${current?`<span class="tpl-inuse-badge" title="In use">${ico('check')}<b>In use</b></span>`:''}</div>
   <div class="tpl-overlay"><div class="tpl-overlay-text"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">In use</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div>
    <button class="tpl-apply" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} aria-label="${current?'Re-apply':'Use'} ${esc(d.name)}">${applyLabel(d,current)}</button></div>
  </div>
- <div class="tpl-under"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">In use</em>':''}${capChip(d)}</div>
+ <div class="tpl-under"><strong>${esc(d.name)}</strong>${capChip(d,designLabel(d).toLowerCase()!==String(d.name).toLowerCase())}</div>
  ${big?`<div class="tpl-info"><p>${esc(d.desc)}</p></div>`:`<div class="tpl-meta"><div class="tpl-meta-head"><strong>${esc(d.name)}</strong>${current?'<em class="tpl-on">In use</em>':d.tag?`<em>${esc(d.tag)}</em>`:''}</div><p>${esc(d.desc)}</p><div class="tpl-meta-foot"><span class="tpl-meta-tags">${capChip(d)}${d.ratio!=='9:16'?`<span>${esc(d.ratio)}</span>`:''}${d.needsSubject?`<span>${ico('layers')}Depth</span>`:''}</span><button class="tpl-apply tpl-apply-list" type="button" data-tpl-action="apply" data-id="${esc(d.id)}" ${ui.busy?'disabled':''} aria-label="${current?'Re-apply':'Use'} ${esc(d.name)}">${applyLabel(d,current)}</button></div></div>`}</article>`}
 function section(key,title,body,extra=''){const open=ui.open[key];return `<section class="tpl-sec${open?' is-open':''}" data-sec="${key}"><button type="button" class="tpl-sec-head" data-tpl-action="toggle-sec" data-sec="${key}" aria-expanded="${open}"><span>${title}</span>${extra}<i aria-hidden="true">${ico('chevron-down')}</i></button>${open?`<div class="tpl-sec-body">${body}</div>`:''}</section>`}
 function activeMarkup(t){const types=Catalog.ELEMENT_TYPES;const s=t.style;const d=Catalog.get(t.id);const capEl=t.elements.find(e=>e.type==='captions'),curFont=capEl?(capEl.font||designFor(capEl).font||'sans'):s.font;
@@ -2466,18 +2466,26 @@ const SW={items:new Map(),io:null,ro:null,timer:null,still:false};
 function swatchSpec(id,live){const d=Catalog.get(id);if(!d)return null;const tryWords=live==='detail'&&ui.tryText.trim()?ui.tryText.trim().split(/\s+/).slice(0,8):null;
  const words=tryWords||`${d.thumb?.kicker||''} ${d.thumb?.word||''}`.trim().split(/\s+/).filter(Boolean).slice(-4);if(!words.length)words.push('CAPTIONS');
  const step=.42,start=.35,ws=words.map((w,i)=>({w,t:+(start+i*step).toFixed(3),d:+(step*.88).toFixed(3)}));
- const inst=Catalog.build(id,{duration:12,words:ws});const e=inst?.elements?.[0];if(!e)return null;
+ const inst=Catalog.build(id,{duration:12,words:ws});if(inst)inst.elements=inst.elements.filter(x=>x.type==='captions');// a sample shows the captions only (a theme's scenes would hide them)
+ const e=inst?.elements?.[0];if(!e)return null;
  e.position='center';e.emphasis=[cleanWord(tryWords?tryWords.reduce((b,w)=>{const k=cleanWord(w);return k&&!CAP_SKIP.has(k)&&k.length>cleanWord(b).length?w:b},tryWords.at(-1)):(d.thumb?.word||words.at(-1)))];
  if(live==='detail'){if(ui.tryAccent)inst.style={...inst.style,accent:ui.tryAccent};if(ui.tryFont)e.font=ui.tryFont}
  const L=live&&E()?.template?.get?.();if(L&&L.id===id){inst.style={...inst.style,...L.style};const lc=L.elements.find(x=>x.type==='captions');if(lc){e.variant=lc.variant;if(lc.design)e.design=lc.design;if(lc.font)e.font=lc.font}}
  const marks=ws.map(x=>x.t),end=ws.at(-1).t+ws.at(-1).d-.02;return {inst,e,marks,end,loop:end+1.5}}
 function swatchState(sp,tau){let i=-1;for(let k=0;k<sp.marks.length;k++)if(tau>=sp.marks[k])i=k;return i}
+/* The sample caption is drawn on a virtual 360×640 frame. Wherever a style puts its words on that frame (top, middle, around
+   a face), the area they finally cover is measured once and that area is fitted into the tile, so every style shows. */
+let swOff=null;
+function swatchDraw(c,sp,time){const info={w:360,h:640,time,template:sp.inst,clip:null,src:null,geom:null,filter:'none',playing:false,exporting:true,fade:0,capScale:1.4};try{R.captions(c,sp.e,time-sp.e.start,info)}catch{}}
+function swatchBox(sp){if(sp.box!==undefined)return sp.box;const Z=.5;swOff||=document.createElement('canvas');swOff.width=180;swOff.height=320;const c=swOff.getContext('2d',{willReadFrequently:true});
+ let x0=1e9,y0=1e9,x1=-1,y1=-1;for(const tt of [sp.marks[0]+.26,sp.end]){c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,180,320);c.setTransform(Z,0,0,Z,0,0);swatchDraw(c,sp,Math.min(tt,sp.end));
+  const d=c.getImageData(0,0,180,320).data;for(let y=0;y<320;y++)for(let x=0;x<180;x++)if(d[(y*180+x)*4+3]>24){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}
+ sp.box=x1<0?null:{x:x0/Z,y:y0/Z,w:(x1-x0+1)/Z,h:(y1-y0+1)/Z};return sp.box}
 function paintSwatch(it){const {cv,sp}=it,c=cv.getContext('2d'),W=cv.width,H=cv.height;if(!W||!H)return;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H);
- const i=it.state<0?sp.marks.length-1:it.state,time=Math.min(sp.marks[i]+.26,sp.end);
- // Draw on a virtual 360×640 frame, scaled so the caption block fills the tile's width and sits in its middle.
- const s=Math.min(W/340,H/200);c.setTransform(s,0,0,s,(W-360*s)/2,H/2-320*s);
- const info={w:360,h:640,time,template:sp.inst,clip:null,src:null,geom:null,filter:'none',playing:false,exporting:true,fade:0,capScale:1.4};
- try{R.captions(c,sp.e,time-sp.e.start,info)}catch{}c.setTransform(1,0,0,1,0,0)}
+ const i=it.state<0?sp.marks.length-1:it.state,time=Math.min(sp.marks[i]+.26,sp.end),b=swatchBox(sp);
+ // fit the area the words cover into the tile (with a margin); without one, the old fixed framing
+ let s,ox,oy;if(b){s=Math.min(W*.84/b.w,H*.78/b.h,Math.min(W/300,H/170));ox=W/2-(b.x+b.w/2)*s;oy=H/2-(b.y+b.h/2)*s}else{s=Math.min(W/340,H/200);ox=(W-360*s)/2;oy=H/2-320*s}
+ c.setTransform(s,0,0,s,ox,oy);swatchDraw(c,sp,time);c.setTransform(1,0,0,1,0,0)}
 function sizeSwatch(it){const r=it.cv.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1),w=Math.round(r.width*dpr),h=Math.round(r.height*dpr);if(w&&h&&(it.cv.width!==w||it.cv.height!==h)){it.cv.width=w;it.cv.height=h;paintSwatch(it)}}
 function tickSwatches(){if(document.visibilityState!=='visible')return;const now=performance.now()/1000;
  for(const it of SW.items.values()){if(!it.cv.isConnected){SW.items.delete(it.cv);continue}if(!it.visible||SW.still)continue;

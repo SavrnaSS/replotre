@@ -89,7 +89,7 @@ const TEMPLATES=[
   style:{accent:'#ff7a1a',ink:'#f6d3b3',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.16,grain:0.03,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'condensed',accentFont:'condensed'},
   grade:{brightness:102,contrast:106,saturation:104,warmth:8}},
  {id:'street-bold',name:'Street Bold',tag:'Theme',ratio:'9:16',desc:'A fast street-style reel: stacked heavy captions with one huge key word in lime or red that whips in with motion blur, red strike-throughs on what is not true, giant ghost numbers behind you, an incoming-call card, a black-and-white world with a strip of colour shots, a followers list, a 3D calendar icon on time words, whip-pan cuts and punch-ins, all placed from your words.',caption:'pill',design:'street',theme:'street-bold',
-  thumb:{bg:'linear-gradient(175deg,#c9d3da 0%,#7d9a6a 55%,#3f5a2e 100%)',word:'KNOW',kicker:'street',font:'sans'},
+  thumb:{bg:'linear-gradient(175deg,#c9d3da 0%,#7d9a6a 55%,#3f5a2e 100%)',word:'SHOW',kicker:'they just',font:'sans'},
   needsSubject:false,
   style:{accent:'#e6e21a',sfx:0.7,ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.12,grain:0.02,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
   grade:{brightness:101,contrast:108,saturation:108,warmth:4}},
