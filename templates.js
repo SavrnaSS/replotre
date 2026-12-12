@@ -163,7 +163,7 @@ const R={
   const by=y+ph*.78,prog=clamp(lt/(e.duration*.9));c.strokeStyle=rgba(s.ink,.3);c.lineWidth=Math.max(1,pw*.012);c.beginPath();c.moveTo(x+pad,by);c.lineTo(x+pw-pad,by);c.stroke();
   c.strokeStyle=s.ink;c.beginPath();c.moveTo(x+pad,by);c.lineTo(x+pad+(pw-pad*2)*prog,by);c.stroke();c.fillStyle=s.ink;c.beginPath();c.arc(x+pad+(pw-pad*2)*prog,by,pw*.025,0,7);c.fill();
   c.restore()},
- captions(c,e,lt,info){const {w,h}=info,s=info.template.style,t=info.time;if(e.design==='street')return streetTrack(c,e,info);const groups=captionGroups(e);if(!groups.length)return;
+ captions(c,e,lt,info){e=capSynced(e);const {w,h}=info,s=info.template.style,t=info.time;if(e.design==='street')return streetTrack(c,e,info);const groups=captionGroups(e);if(!groups.length)return;
   const g=groups.find(x=>t>=x.start&&t<x.end+.12);
   if(!g){if(info.playing||info.exporting||!editHolding()||!(e.design||e.variant==='pill'||e.variant==='pillword'))return;
    const n=groups.reduce((b,x)=>Math.abs(x.start-t)<Math.abs(b.start-t)?x:b,groups[0]),lw=n.words.at(-1);return pillCaption(c,e,n,{...info,time:lw[1]+Math.min(.3,lw[2]*.8)})}
@@ -667,6 +667,43 @@ function streetBlock(c,e,x,m,p,info){const {w,h}=info,t=info.time,settle=!info.p
  c.restore()}
 function streetCaption(c,e,g,info){const x=streetPlan(e).find(q=>q.g===g);if(!x)return;const m=streetMeasure(c,e,x,info);if(!m)return;const p=streetPlace(e,x,m,x.slot,info,[]);if(p)streetBlock(c,e,x,m,p,info)}
 
+/* ---------- Speech sync: caption words land on the voice, not on the transcript's guess.
+   Whisper's word times drift (often late by a tenth of a second or more). Each clip's sound is decoded once in the browser,
+   where syllables start is found from bursts of speech energy, the transcript's overall delay is measured against them, and
+   every word is snapped onto the burst where it really starts. Captions then draw from the synced words. ---------- */
+const SYNC={audio:new Map(),derived:new WeakMap(),ver:0};
+function syncAudio(url){let a=SYNC.audio.get(url);if(a)return a;a={state:'loading'};SYNC.audio.set(url,a);
+ (async()=>{try{const r=await fetch(url,{credentials:/^(blob|data):/.test(url)?undefined:'same-origin'});if(!r.ok)throw Error('fetch');if((+r.headers.get('content-length')||0)>160e6)throw Error('big');
+   const AC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!AC)throw Error('no audio');const SR=16000,oc=new AC(1,SR,SR),au=await oc.decodeAudioData(await r.arrayBuffer());if(au.duration>1500)throw Error('long');
+   const n=au.length,ch=au.numberOfChannels,x=new Float32Array(n);for(let k=0;k<ch;k++){const d=au.getChannelData(k);for(let i=0;i<n;i++)x[i]+=d[i]/ch}
+   const sr=au.sampleRate,hop=Math.round(sr*.01),F=Math.floor(n/hop),L=new Float32Array(F);let prev=0;
+   for(let f=0;f<F;f++){let e2=0;for(let i=f*hop;i<(f+1)*hop;i++){const v=x[i]-.95*prev;prev=x[i];e2+=v*v}L[f]=10*Math.log10(e2/hop+1e-10)}
+   const sm=new Float32Array(F);for(let f=0;f<F;f++)sm[f]=(L[Math.max(0,f-1)]+L[f]+L[Math.min(F-1,f+1)])/3;
+   const sorted=Float32Array.from(sm).sort(),floor=sorted[Math.floor(F*.12)]||-80,on=new Float32Array(F);
+   // an onset: the level jumps above the last few tenths, and the sound is clearly above the room noise
+   for(let f=5;f<F;f++){if(sm[f]<floor+9)continue;const back=(sm[f-5]+sm[f-4]+sm[f-3])/3;on[f]=Math.max(0,sm[f]-back)}
+   const nz=[...on].filter(v=>v>0).sort((p2,q)=>p2-q);Object.assign(a,{state:'ready',on,lvl:sm,floor,hop:hop/sr,thr:nz[Math.floor(nz.length*.55)]||3})}
+  catch(err){a.state='none';a.err=String(err?.message||err)}SYNC.ver++;try{E()?.redraw?.()}catch{}})();return a}
+const syncClipDur=c=>Math.max(.1,(c.out-c.in)/(c.speed||1));
+function syncToSource(clips,t){let acc=0;for(const c of clips){const d=syncClipDur(c);if(t<acc+d-1e-6||c===clips.at(-1))return {c,s:c.in+Math.max(0,Math.min(t,acc+d)-acc)*(c.speed||1),sp:c.speed||1,acc};acc+=d}return null}
+function capSynced(e){if(!e||!Array.isArray(e.words)||!e.words.length||e.sync===false)return e;const d=SYNC.derived.get(e);if(d&&d.ver===SYNC.ver)return d.out;
+ let out=e;try{out=syncWords(e)}catch(err){console.warn('caption sync',err)}SYNC.derived.set(e,{ver:SYNC.ver,out});return out}
+function syncWords(e){const ed=E();if(!ed?.snapshot||!ed?.media)return e;const clips=(ed.snapshot().clips||[]),media=ed.media();if(!clips.length)return e;
+ const W=e.words.map(w=>[...w]),bySrc=new Map();
+ W.forEach((w,i)=>{const p=syncToSource(clips,w[1]+Math.min(.04,(w[2]||.1)/2));if(!p||p.c.kind&&p.c.kind!=='video')return;const m=media.find(q=>q.id===p.c.mediaId);if(!m?.url||m.kind&&m.kind!=='video'&&m.kind!=='audio')return;
+  const s0=p.c.in+Math.max(0,w[1]-p.acc)*p.sp;let g=bySrc.get(m.url);if(!g){g=[];bySrc.set(m.url,g)}g.push({i,s:s0,e:s0+(w[2]||.1)*p.sp,sp:p.sp})});
+ let changed=false;
+ for(const [url,list] of bySrc){const a=syncAudio(url);if(a.state!=='ready'||list.length<3)continue;const {on,hop,thr}=a,F=on.length;
+  const peak=(s,r)=>{const f=Math.round(s/hop);let b=0;for(let k=Math.max(0,f-r);k<=Math.min(F-1,f+r);k++)if(on[k]>b)b=on[k];return b};
+  // the transcript's overall delay: the shift that puts the most word starts on onsets
+  const score=d=>list.reduce((s2,q)=>s2+Math.min(thr*3,peak(q.s+d,3)),0);let best=0,bs=score(0);const s0=bs;
+  for(let d=-.45;d<=.3001;d+=.01){const v=score(d);if(v>bs){bs=v;best=d}}if(bs<s0*1.08||Math.abs(best)<.025)best=0;
+  // then each word onto its own onset, if a clear one is near
+  let last=-1;for(const q of list){let s2=q.s+best;const f=Math.round(s2/hop);let bf=-1,bv=thr*.8;for(let k=Math.max(0,f-9);k<=Math.min(F-1,f+9);k++){const wgt=on[k]*(1-Math.abs(k-f)/14);if(wgt>bv){bv=wgt;bf=k}}
+   if(bf>=0)s2=bf*hop-.015;s2=Math.max(s2,last+.05);last=s2;const dt=(s2-q.s)/q.sp;if(Math.abs(dt)>.008){const w=W[q.i];w[1]=+Math.max(0,w[1]+dt).toFixed(3);changed=true}}}
+ if(!changed)return e;
+ for(let i=0;i<W.length;i++){const nx=W[i+1];if(nx)W[i][2]=+Math.max(.06,Math.min(W[i][2]||.2,nx[1]-W[i][1]-.01)).toFixed(3)}
+ return {...e,words:W}}
 const STREET_SCENES=new Set(['scall','sreel','sghost','slist','sicon','swhip','srim']);
 const ST_NAMES=['jason.m','emily.carter','the.daniels.family','mike_rodriguez','sara.nguyen','alex.parker','dana.reed','chris_hill','maya.lopez','ryan.cole','nina.brooks','omar.k'];
 // colour shots for the reel strip when no picture was chosen: small painted scenes (sea at sunset, a city at dusk, a pool, palms, night lights)
@@ -1998,6 +2035,7 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
   <label>Position<select data-tpl-el="position" data-index="${i}">${Catalog.POSITIONS.map(p=>`<option ${p===e.position?'selected':''}>${p}</option>`).join('')}</select></label>
   ${['captions','headline','phoneCard','dateStamp'].includes(e.type)?`<label>Style<select data-tpl-el="variant" data-index="${i}">${Catalog.VARIANTS.map(p=>`<option value="${p}" ${p===e.variant?'selected':''}>${VARIANT_LABEL[p]||p}</option>`).join('')}</select></label>`:''}</div>
   ${BEHIND_OK.has(e.type)||e.type==='captions'&&e.design==='street'?`<label class="tpl-check"><input type="checkbox" ${e.behind?'checked':''} data-tpl-el="behind" data-index="${i}"> Place behind the person</label>`:''}
+  ${e.type==='captions'?`<label class="tpl-check"><input type="checkbox" ${e.sync!==false?'checked':''} data-tpl-el="sync" data-index="${i}"> Sync words to the voice</label>`:''}
   ${e.type==='captions'&&e.design==='street'?`<label class="tpl-check"><input type="checkbox" ${e.doodles!==false?'checked':''} data-tpl-el="doodles" data-index="${i}"> Hand-drawn doodles and key-word impact burst</label><label class="tpl-check"><input type="checkbox" ${e.texture!==false?'checked':''} data-tpl-el="texture" data-index="${i}"> Brushed texture on the key word</label><label class="tpl-check"><input type="checkbox" ${e.stack!==false?'checked':''} data-tpl-el="stack" data-index="${i}"> Power stack (big words stacked, growing to a giant last word)</label><label class="tpl-check"><input type="checkbox" ${e.emerge!==false?'checked':''} data-tpl-el="emerge" data-index="${i}"> Big words rise from behind the head</label>`:''}
   <div class="tpl-el-actions"><button type="button" data-tpl-action="seek-element" data-index="${i}">${ico('play')} Preview</button><button type="button" data-tpl-action="delete-element" data-index="${i}">${ico('trash-2')} Remove</button></div>
  </div>`:''}</li>`}
@@ -2380,7 +2418,7 @@ if(el.type==='color')el.parentElement?.style.setProperty('--c',el.value);
  const sk=el.dataset.tplStyle;if(sk){editTemplate(t=>{let v;if(el.type==='checkbox')v=el.checked;else if(el.type==='range')v=Number(el.value)/100;else v=el.value;t.style[sk]=v;if(sk==='washA'){const n=parseInt(v.slice(1),16),f=x=>Math.round(x*.3).toString(16).padStart(2,'0');t.style.washB=`#${f(n>>16&255)}${f(n>>8&255)}${f(n&255)}`}},{label:'Template style',final});const out=el.parentElement?.querySelector('output');if(out)out.textContent=el.value;if(sk==='sfx'&&final&&Number(el.value)>0)sfxPlay('hit',0,Number(el.value)/100*1.6);return}
  if(el.matches('[data-gc-upload]')){if(final&&el.files?.[0]){const f=el.files[0];el.value='';gcUpload(Number(el.dataset.index),Number(el.dataset.row),f)}return}
  const gk=el.dataset.gc;if(gk){const i=Number(el.dataset.index),r=Number(el.dataset.row);if(gk==='look'&&!final)return;editTemplate(t=>{const e=t.elements[i];if(!e)return;gcRows(e);if(gk==='title'){e.items[r]=el.value.trim()||e.items[r]}else if(gk==='word')e.thumbs[r]=el.value.trim();else if(gk==='tags')e.tags[r]=el.value.trim();else if(gk==='badge')e.badges[r]=el.value.trim();else if(gk==='look')e.looks[r]=Number(el.value);e.edited=true},{label:'Edit card row',final});return}
- const ek=el.dataset.tplEl;if(ek){const i=Number(el.dataset.index);editTemplate(t=>{const e=t.elements[i];if(!e)return;if(ek==='items'||ek==='emphasis')e[ek]=el.value.split(',').map(x=>x.trim()).filter(Boolean);else if(ek==='behind')e.behind=el.checked;else if(ek==='doodles'||ek==='texture'||ek==='stack'||ek==='emerge'){if(el.checked)delete e[ek];else e[ek]=false}else if(ek==='show'){if(el.checked)delete e.off;else e.off=true}else if(['start','duration','value'].includes(ek)){const n=Number(el.value);if(Number.isFinite(n))e[ek]=n}else e[ek]=el.value;if(ek==='text'&&e.type==='keyword'&&!e.items.length)e.items=[el.value];if(e.type==='scene')e.edited=true},{label:'Edit template element',final});
+ const ek=el.dataset.tplEl;if(ek){const i=Number(el.dataset.index);editTemplate(t=>{const e=t.elements[i];if(!e)return;if(ek==='items'||ek==='emphasis')e[ek]=el.value.split(',').map(x=>x.trim()).filter(Boolean);else if(ek==='behind')e.behind=el.checked;else if(ek==='doodles'||ek==='texture'||ek==='stack'||ek==='emerge'||ek==='sync'){if(el.checked)delete e[ek];else e[ek]=false}else if(ek==='show'){if(el.checked)delete e.off;else e.off=true}else if(['start','duration','value'].includes(ek)){const n=Number(el.value);if(Number.isFinite(n))e[ek]=n}else e[ek]=el.value;if(ek==='text'&&e.type==='keyword'&&!e.items.length)e.items=[el.value];if(e.type==='scene')e.edited=true},{label:'Edit template element',final});
   if(final&&['start','duration','position','variant','behind'].includes(ek))rerender();return}}
 function onOver(ev){if(ev.pointerType==='touch')return;const card=ev.target.closest?.('.tpl-card');if(card&&card!==hoverAnim?.card)startHover(card)}
 function onOut(ev){const card=ev.target.closest?.('.tpl-card');if(card&&!card.contains(ev.relatedTarget))stopHover()}
@@ -2451,7 +2489,7 @@ function mountSwatches(root){if(!root)return;SW.still=matchMedia('(prefers-reduc
  root.querySelectorAll('canvas.mt-cap[data-tpl]').forEach((cv,k)=>{if(SW.items.has(cv))return;const sp=swatchSpec(cv.dataset.tpl,cv.dataset.detail?'detail':!!cv.dataset.live);if(!sp)return;
   const it={cv,sp,state:SW.still?-1:0,visible:false,t0:performance.now()/1000-k*.37};SW.items.set(cv,it);SW.io.observe(cv);SW.ro.observe(cv);sizeSwatch(it)});
  if(!SW.timer&&SW.items.size)SW.timer=setInterval(tickSwatches,100)}
-window.ReplotreTemplates={streetLayout:()=>stLay,sfxAttach,sfxPreview:(n,v=1)=>sfxPlay(n,0,v),swapStyle,sceneTextAt,setEditing:x=>{sceneEditing=x||null},captionLines:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];t.elements.forEach((e,ei)=>{if(e.type!=='captions'||e.off||!e.words?.length)return;for(const g of captionGroups(e)){const i0=e.words.indexOf(g.words[0]);if(i0>=0)out.push({ei,i0,n:g.words.length,start:g.start,end:g.end,text:g.words.map(w=>w[0]).join(' ')})}});return out.sort((a,b)=>a.start-b.start)},
+window.ReplotreTemplates={streetLayout:()=>stLay,syncedWords:()=>{const t=E()?.template?.get?.(),e=t?.elements?.find(x=>x.type==='captions');const o=e&&capSynced(e);return o?{words:o.words,orig:e.words,state:[...SYNC.audio.entries()].map(([u,a])=>[u.slice(0,60),a.state,a.err])}:null},sfxAttach,sfxPreview:(n,v=1)=>sfxPlay(n,0,v),swapStyle,sceneTextAt,setEditing:x=>{sceneEditing=x||null},captionLines:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];t.elements.forEach((e,ei)=>{if(e.type!=='captions'||e.off||!e.words?.length)return;for(const g of captionGroups(e)){const i0=e.words.indexOf(g.words[0]);if(i0>=0)out.push({ei,i0,n:g.words.length,start:g.start,end:g.end,text:g.words.map(w=>w[0]).join(' ')})}});return out.sort((a,b)=>a.start-b.start)},
  // theme scenes for the timeline's G1 row, and opening one of them in Properties
  sceneBlocks(){const t=E()?.template?.get?.();return (t?.elements||[]).map((e,i)=>({e,i})).filter(x=>x.e.type==='scene').map(({e,i})=>({i,id:e.id,kind:e.kind,label:SCENE_LABEL[e.kind]||'Scene',text:e.text||'',start:e.start,end:e.start+e.duration,off:!!e.off,edited:!!e.edited}))},
  selectElement(i){const e=E().template.get()?.elements[i];if(!e)return;ui.selected=e.id;ui.open.elements=true;rerender();window.dispatchEvent(new CustomEvent('replotre:edit-captions'))},
