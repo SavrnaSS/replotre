@@ -270,3 +270,10 @@ test('Street Bold: call card, colour reel, ghost figure, followers list, calenda
  // nothing full-frame runs over a card
  for(const w of of('swhip'))for(const k of ['scall','sreel','slist'])for(const x of of(k))assert.ok(w.start>=x.start+x.duration||w.start+w.duration<=x.start);
 });
+
+test('Street Bold: the 3D icon matches what is named',()=>{
+ const pick=text=>{let t=.3;const words=text.split(' ').map(w=>{const o={w,t:+t.toFixed(2),d:.24};t+=.3;return o});return Catalog.build('street-bold',{duration:t+2,words}).elements.filter(e=>e.kind==='sicon').map(e=>e.text)};
+ assert.deepEqual(pick('I made good money on this one deal and it was fun for all of us'),['money']);
+ assert.deepEqual(pick('we post it every week and it works for all of us here today'),['calendar']);
+ assert.deepEqual(pick('people really love what we do and it works for all of us'),['heart']);
+});

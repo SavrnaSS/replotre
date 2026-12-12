@@ -38,8 +38,14 @@ const THEME_RECIPES={
   scenes:{call:{dur:1.9,max:2,gap:8,trig:/^(call|calls|calling|phone|phones|ring|rings|dial|dm|dms|text|texts|whatsapp)$/i},
    ghost:{dur:2.2,max:3,gap:4},reel:{dur:3,max:2,gap:9,trig:/^(content|video|videos|photo|photos|portfolio|shoot|shoots|shooting|clients|projects|results|reels|brands|listings|homes|properties|campaigns|designs)$/i},
    list:{dur:2.6,trig:/^(followers|follower|audience|everybody|everyone|community|subscribers|fans|network|sab|sabko)$/i},
-   icon:{dur:1.4,max:2,gap:5,trig:/^(month|months|week|weeks|year|years|day|days|later|tomorrow|calendar|schedule|daily|weekly|monthly|saal|mahine|mahina|hafte|din)$/i},
-   whip:{dur:.36,gap:3.6,max:6},zoom:{max:6}}},
+   icon:{dur:1.4,max:3,gap:4,types:[['calendar',/^(month|months|week|weeks|year|years|day|days|later|tomorrow|calendar|schedule|daily|weekly|monthly|saal|mahine|mahina|hafte|din)$/i],
+    ['house',/^(home|homes|house|houses|property|properties|listing|listings|apartment|flat|realtor|realtors|ghar)$/i],
+    ['money',/^(money|cash|paid|pay|earn|earning|earnings|income|profit|revenue|dollars|rupees|salary|sales|paisa|paise|kamai|commission)$/i],
+    ['growth',/^(grow|growth|growing|scale|double|increase|results|viral|boost|ranking)$/i],
+    ['heart',/^(love|loved|like|likes|trust|fans|heart|care|pyaar)$/i],
+    ['phone',/^(phone|text|texts|message|messages|dm|dms|whatsapp|instagram|app)$/i],
+    ['camera',/^(shoot|shoots|shooting|camera|film|filming|photo|photos|record|recording)$/i]]},
+   whip:{dur:.62,gap:3.6,max:6},zoom:{max:6}}},
  'paper-archive':{version:1,
   palette:{gold:'#c99a2e',paper:'#f4f1ea',ink:'#111111',charcoal:'#1c1c1c',chalk:'#f5f5f0',violet:'#c99a2e',violetDeep:'#9a7420',lilac:'#e8d8a8'},
   type:{caption:'sans',display:'serif'},
@@ -463,11 +469,12 @@ function bindStreet(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[]
    let a=Math.max(0,W[i].t-.15);const rl=out.find(e=>e.kind==='sreel'&&a<e.start+e.duration&&a+S.ghost.dur>e.start);if(rl&&a>rl.start)a=rl.start+rl.duration;// right after the reel
    const b=Math.min(D,a+S.ghost.dur);if(b-a<1.2||W[i].t+W[i].d<a-.6||out.some(e=>(e.kind==='slist'||e.kind==='sreel')&&a<e.start+e.duration&&b>e.start))continue;
    out.push(el('scene',a,b-a,{kind:'sghost',theme:id,behind:true,text:txt.replace(/\s+/g,' ').slice(0,14)}));n++;last=W[i].t}}
- // 5. time words: a red 3D calendar pops in
- {let n=0,last=-99;for(let i=0;i<W.length&&n<S.icon.max;i++){if(!S.icon.trig.test(cleanW(W[i].w))||W[i].t-last<S.icon.gap)continue;const a=Math.max(0,W[i].t-.1),b=Math.min(D,a+S.icon.dur);
-   if(out.some(e=>(e.kind==='slist'||e.kind==='scall')&&a<e.start+e.duration&&b>e.start))continue;out.push(el('scene',a,b-a,{kind:'sicon',theme:id}));n++;last=W[i].t}}
+ // 5. a glossy 3D icon for what is named: a calendar for time, a house, money, a growth chart, a heart, a phone, a camera
+ {let n=0,last=-99;const used=new Set();for(let i=0;i<W.length&&n<S.icon.max;i++){const ty=S.icon.types.find(([k,re])=>re.test(cleanW(W[i].w)));if(!ty||W[i].t-last<S.icon.gap||(used.has(ty[0])&&n<S.icon.max-1&&W.slice(i+1).some(x=>S.icon.types.some(([k,re])=>k!==ty[0]&&!used.has(k)&&re.test(cleanW(x.w))))))continue;
+   const a=Math.max(0,W[i].t-.1),b=Math.min(D,a+S.icon.dur);
+   if(out.some(e=>(e.kind==='slist'||e.kind==='scall'||e.kind==='sreel')&&a<e.start+e.duration&&b>e.start))continue;out.push(el('scene',a,b-a,{kind:'sicon',theme:id,text:ty[0]}));used.add(ty[0]);n++;last=W[i].t}}
  // 6. whip-pan blurs on some sentence cuts, never over a card
- {let last=-99;for(let i=0;i<W.length-1&&out.filter(e=>e.kind==='swhip').length<S.whip.max;i++){if(!ends(W[i].w))continue;const cut=(W[i].t+W[i].d+W[i+1].t)/2,a=Math.max(0,cut-S.whip.dur/2),b=a+S.whip.dur;if(cut<1.5||cut>D-1||cut-last<S.whip.gap)continue;
+ {let last=-99;for(let i=0;i<W.length-1&&out.filter(e=>e.kind==='swhip').length<S.whip.max;i++){if(!ends(W[i].w))continue;const cut=(W[i].t+W[i].d+W[i+1].t)/2,a=Math.max(0,cut-.18),b=a+S.whip.dur;if(cut<1.5||cut>D-1||cut-last<S.whip.gap)continue;
    if(out.some(e=>e.kind!=='sicon'&&e.kind!=='sghost'&&a<e.start+e.duration&&b>e.start))continue;const nW=out.filter(e=>e.kind==='swhip').length;out.push(el('scene',a,S.whip.dur,{kind:'swhip',theme:id,value:nW%3===2?1:0,...(nW%2?{dir:-1}:{})}));last=cut}}
  // 7. punch-ins on every other sentence
  {const sents=[];let st=0;for(let i=0;i<W.length;i++){if(ends(W[i].w)||i===W.length-1){sents.push([W[st].t,W[i].t+W[i].d]);st=i+1}}
