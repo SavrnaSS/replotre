@@ -413,6 +413,14 @@ function streetPlan(e){let p=stPlanCache.get(e);if(p)return p;const G=captionGro
  p.forEach((x,i)=>{const lw=x.g.words.at(-1),endT=lw[1]+lw[2],same=p.slice(i+1).filter(y=>y.sent===x.sent),repl=same.find(y=>y.slot===x.slot),last=same.at(-1)||x,ll=last.g.words.at(-1),sEnd=ll[1]+ll[2],nextS=p.find(y=>y.sent===x.sent+1);
   // gone when its place is taken, or when the sentence ends (with a smear straight into the next one, else a fade)
   x.until=repl?repl.g.start:nextS&&nextS.g.start-sEnd<.5?Math.max(nextS.g.start,sEnd+.12):Math.min(sEnd+.45,nextS?nextS.g.start:1e9);x.smear=!!repl||!!(nextS&&nextS.g.start-sEnd<.5);x.endT=endT});
+ /* pacing from the speech itself: a phrase starts arriving a beat before its first word (when there is a gap) so it lands on the
+    word, never after it; fast talk gets quicker entrances, reveals and exits; a short phrase with time to breathe is big, a long
+    one said quickly is smaller so it reads at a glance */
+ p.forEach((x,i)=>{const w0=x.g.words[0],i0=all.indexOf(w0),prev=i0>0?all[i0-1]:null,gapB=prev?w0[1]-(prev[1]+prev[2]):1;
+  x.lead=clamp(gapB*.5,0,.14);const before=p.find(y=>y!==x&&y.until===x.g.start);if(before&&x.lead>0)before.until=Math.max(before.g.start+.2,before.until-x.lead);
+  const show=Math.max(.2,x.until-(x.g.start-x.lead)),speak=Math.max(.2,x.endT-x.g.start),chars=x.g.words.reduce((s2,q)=>s2+String(q[0]).length,0)+x.g.words.length-1,avgW=speak/x.g.words.length;
+  x.size=clamp(1.12-Math.max(0,chars-10)*.022,.7,1.12)*clamp(.82+.18*Math.min(1,show/1.4),.82,1);
+  x.inDur=clamp(.22*Math.min(1,speak/1.1),.09,.22);x.wDur=clamp(.16*Math.min(1,avgW/.3),.07,.16);x.outDur=clamp(Math.min(.13,(x.until-x.endT)*.9),.06,.13)});
  stPlanCache.set(e,p);return p}
 /* Layout: every phrase is measured once (real letter heights, so lines sit tight without touching), then placed where it is
    clear of everything else on screen: the other phrase, the call card, the followers list, the edges of the frame. A phrase
@@ -428,7 +436,7 @@ function streetMeasure(c,e,x,info){const {w,h}=info,acc=info.template?.style?.ac
  const lone=W.length===1&&key(W[a][0]).length<=7&&!num(W[a][0]);
  const LIME=/^#[0-9a-f]{6}$/i.test(acc||'')?acc:ST_LIME;// your accent colour leads; red is the second voice
  const col=lone?'#ffffff':neg>=0?LIME:(Math.round(g.start*7)%3===1?ST_RED:LIME);
- const S=Math.min(w,h*.75)*(info.capScale||1),fs=S*.088,bigBase=S*.2;
+ const S=Math.min(w,h*.75)*(info.capScale||1),fs=S*.088*(x.size||1),bigBase=S*.2*(x.size||1);
  const toks=W.map((q,i)=>({x:q,i,big:i===a||i===b2,txt:clean(q[0])})),lines=[];for(const k of toks){const L=lines.at(-1);if(!k.big&&L&&!L.big)L.ws.push(k);else lines.push({big:k.big,ws:[k]})}
  c.save();
  for(const L of lines){if(L.big){c.font=`800 ${Math.round(bigBase)}px ${ST_FONT}`;L.fs=bigBase*Math.min(1,w*.86/Math.max(1,c.measureText(L.ws[0].txt).width))}else L.fs=fs;
@@ -446,7 +454,7 @@ const stOverlap=(r,q)=>Math.max(0,Math.min(r.x+r.w,q.x+q.w)-Math.max(r.x,q.x))*M
 function streetObstacles(info,a,b,withText=true){const {w,h}=info,S=Math.min(w,h),pad=S*.03,out=[];
  for(const e of info.template.elements){if(e.off||e.type!=='scene'||e.start>=b||e.start+e.duration<=a)continue;
   if(e.kind==='scall'||e.kind==='slist'){const r=stCardRect(e.kind,info);out.push({x:r.x-pad-(e.kind==='slist'?r.w*.08:0),y:r.y-pad,w:r.w+pad*2+(e.kind==='slist'?r.w*.08:0),h:r.h+pad*2+(e.kind==='slist'?h*.03:0)})}}
- if(withText)for(const z of stTextZones(info))out.push(z);
+ if(withText)for(const z of stTextZones(info,a,b))out.push(z);
  return out}
 /* Where the speaker's face is (from the person cut-out), shared by everything that must not cover it */
 let stHead=null;const stHeadNow=info=>stHead&&Math.abs(stHead.t-info.time)<.8?stHead.y:null;
@@ -464,33 +472,47 @@ function stCardRect(kind,info){const {w,h}=info,S=Math.min(w,h),hd=stHeadNow(inf
 const stZones=new Map();let stZoneVer=0;
 function stTextRows(px,W,H){const out=new Uint8Array(H),lum=i=>px[i]*.3+px[i+1]*.59+px[i+2]*.11;
  for(let r=0;r<H;r++){let tr=0,br=0,prev=lum(r*W*4);for(let x=1;x<W;x++){const l=lum((r*W+x)*4);if((prev>200&&l<90)||(prev<90&&l>200))tr++;if(l>200)br++;prev=l}
-  out[r]=tr>=6&&br>=W*.06&&br<=W*.6?1:0}
- const sm=new Uint8Array(H);for(let r=0;r<H;r++)sm[r]=out[r]&&((r>0&&out[r-1])||(r<H-1&&out[r+1]))?1:0;return sm}
+  out[r]=tr>=8&&br>=W*.06&&br<=W*.55?1:0}
+ const sm=new Uint8Array(H);for(let r=0;r<H;r++)sm[r]=out[r]&&((r>0&&out[r-1])||(r<H-1&&out[r+1]))?1:0;
+ let r0=-1;for(let r=0;r<=H;r++){const o=r<H&&sm[r];if(o&&r0<0)r0=r;if(!o&&r0>=0){if(r-r0>H*.13)for(let k=r0;k<r;k++)sm[k]=0;r0=-1}}return sm}
 async function stScan(url,co,z){try{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';if(co)v.crossOrigin=co;v.src=url;
   await new Promise((res,rej)=>{v.onloadeddata=res;v.onerror=rej;setTimeout(rej,20000)});const d=v.duration||0;if(!(d>0))throw 0;
-  const W=72,H=128,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d',{willReadFrequently:true}),hits=new Float32Array(H),N=12;
-  for(let i=0;i<N;i++){v.currentTime=Math.min(d-.05,d*(i+.5)/N);await new Promise(r=>{const f=()=>{v.removeEventListener('seeked',f);r()};v.addEventListener('seeked',f);setTimeout(r,3000)});
-   x.drawImage(v,0,0,W,H);stTextRows(x.getImageData(0,0,W,H).data,W,H).forEach((q,r)=>hits[r]+=q)}
-  const bands=[];let r0=-1;for(let r=0;r<=H;r++){const on=r<H&&hits[r]/N>=.2;if(on&&r0<0)r0=r;if(!on&&r0>=0){if(r-r0>=2)bands.push([Math.max(0,r0-1)/H,Math.min(H,r+1)/H]);r0=-1}}
-  z.bands=bands;v.removeAttribute('src');v.load()}catch{z.bands=[]}stZoneVer++;window.ReplotreTemplates?.rerender?.()}
-function stTextZones(info){const v=info.src,g=info.geom;if(!v||!g||v.tagName!=='VIDEO')return [];const url=v.currentSrc||v.src;if(!url)return [];
- let z=stZones.get(url);if(!z){z={bands:null};stZones.set(url,z);stScan(url,v.crossOrigin,z)}if(!z.bands)return [];
- return z.bands.map(([a,b])=>({x:0,y:g.y+a*g.dh,w:info.w,h:(b-a)*g.dh,text:true})).filter(r=>r.y<info.h&&r.y+r.h>0)}
-function streetPlace(e,x,m,slot,info,taken){const {w,h}=info,hy=info.headY,top0=h*.035,bot=h*.86,gap=m.S*.03;
- const obs=streetObstacles(info,x.g.start,x.until),hd=info.headY??stHeadNow(info),face=hd!=null?[{x:w*.28,y:hd+h*.06,w:w*.44,h:h*.16}]:[],all=[...obs,...face,...taken];
+  const W=72,H=128,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d',{willReadFrequently:true}),N=Math.max(6,Math.min(72,Math.round(d/.5)));z.samples=[];
+  for(let i=0;i<N;i++){const tt=Math.min(d-.05,d*(i+.5)/N);v.currentTime=tt;await new Promise(r=>{const f=()=>{v.removeEventListener('seeked',f);r()};v.addEventListener('seeked',f);setTimeout(r,3000)});
+   x.drawImage(v,0,0,W,H);z.samples.push({t:tt,rows:stTextRows(x.getImageData(0,0,W,H).data,W,H)})}
+  z.H=H;v.removeAttribute('src');v.load()}catch{z.samples=[]}z.done=true;stZoneVer++;window.ReplotreTemplates?.rerender?.()}
+// the text near this moment only (a screen recording later in the same clip does not push captions around now)
+function stTextZones(info,a=info.time,b=info.time){const v=info.src,g=info.geom;if(!v||!g||v.tagName!=='VIDEO')return [];const url=v.currentSrc||v.src;if(!url)return [];
+ let z=stZones.get(url);if(!z){z={done:false};stZones.set(url,z);stScan(url,v.crossOrigin,z)}if(!z.done||!z.samples?.length)return [];
+ const off=(v.currentTime||0)-info.time,sa=a+off-2,sb=b+off+2,near=z.samples.filter(q=>q.t>=sa&&q.t<=sb);if(!near.length)return [];
+ const H=z.H,on=new Uint8Array(H);for(const q of near)for(let r=0;r<H;r++)if(q.rows[r])on[r]=1;
+ const out=[];let r0=-1;for(let r=0;r<=H;r++){const o=r<H&&on[r];if(o&&r0<0)r0=r;if(!o&&r0>=0){if(r-r0>=2){const ya=Math.max(0,r0-3)/H,yb=Math.min(H,r+3)/H;/* padded: text that moves between samples is still covered */out.push({x:0,y:g.y+ya*g.dh,w:info.w,h:(yb-ya)*g.dh,text:true})}r0=-1}}
+ // a punch-in during this phrase moves the footage's own text: follow it (same zoom and centre as the punch-in)
+ const mid=(a+b)/2,zm=(info.template?.elements||[]).find(e=>e.kind==='gzoom'&&!e.off&&mid>=e.start&&mid<e.start+e.duration);
+ if(zm){const hd=stHeadNow(info),z=Math.min(1.3,Math.max(1.04,+zm.value||1.14))*1.006,py=hd!=null?clamp(hd+info.h*.1,info.h*.2,info.h*.55):info.h*.36;for(const r of out){r.y=py+(r.y-py)*z;r.h*=z}}
+ return out.filter(r=>r.y<info.h&&r.y+r.h>0)}
+function streetPlace(e,x,m,slot,info,taken){const {w,h}=info,top0=h*.035,bot=h*.86,gap=m.S*.03;
+ const hd=info.headY??stHeadNow(info),LL=m.lines.at(-1),BL=m.lines.filter(L=>L.big).at(-1)||LL,lastH=Math.max(LL.asc+LL.desc,(BL.asc+BL.desc)*.75),obs=streetObstacles(info,x.g.start,x.until);
+ // the first phrase tucks behind the head: the head covers the lower part of its last line (about 40%, never more than 55%,
+ // so it still reads); a phrase in front keeps off the face
+ const tuck=slot===0&&hd!=null&&!Number.isFinite(e.y);
+ const guard=sc=>tuck?[{x:w*.2,y:hd+lastH*sc*.65,w:w*.6,h:h*.4}]:hd!=null?[{x:w*.28,y:hd+h*.06,w:w*.44,h:h*.16}]:[];
  const rect=(y,sc)=>{const bw=m.bw*sc*1.05,bh=m.total*sc*1.05;return {x:clamp(w/2-bw/2,w*.04,Math.max(w*.04,w*.96-bw)),y,w:bw+w*.03,h:bh}};
- const fits=r=>r.y>=top0-1&&r.y+r.h<=bot+1&&all.every(q=>stOverlap(r,q)<=1);
- let pref;if(slot===0){const fixed=Number.isFinite(e.y)?h*e.y-m.total/2:null;pref=fixed??(hy!=null?hy+h*.035-m.total:h*.3-m.total/2)}else pref=(hy!=null?clamp(hy+h*.3,h*.52,h*.78):h*.63)-m.total/2;
- pref=clamp(pref,top0,bot-m.total*m.fit);
- for(const sc0 of [1,.88,.76]){const sc=sc0*m.fit,tot=m.total*sc*1.05;
+ const prefFor=sc=>{let p0;if(slot===0){const fixed=Number.isFinite(e.y)?h*e.y-m.total*sc/2:null;p0=fixed??(hd!=null?hd+lastH*sc*.4-m.total*sc:h*.3-m.total*sc/2)}else p0=(hd!=null?clamp(hd+h*.3,h*.52,h*.78):h*.63)-m.total*sc/2;return clamp(p0,top0,bot-m.total*sc)};
+ // tucking behind the head matters more than size: that phrase may shrink further to keep its place
+ for(const sc0 of tuck?[1,.88,.76,.66,.58]:[1,.88,.76]){const sc=sc0*m.fit,tot=m.total*sc*1.05,all=[...obs,...guard(sc),...taken],pref=prefFor(sc);
+  const fits=r=>r.y>=top0-1&&r.y+r.h<=bot+1&&all.every(q=>stOverlap(r,q)<=1);
   // the preferred place, then just below or above anything in the way, nearest first
-  const cands=[pref];for(const q of all){cands.push(q.y+q.h+gap,q.y-gap-tot)}const sorted=[...new Set(cands.map(v=>Math.round(clamp(v,top0,bot-tot))))].sort((p,q)=>Math.abs(p-pref)-Math.abs(q-pref)+(slot===1?0:0));
-  for(const y of sorted){const r=rect(y,sc);if(fits(r))return {x:r.x,y,sc,r,o:0}}}
+  const cands=[pref];for(const q of all){const gq=q.text?m.S*.008:gap;cands.push(q.y+q.h+gq,q.y-gq-tot)}const sorted=[...new Set(cands.map(v=>Math.round(clamp(v,top0,bot-tot))))].sort((p,q)=>Math.abs(p-pref)-Math.abs(q-pref));
+  for(const y of sorted){const r=rect(y,sc);if(fits(r))return {x:r.x,y,sc,r,o:0,behind:tuck&&y+m.total*sc<=hd+lastH*sc*.7+2}}
+  // a head too high to tuck behind (a close-up): try the phrase as a front one instead, off the face
+  if(tuck&&sc0===.58){const fg=[{x:w*.28,y:hd-h*.02,w:w*.44,h:h*.24}],all2=[...obs,...fg,...taken],ok2=r=>r.y>=top0-1&&r.y+r.h<=bot+1&&all2.every(q=>stOverlap(r,q)<=1);
+   const c2=[top0,...all2.flatMap(q=>[q.y+q.h+gap,q.y-gap-tot])].map(v=>Math.round(clamp(v,top0,bot-tot))).sort((p,q)=>Math.abs(p-pref)-Math.abs(q-pref));for(const y of c2){const r=rect(y,sc);if(ok2(r))return {x:r.x,y,sc,r,o:0,behind:false}}}}
  // nothing free: the spot with the least overlap, at the smallest size
- const sc=.76*m.fit;let best=null;for(let y=top0;y<=bot-m.total*sc;y+=h*.02){const r=rect(y,sc),o=all.reduce((s2,q)=>s2+stOverlap(r,q),0)+Math.abs(y-pref)*.01;if(!best||o<best.o)best={x:r.x,y,sc,r,o}}return best}
+ const sc=.76*m.fit,all=[...obs,...guard(sc),...taken],pref=prefFor(sc);let best=null;for(let y=top0;y<=bot-m.total*sc;y+=h*.02){const r=rect(y,sc),o=all.reduce((s2,q)=>s2+stOverlap(r,q),0)+Math.abs(y-pref)*.01;if(!best||o<best.o)best={x:r.x,y,sc,r,o,behind:tuck&&y+m.total*sc<=hd+lastH*sc*.6+2}}return best}
 const stPlaceCache=new WeakMap();
 function streetTrack(c,e,info){const t=info.time,settle=!info.playing&&!info.exporting;const P=streetPlan(e);if(!P.length)return;
- let live=P.filter(x=>t>=x.g.start-.02&&t<x.until);
+ let live=P.filter(x=>t>=x.g.start-(x.lead||0)-.02&&t<x.until);
  if(!live.length&&settle){// paused between phrases: show the nearest one, finished
   const n=P.reduce((b,x)=>Math.abs(x.g.start-t)<Math.abs(b.g.start-t)?x:b,P[0]);if(Math.abs(n.g.start-t)<1.2)live=[n]}
  // the top phrase is placed first, then the chest one around it; an older phrase keeps its place and the new one works around it
@@ -504,14 +526,14 @@ function streetTrack(c,e,info){const t=info.time,settle=!info.playing&&!info.exp
   if(p.o>0&&placed.length){const keep=[];for(const q of placed)if(stOverlap(q.p.r,p.r)<=1)keep.push(q);if(keep.length<placed.length){placed.length=0;placed.push(...keep);taken.length=0;taken.push(...keep.map(q=>q.p.r));
     const p2=streetPlace(e,x,m,x.slot,info,taken);pl={k:`${info.w}x${info.h}:${hk}:${stZoneVer}:${taken.map(r=>Math.round(r.y)).join(',')}`,p:p2};stPlaceCache.set(x,pl);p=p2;if(!p)continue}}
   taken.push(p.r);placed.push({x,m,p})}
- stLay={t,rects:placed.map(q=>({...q.p.r,slot:q.x.slot})),obs:streetObstacles(info,t,t+.01),head:info.headY??stHeadNow(info)};
+ if(info.src)stLay={t,w:info.w,h:info.h,pass:info.behindPass?'behind':info.frontPass?'front':'normal',rects:placed.map(q=>({...q.p.r,slot:q.x.slot,behind:!!q.p.behind})),obs:streetObstacles(info,t,t+.01),head:info.headY??stHeadNow(info)};
  for(const {x,m,p} of placed){// the top phrase goes behind the person, the chest one in front (when the person can be cut out)
-  const front=p.y+m.total*p.sc/2>(info.headY!=null?info.headY+info.h*.06:info.h*.45);if(front&&info.behindPass)continue;if(!front&&info.frontPass)continue;streetBlock(c,e,x,m,p,info)}}
+  const front=!p.behind;if(front&&info.behindPass)continue;if(!front&&info.frontPass)continue;streetBlock(c,e,x,m,p,info)}}
 function streetBlock(c,e,x,m,p,info){const {w,h}=info,t=info.time,settle=!info.playing&&!info.exporting,g=x.g;const {W,a,b2,neg,col,S,lines,bw,total}=m;
- const fresh=x.fresh,outK=settle?0:clamp((t-(x.until-.13))/.13);if(outK>=1)return;const smear=x.smear;
+ const fresh=x.fresh,oD=x.outDur||.13,outK=settle?0:clamp((t-(x.until-oD))/oD);if(outK>=1)return;const smear=x.smear,wD=x.wDur||.16;
  c.save();
  const life=clamp((t-g.start)/Math.max(.6,x.until-g.start)),drift=settle?0:life*w*.03,grow=p.sc*(1+(settle?0:life*.04));
- const inK=settle||!fresh?1:easeOut(clamp((t-g.start+.05)/.22)),slide=(1-inK)*-w*.8;
+ const inK=settle||!fresh?1:easeOut(clamp((t-(g.start-(x.lead||0))+.03)/(x.inDur||.22))),slide=(1-inK)*-w*.8;
  const ox=p.x+drift+slide+(smear?outK*outK*w*.3:0),oy=p.y+(smear?outK*outK*h*.06:0);
  c.translate(ox+bw*p.sc/2,oy);c.scale(grow*(1-outK*.12),grow*(1-outK*.12));c.translate(-bw/2,0);c.globalAlpha*=clamp(inK*2.5)*(1-outK*(smear?.7:1));
  const shadow=()=>{c.shadowColor='rgba(0,0,0,.28)';c.shadowBlur=S*.016;c.shadowOffsetY=S*.004};
@@ -520,7 +542,7 @@ function streetBlock(c,e,x,m,p,info){const {w,h}=info,t=info.time,settle=!info.p
   if(speedO>.04)for(let k=1;k<=6;k++){c.save();c.globalAlpha*=.12*speedO;c.translate(-k*w*.045*speedO,-k*h*.01*speedO);fn();c.restore()}};
  const boxes=[];
  lines.forEach(L=>{const base=L.base;c.font=L.font;let xx=L.x;
-  L.ws.forEach((k,j)=>{const said=settle||t>=k.x[1]-.08,rk=settle?1:clamp((t-k.x[1]+.08)/.16);
+  L.ws.forEach((k,j)=>{const said=settle||t>=k.x[1]-.06,rk=settle?1:clamp((t-k.x[1]+.06)/wD);
    const vis=fresh?1:rk;if(vis<=0){xx+=L.wd[j]+L.sp;return}
    const rise=fresh?0:(1-easeOut(rk))*L.fs*.45,isKey=k.i===a,fill=!said?'rgba(228,228,228,.55)':isKey?col:k.i===b2?'rgba(240,240,240,.82)':'#ffffff';
    const pk=isKey&&!settle?clamp((t-k.x[1]+.04)/.2):1,punch=isKey&&pk<1&&pk>0?1+.07*Math.sin(pk*Math.PI):1;
@@ -1690,6 +1712,9 @@ info.hasBehind=behind.length>0;if(head)stHead={t:info.time,y:head.y};
  if(rim){const lt=info.time-rim.start,k=clamp(lt/.15)*(1-clamp((lt-(rim.duration-.35))/.35))*(.75+.25*Math.sin(lt*10)),S2=Math.min(w,h);if(k>0){c.save();if(zz){c.translate(zpx,zpy);c.scale(zz,zz);c.translate(-zpx,-zpy)}const m=c.getTransform(),off=w*2;
   const tint=/^#[0-9a-f]{6}$/i.test(s.accent||'')?s.accent:'#e6e21a',rgb=[1,3,5].map(i=>parseInt(tint.slice(i,i+2),16));
   for(const [blur,al,col] of [[S2*.06,.75,`rgba(${rgb.join(',')},`],[S2*.016,.95,'rgba(255,255,255,']]){c.shadowColor=col+(al*k)+')';c.shadowBlur=blur*m.a;c.shadowOffsetX=off*m.a;c.shadowOffsetY=0;c.drawImage(cut,-off,0)}c.restore()}}
+ // words tucked behind the speaker get a soft shadow from them, only where the words are (no halo anywhere else)
+ if(depth&&!bogus&&cut&&stLay.t===info.time&&stLay.rects.some(r=>r.behind)){const S2=Math.min(w,h),off=w*2;c.save();c.beginPath();for(const r of stLay.rects)if(r.behind)c.rect(r.x-S2*.04,r.y-S2*.04,r.w+S2*.08,r.h+S2*.08);c.clip();
+  if(zz){c.translate(zpx,zpy);c.scale(zz,zz);c.translate(-zpx,-zpy)}const m=c.getTransform();c.shadowColor='rgba(0,0,0,.38)';c.shadowBlur=S2*.035*m.a;c.shadowOffsetX=off*m.a;c.shadowOffsetY=S2*.01*m.d;c.drawImage(cut,-off,0);c.restore()}
  if(depth&&!bogus&&(behind.length||s.backdrop>.01)){c.save();c.globalAlpha=clamp(1-(info.fade||0));if(zz){c.translate(zpx,zpy);c.scale(zz,zz);c.translate(-zpx,-zpy)}c.drawImage(cut,0,0);c.restore()}
  // the near half of things that wrap around the speaker (the title's halo)
  for(const e of behind)if(e.kind==='ptitle'||e.kind==='gnumber'||e.kind==='slist'){info.frontPass=true;R.scene(c,e,info.time-e.start,info);info.frontPass=false}
