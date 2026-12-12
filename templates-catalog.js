@@ -38,8 +38,8 @@ const THEME_RECIPES={
   scenes:{call:{dur:1.9,max:2,gap:8,trig:/^(call|calls|calling|phone|phones|ring|rings|dial|dm|dms|text|texts|whatsapp)$/i},
    ghost:{dur:2.2,max:3,gap:4},reel:{dur:3,max:2,gap:9,trig:/^(content|video|videos|photo|photos|portfolio|shoot|shoots|shooting|clients|projects|results|reels|brands|listings|homes|properties|campaigns|designs)$/i},
    list:{dur:2.6,trig:/^(followers|follower|audience|everybody|everyone|community|subscribers|fans|network|sab|sabko)$/i},
-   icon:{dur:1.4,max:3,gap:5,trig:/^(month|months|week|weeks|year|years|day|days|later|tomorrow|calendar|schedule|daily|weekly|monthly|saal|mahine|mahina|hafte|din)$/i},
-   whip:{dur:.32,gap:6}}},
+   icon:{dur:1.4,max:2,gap:5,trig:/^(month|months|week|weeks|year|years|day|days|later|tomorrow|calendar|schedule|daily|weekly|monthly|saal|mahine|mahina|hafte|din)$/i},
+   whip:{dur:.36,gap:3.6,max:6},zoom:{max:6}}},
  'paper-archive':{version:1,
   palette:{gold:'#c99a2e',paper:'#f4f1ea',ink:'#111111',charcoal:'#1c1c1c',chalk:'#f5f5f0',violet:'#c99a2e',violetDeep:'#9a7420',lilac:'#e8d8a8'},
   type:{caption:'sans',display:'serif'},
@@ -467,11 +467,11 @@ function bindStreet(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[]
  {let n=0,last=-99;for(let i=0;i<W.length&&n<S.icon.max;i++){if(!S.icon.trig.test(cleanW(W[i].w))||W[i].t-last<S.icon.gap)continue;const a=Math.max(0,W[i].t-.1),b=Math.min(D,a+S.icon.dur);
    if(out.some(e=>(e.kind==='slist'||e.kind==='scall')&&a<e.start+e.duration&&b>e.start))continue;out.push(el('scene',a,b-a,{kind:'sicon',theme:id}));n++;last=W[i].t}}
  // 6. whip-pan blurs on some sentence cuts, never over a card
- {let last=-99;for(let i=0;i<W.length-1;i++){if(!ends(W[i].w))continue;const cut=(W[i].t+W[i].d+W[i+1].t)/2,a=Math.max(0,cut-S.whip.dur/2),b=a+S.whip.dur;if(cut<1.5||cut>D-1||cut-last<S.whip.gap)continue;
-   if(out.some(e=>e.kind!=='sicon'&&e.kind!=='sghost'&&a<e.start+e.duration&&b>e.start))continue;out.push(el('scene',a,S.whip.dur,{kind:'swhip',theme:id}));last=cut}}
+ {let last=-99;for(let i=0;i<W.length-1&&out.filter(e=>e.kind==='swhip').length<S.whip.max;i++){if(!ends(W[i].w))continue;const cut=(W[i].t+W[i].d+W[i+1].t)/2,a=Math.max(0,cut-S.whip.dur/2),b=a+S.whip.dur;if(cut<1.5||cut>D-1||cut-last<S.whip.gap)continue;
+   if(out.some(e=>e.kind!=='sicon'&&e.kind!=='sghost'&&a<e.start+e.duration&&b>e.start))continue;const nW=out.filter(e=>e.kind==='swhip').length;out.push(el('scene',a,S.whip.dur,{kind:'swhip',theme:id,value:nW%3===2?1:0,...(nW%2?{dir:-1}:{})}));last=cut}}
  // 7. punch-ins on every other sentence
  {const sents=[];let st=0;for(let i=0;i<W.length;i++){if(ends(W[i].w)||i===W.length-1){sents.push([W[st].t,W[i].t+W[i].d]);st=i+1}}
-  sents.forEach(([a,b],i)=>{if(i%2===0)return;const next=sents[i+1]?sents[i+1][0]:D,A=Math.max(0,a-.04),B=Math.min(D,next-.04);if(B-A<1)return;out.push(el('scene',A,B-A,{kind:'gzoom',theme:id,value:i%4===1?1.12:1.2}))})}
+  let nz=0;sents.forEach(([a,b],i)=>{if(i%2===0||nz>=S.zoom.max)return;nz++;const next=sents[i+1]?sents[i+1][0]:D,A=Math.max(0,a-.04),B=Math.min(D,next-.04);if(B-A<1)return;out.push(el('scene',A,B-A,{kind:'gzoom',theme:id,value:i%4===1?1.12:1.2}))})}
  return out}
 
 /* ---------- Validation ---------- */
@@ -497,6 +497,7 @@ function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.i
  if(out.type==='scene'){if(!SCENE_KINDS.includes(e.kind))return null;out.kind=e.kind;if(e.kind==='intro'&&e.edited!==true&&Math.abs(out.duration-.55)<.01)out.duration=round(Math.min(1.25,Math.max(.3,limit-start||.3)));out.theme=THEME_RECIPES[e.theme]?e.theme:'lavender-editorial';if(e.off===true)out.off=true;if(e.edited===true)out.edited=true;if(e.kind==='poutline'||e.kind==='pcollage'||e.kind==='sghost'||e.kind==='sreel'||e.kind==='slist')out.behind=true;if(e.kind==='ptitle')out.behind=e.behind!==false;if(e.kind==='hero'){out.behind=e.behind!==false;out.anim=[0,1,2].includes(e.anim)?e.anim:0}}
  if(out.type==='keyword'&&out.items.length){const strong=out.items.filter(x=>{const w=String(x).toLowerCase().replace(/[^a-z0-9'’-]/g,'');return w.length>=3&&!STOP.has(w)});if(strong.length)out.items=strong}
  // glow cards, per row: the thumbnail word, an image from the project's library (media id), the thumbnail style
+ if(out.type==='scene'&&out.kind==='swhip'&&e.dir===-1)out.dir=-1;
  if(out.type==='scene'&&out.kind==='sreel'&&Array.isArray(e.images))out.images=e.images.slice(0,5).map(x=>/^[\w.:-]{1,80}$/.test(String(x||''))?String(x):'');
  if(out.type==='scene'&&out.kind==='gcards'){const n=out.items.length;if(Array.isArray(e.thumbs))out.thumbs=e.thumbs.slice(0,n).map(x=>str(x,24).trim());if(Array.isArray(e.images))out.images=e.images.slice(0,n).map(x=>/^[\w.:-]{1,80}$/.test(String(x||''))?String(x):'');if(Array.isArray(e.looks))out.looks=e.looks.slice(0,n).map(x=>[0,1,2,3].includes(x)?x:-1);if(Array.isArray(e.tags))out.tags=e.tags.slice(0,n).map(x=>str(x,60).trim());if(Array.isArray(e.badges))out.badges=e.badges.slice(0,n).map(x=>str(x,24).trim());if(e.layout==='results')out.layout='results'}
  if(Array.isArray(e.beats))out.beats=e.beats.filter(t=>typeof t==='number'&&Number.isFinite(t)&&t>=0&&t<=3600).slice(0,200).map(round);

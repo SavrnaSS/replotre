@@ -399,44 +399,61 @@ const mixHex=(a,b,k)=>{const p=x=>[parseInt(x.slice(1,3),16),parseInt(x.slice(3,
    Captions: a stacked block high in the frame. The small words are white and light up as they are said; the key word is huge,
    heavy and lowercase in lime or red, and whips in from the side with motion blur. A negation draws a red strike through it. */
 const ST_LIME='#e6e21a',ST_RED='#ff2a1f',ST_FONT="'Plus Jakarta Sans','Inter','Helvetica Neue',Arial,sans-serif";
-const ST_WEAK=/^(they|they're|theyre|them|you|you're|we|we're|our|his|her|she|him|are|was|were|the|and|but|for|who|what|when|then|than|way|also|very|much|more|some|into|onto|over|ki|ke|ka|hai|hain|aur|toh|bhi)$/;
+const ST_WEAK=/^(every|even|only|still|really|always|sure|okay|they|they're|theyre|them|you|you're|we|we're|our|his|her|she|him|are|was|were|the|and|but|for|who|what|when|then|than|way|also|very|much|more|some|into|onto|over|ki|ke|ka|hai|hain|aur|toh|bhi)$/;
 const ST_NEG=/^(not|never|no|don['’]?t|isn['’]?t|aren['’]?t|won['’]?t|can['’]?t|didn['’]?t|doesn['’]?t|nahi|nahin|mat)$/i;
 const stCanv=new Map();function stCanvas(k,w,h){let cv=stCanv.get(k);if(!cv){cv=document.createElement('canvas');stCanv.set(k,cv)}if(cv.width!==w||cv.height!==h){cv.width=Math.max(1,w);cv.height=Math.max(1,h)}return cv}
 function stBlurred(info){const {src,geom:g,w,h}=info;if(!src||!g)return null;const sw=Math.max(8,Math.round(w/14)),sh=Math.max(8,Math.round(h/14)),cv=stCanvas('blur',sw,sh),x=cv.getContext('2d');x.drawImage(src,g.x/14,g.y/14,g.dw/14,g.dh/14);return cv}
 function streetCaption(c,e,g,info){const {w,h}=info,t=info.time,settle=!info.playing&&!info.exporting,els=info.template.elements;
- const W=g.words.filter(x=>String(x[0]).trim());if(!W.length)return;const endT=W.at(-1)[1]+W.at(-1)[2];
- const outK=settle?0:clamp((t-endT-.06)/.12);if(outK>=1)return;
+ const W=g.words.filter(x=>String(x[0]).trim());if(!W.length)return;const all=e.words||[],i0=all.indexOf(g.words[0]),iN=all.indexOf(g.words.at(-1));
+ const endT=W.at(-1)[1]+W.at(-1)[2],nxt=iN>=0?all[iN+1]:null,prev=i0>0?all[i0-1]:null;
+ // a new sentence (or the first words) slides in whole from the left; within a sentence the words build up as they are said
+ const fresh=!prev||/[.!?]$/.test(prev[0])||W[0][1]-(prev[1]+prev[2])>.45;
+ // leaving: straight into the next phrase it smears away down-right; before a pause it fades
+ const smear=!!nxt&&nxt[1]-endT<.5,outEnd=smear?Math.min(nxt[1],endT+.3):endT+.35,outK=settle?0:clamp((t-(outEnd-.13))/.13);if(outK>=1)return;
  const emph=new Set((e.emphasis||[]).map(x=>String(x).toLowerCase())),key=x=>String(x).toLowerCase().replace(/[^\p{L}\p{N}%'’-]/gu,''),num=x=>/\d/.test(key(x)),ok=x=>{const k=key(x);return k.length>=3&&!GLOW_WEAK.test(k)&&!ST_WEAK.test(k)};
- let a=W.findIndex(x=>num(x[0]));if(a<0){let best=-1;W.forEach((x,i)=>{const k=key(x[0]);if(ok(x[0])&&(best<0||(emph.has(k)&&!emph.has(key(W[best][0])))||(emph.has(k)===emph.has(key(W[best][0]))&&k.length>=key(W[best][0]).length)))best=i});a=best<0?W.length-1:best}
- const clean=x=>String(x).replace(/[.,!?;:"“”]+$/g,'').replace(/^["“]+/,'');
- const pre=W.slice(0,a),post=W.slice(a+1),kw=W[a],neg=W.findIndex(x=>ST_NEG.test(key(x[0])));
- const lone=W.length===1&&key(kw[0]).length<=7&&!num(kw[0]);
+ let a=W.findIndex(x=>num(x[0]));if(a<0)a=W.findIndex(x=>ok(x[0])&&emph.has(key(x[0])));if(a<0)a=W.findIndex(x=>ok(x[0])&&key(x[0]).length>=4);if(a<0)a=W.findIndex(ok);if(a<0)a=W.length-1;
+ // a second strong word later in a longer phrase is big too, in pale white
+ let b2=-1;if(W.length>=3)W.forEach((x,i)=>{if(i>a&&b2<0&&ok(x[0])&&(emph.has(key(x[0]))||key(x[0]).length>=6))b2=i});
+ const clean=x=>String(x).replace(/[.,!?;:"“”]+$/g,'').replace(/^["“]+/,'');const neg=W.findIndex(x=>ST_NEG.test(key(x[0])));
+ const lone=W.length===1&&key(W[a][0]).length<=7&&!num(W[a][0]);
  const col=lone?'#ffffff':neg>=0?ST_LIME:(Math.round(g.start*7)%3===1?ST_RED:ST_LIME);
- const S=Math.min(w,h*.75)*(info.capScale||1),fs=S*.068;
+ const S=Math.min(w,h*.75)*(info.capScale||1),fs=S*.085,bigBase=S*.19;
  const busy=k=>els.some(x=>x.kind===k&&!x.off&&info.time>=x.start&&info.time<x.start+x.duration);
- const cy=h*(Number.isFinite(e.y)?e.y:(busy('scall')||busy('slist')?.63:.25));
- c.save();c.font=`800 ${Math.round(S*.2)}px ${ST_FONT}`;const kt=clean(kw[0]),kwid0=c.measureText(kt).width;const kfs=S*.2*Math.min(1,w*.88/Math.max(1,kwid0));
- const lines=[];if(pre.length)lines.push({ws:pre,fs,big:false});lines.push({ws:[kw],fs:kfs,big:true});if(post.length)lines.push({ws:post,fs,big:false});
- const lh=l=>l.big?l.fs*.86:l.fs*1.08,total=lines.reduce((s,l)=>s+lh(l),0);let y=cy-total/2;
- const inK=settle?1:easeOut(clamp((t-g.start+.04)/.22)),sx=-outK*outK*w*.7;// it leaves with a whip to the left
- c.textBaseline='alphabetic';c.textAlign='left';c.globalAlpha*=clamp(inK*3)*(1-outK*.6);
- const shadow=()=>{c.shadowColor='rgba(0,0,0,.38)';c.shadowBlur=S*.022;c.shadowOffsetY=S*.006};
- let kbox=null,pbox=null;
- for(const l of lines){const base=y+lh(l)*(l.big?.92:.82);y+=lh(l);
-  if(l.big){c.font=`800 ${Math.round(l.fs)}px ${ST_FONT}`;const tw=c.measureText(kt).width,x0=w/2-tw/2+sx;
-   const said=settle||t>=kw[1]-.04,pk=settle?0:clamp((t-kw[1]+.04)/.18),punch=said&&pk<1?1+.08*Math.sin(pk*Math.PI):1;
-   const off=(1-inK)*w*.55;// whips in from the right
-   c.save();c.translate(x0+tw/2+off,base-l.fs*.35);c.scale(punch,punch);c.translate(-tw/2,l.fs*.35);
-   const speed=Math.max(1-inK,outK);if(speed>.05){for(let i=4;i>=1;i--){c.save();c.globalAlpha*=.16*speed;c.fillStyle=col;c.fillText(kt,(off>0?1:-1)*i*l.fs*.18*speed*(outK>0?-1:1),0);c.restore()}}
-   shadow();c.fillStyle=col;c.fillText(kt,0,0);c.restore();kbox={x:x0+off,y:base-l.fs*.78,w:tw,h:l.fs*.86}}
-  else{c.font=`700 ${Math.round(l.fs)}px ${ST_FONT}`;const parts=l.ws.map(x=>clean(x[0])),sp=c.measureText(' ').width,ws=parts.map(p=>c.measureText(p).width);let tw=ws.reduce((s,v)=>s+v,0)+sp*(parts.length-1);
-   const fit=Math.min(1,w*.86/Math.max(1,tw));c.save();c.translate(w/2+sx,base);c.scale(fit,fit);let x=-tw/2;
-   l.ws.forEach((wd,i)=>{const sk=settle?1:clamp((t-wd[1]+.06)/.14);c.save();c.globalAlpha*=.42+.58*sk;c.translate(0,(1-inK)*l.fs*.5);shadow();c.fillStyle='#ffffff';c.fillText(parts[i],x,0);c.restore();x+=ws[i]+sp});
-   c.restore();if(l.ws===pre)pbox={x:w/2-tw*fit/2+sx,y:base-l.fs*.8,w:tw*fit,h:l.fs}}}
- // a red strike through what is denied: drawn as the "not" is said
- if(neg>=0&&kbox){const sk=settle?1:easeOut(clamp((t-W[neg][1])/.22));if(sk>0){c.save();c.shadowColor='rgba(0,0,0,.3)';c.shadowBlur=S*.01;c.strokeStyle=ST_RED;c.lineCap='round';c.lineWidth=Math.max(2,kfs*.075);
-   const strike=(b,k)=>{const x1=b.x-b.w*.04,y1=b.y+b.h*.12,x2=b.x+b.w*1.04,y2=b.y+b.h*.9;c.beginPath();c.moveTo(x1,y1);c.lineTo(x1+(x2-x1)*k,y1+(y2-y1)*k);c.stroke()};
-   if(pbox&&neg<a){c.lineWidth=Math.max(2,fs*.12);strike(pbox,clamp(sk*1.6));c.lineWidth=Math.max(2,kfs*.075)}strike(kbox,clamp(sk*1.6-.6));c.restore()}}
+ const cy=h*(Number.isFinite(e.y)?e.y:(busy('scall')||busy('slist')?.63:.24));
+ c.save();
+ // lines: runs of small words share a line, each big word has its own
+ const toks=W.map((x,i)=>({x,i,big:i===a||i===b2,txt:clean(x[0])})),lines=[];for(const k of toks){const L=lines.at(-1);if(!k.big&&L&&!L.big)L.ws.push(k);else lines.push({big:k.big,ws:[k]})}
+ for(const L of lines){if(L.big){c.font=`800 ${Math.round(bigBase)}px ${ST_FONT}`;L.fs=bigBase*Math.min(1,w*.8/Math.max(1,c.measureText(L.ws[0].txt).width))}else L.fs=fs;
+  c.font=L.big?`800 ${Math.round(L.fs)}px ${ST_FONT}`:`500 ${Math.round(L.fs)}px ${ST_FONT}`;const sp=c.measureText(' ').width;L.sp=sp;L.wd=L.ws.map(k=>c.measureText(k.txt).width);L.tw=L.wd.reduce((s,v)=>s+v,0)+sp*(L.ws.length-1);L.font=c.font}
+ const lh=L=>L.big?L.fs*.84:L.fs*1.02,total=lines.reduce((s,L)=>s+lh(L),0),n=lines.length;
+ // the block: left of centre, a staircase to the right, drifting slowly right and growing a touch while it is up
+ const life=clamp((t-g.start)/Math.max(.6,outEnd-g.start)),drift=settle?0:life*w*.035,grow=1+(settle?0:life*.035);
+ const inK=settle||!fresh?1:easeOut(clamp((t-g.start+.05)/.2)),slide=(1-inK)*-w*.75;
+ const sc0=grow,lo=Math.min(...lines.map((L,li)=>((li-(n-1)/2)*w*.06-L.tw/2)*sc0)),hi=Math.max(...lines.map((L,li)=>((li-(n-1)/2)*w*.06+L.tw/2)*sc0));
+ let bx=w*.44+drift;bx=Math.max(bx,w*.05-lo);bx=Math.min(bx,w*.95-hi);if(hi-lo>w*.9)bx=w/2-(lo+hi)/2;
+ const ox=bx+slide+outK*outK*w*.28,oy=cy+outK*outK*h*.06;
+ c.translate(ox,oy);c.scale(grow*(1-outK*.12),grow*(1-outK*.12));c.globalAlpha*=clamp(inK*2.5)*(1-outK*.7);
+ const shadow=()=>{c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=S*.02;c.shadowOffsetY=S*.005};
+ // motion smear: extra faint copies along the direction of travel while the block moves fast
+ const speedX=fresh&&inK<1?(1-inK):0,speedO=outK;const smearCopies=(fn)=>{if(speedX>.04)for(let k=1;k<=5;k++){c.save();c.globalAlpha*=.13*speedX;c.translate(-k*w*.045*speedX,0);fn();c.restore()}
+  if(speedO>.04)for(let k=1;k<=5;k++){c.save();c.globalAlpha*=.13*speedO;c.translate(-k*w*.04*speedO,-k*h*.009*speedO);fn();c.restore()}};
+ let y=-total/2;const boxes=[];
+ lines.forEach((L,li)=>{const base=y+lh(L)*(L.big?.93:.8);y+=lh(L);const stair=(li-(n-1)/2)*w*.06,x0=stair-L.tw/2;c.font=L.font;let x=x0;
+  L.ws.forEach((k,j)=>{const said=settle||t>=k.x[1]-.08,rk=settle?1:clamp((t-k.x[1]+.08)/.16);
+   // a phrase that slid in shows its words from the start (unsaid ones dim); a continuing phrase builds them as they come
+   const vis=fresh?1:rk;if(vis<=0){x+=L.wd[j]+L.sp;return}
+   const dim=fresh&&!said?.6:1,rise=fresh?0:(1-easeOut(rk))*L.fs*.45,isKey=k.i===a,fill=!said?'rgba(225,225,225,.9)':isKey?col:k.i===b2?'rgba(255,255,255,.78)':'#ffffff';
+   const pk=isKey&&!settle?clamp((t-k.x[1]+.04)/.2):1,punch=isKey&&pk<1&&pk>0?1+.07*Math.sin(pk*Math.PI):1;
+   const draw=()=>{c.fillStyle=fill;c.fillText(k.txt,0,0)};
+   c.save();c.globalAlpha*=dim*clamp(vis*1.6);c.translate(x+L.wd[j]/2,base+rise);c.scale(punch,punch);c.translate(-L.wd[j]/2,0);c.textAlign='left';c.textBaseline='alphabetic';
+   if(!fresh&&rk<1){for(let q=1;q<=3;q++){c.save();c.globalAlpha*=.18*(1-rk);c.translate(0,q*L.fs*.09*(1-rk));draw();c.restore()}}// rises in with a little vertical blur
+   smearCopies(draw);shadow();draw();c.restore();
+   boxes.push({i:k.i,x,y:base-L.fs*(L.big?.74:.72),w:L.wd[j],h:L.fs*(L.big?.8:.78)});x+=L.wd[j]+L.sp})});
+ // a red X through what is denied, drawn stroke by stroke as the "not" is said
+ if(neg>=0){const sk=settle?1:clamp((t-W[neg][1])/.3);const tgt=boxes.filter(bx=>bx.i===a||(bx.i>=neg&&bx.i<=a)||(bx.i<=neg&&bx.i>=a));if(sk>0&&tgt.length){
+   const x1=Math.min(...tgt.map(q=>q.x))-S*.01,y1=Math.min(...tgt.map(q=>q.y)),x2=Math.max(...tgt.map(q=>q.x+q.w))+S*.01,y2=Math.max(...tgt.map(q=>q.y+q.h));
+   c.save();c.shadowColor='rgba(0,0,0,.3)';c.shadowBlur=S*.01;c.strokeStyle=ST_RED;c.lineCap='round';c.lineWidth=Math.max(2,S*.012);
+   const k1=clamp(sk*2),k2=clamp(sk*2-1);c.beginPath();c.moveTo(x1,y1);c.lineTo(x1+(x2-x1)*k1,y1+(y2-y1)*k1);c.stroke();if(k2>0){c.beginPath();c.moveTo(x2,y1);c.lineTo(x2+(x1-x2)*k2,y1+(y2-y1)*k2);c.stroke()}c.restore()}}
  c.restore()}
 
 const STREET_SCENES=new Set(['scall','sreel','sghost','slist','sicon','swhip']);
@@ -453,9 +470,17 @@ const stShots=new Map();function stShot(i){let cv=stShots.get(i);if(cv)return cv
  stShots.set(i,cv);return cv}
 function drawStreet(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=info.src,g=info.geom;
  const inOut=(a=.2,b=.2)=>clamp(t/a)*(1-clamp((t-(D-b))/b));
- if(e.kind==='swhip'){// a whip pan: everything on screen smears sideways and snaps back
-  const cv=c.canvas,k=Math.sin(Math.PI*clamp(t/D));if(k<.02)return;const tmp=stCanvas('whip',cv.width,cv.height),x=tmp.getContext('2d');x.clearRect(0,0,tmp.width,tmp.height);x.drawImage(cv,0,0);
-  c.save();c.setTransform(1,0,0,1,0,0);const sh=k*cv.width*.16,dir=t<D/2?-1:1;c.drawImage(tmp,dir*sh*.5,0);for(let i=1;i<=7;i++){c.globalAlpha=.22;c.drawImage(tmp,dir*sh*(.5-i/7),0)}c.restore();return}
+ if(e.kind==='swhip'){// a transition on the cut: a whip pan (everything smears sideways, then the new moment snaps in from the other side)
+  // or a zoom blur (the frame rushes toward you and lands)
+  const cv=c.canvas,p=clamp(t/D),k=Math.sin(Math.PI*p);if(k<.02)return;const tmp=stCanvas('whip',cv.width,cv.height),x=tmp.getContext('2d');x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,tmp.width,tmp.height);x.fillStyle='#000';x.fillRect(0,0,tmp.width,tmp.height);
+  if(src&&g){const m=c.getTransform();x.setTransform(m.a,m.b,m.c,m.d,m.e,m.f);x.drawImage(src,g.x,g.y,g.dw,g.dh);x.setTransform(1,0,0,1,0,0)}x.drawImage(cv,0,0);
+  const W2=cv.width,H2=cv.height;c.save();c.setTransform(1,0,0,1,0,0);
+  if((+e.value||0)===1){const N=9;c.globalAlpha=1;for(let i=0;i<=N;i++){const z=1+k*.32*(i/N);c.globalAlpha=i===0?1:.16;c.drawImage(tmp,W2/2-W2*z/2,H2/2-H2*z/2,W2*z,H2*z)}
+   c.globalAlpha=k*.18;c.fillStyle='#fff';c.fillRect(0,0,W2,H2)}
+  else{const dir=(e.dir===-1?-1:1),shift=(p<.5?p*2:(p-1)*2)*W2*.42*dir,N=10;c.fillStyle='#000';c.fillRect(0,0,W2,H2);
+   for(let i=0;i<N;i++){const o=shift+(i/(N-1)-.5)*k*W2*.38*dir;c.globalAlpha=i===0?1:.2;c.drawImage(tmp,o,0);c.drawImage(tmp,o-W2*Math.sign(o||1),0)}
+   c.globalAlpha=k*.1;c.fillStyle='#fff';c.fillRect(0,0,W2,H2)}
+  c.restore();return}
  if(e.kind==='sreel'){// the world turns black and white; a strip of colour shots glides behind you
   const k=inOut(.25,.25);if(k<=0)return;
   if(info.frontPass)return;
