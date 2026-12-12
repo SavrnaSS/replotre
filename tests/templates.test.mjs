@@ -261,6 +261,7 @@ test('Street Bold: call card, colour reel, ghost figure, followers list, calenda
  let t=.3;const words=text.split(' ').map(w=>{const o={w,t:+t.toFixed(2),d:.24};t+=/[.?]$/.test(w)?.55:.29;return o});
  const tp=Catalog.sanitize(Catalog.build('street-bold',{duration:t+1,words})),sc=tp.elements.filter(e=>e.type==='scene'),of=k=>sc.filter(e=>e.kind===k);
  assert.equal(tp.elements.find(e=>e.type==='captions').design,'street');
+ assert.ok(tp.elements.find(e=>e.type==='captions').behind,'Street captions sit behind the speaker');
  assert.equal(of('scall').length,1);assert.equal(of('scall')[0].text,'Seller');
  assert.equal(of('sreel').length,1);assert.ok(of('sreel')[0].behind);
  assert.equal(of('sghost')[0]?.text,'4 to 8');assert.ok(of('sghost')[0].behind);

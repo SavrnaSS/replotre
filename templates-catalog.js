@@ -34,7 +34,7 @@ const THEME_RECIPES={
  'street-bold':{version:1,
   palette:{lime:'#e6e21a',red:'#ff2a1f',white:'#ffffff',ink:'#111111',violet:'#ff2a1f',violetDeep:'#c41208',lilac:'#e6e21a'},
   type:{caption:'sans',display:'sans'},
-  captions:{design:'street',position:'upper',maxWords:4},
+  captions:{design:'street',position:'upper',maxWords:4,behind:true},
   scenes:{call:{dur:1.9,max:2,gap:8,trig:/^(call|calls|calling|phone|phones|ring|rings|dial|dm|dms|text|texts|whatsapp)$/i},
    ghost:{dur:2.2,max:3,gap:4},reel:{dur:3,max:2,gap:9,trig:/^(content|video|videos|photo|photos|portfolio|shoot|shoots|shooting|clients|projects|results|reels|brands|listings|homes|properties|campaigns|designs)$/i},
    list:{dur:2.6,trig:/^(followers|follower|audience|everybody|everyone|community|subscribers|fans|network|sab|sabko)$/i},
@@ -297,7 +297,7 @@ function bindTheme(id,ctx){const R=THEME_RECIPES[id];if(!R)return [];const W=ctx
  return out}
 
 /** Every template is one caption track over the whole timeline, styled by the template; emphasis = the clip's key words. */
-function captionTrack(tpl,ctx){const D=ctx.duration,R=tpl.theme&&THEME_RECIPES[tpl.theme];return [el('captions',0,D,{variant:tpl.caption||'pill',...(tpl.design?{design:tpl.design}:{}),emphasis:keywordsFrom(ctx,10),position:R?R.captions.position:tpl.ratio==='16:9'?'bottom':'lower',words:captionWords(ctx)})]}
+function captionTrack(tpl,ctx){const D=ctx.duration,R=tpl.theme&&THEME_RECIPES[tpl.theme];return [el('captions',0,D,{variant:tpl.caption||'pill',...(tpl.design?{design:tpl.design}:{}),emphasis:keywordsFrom(ctx,10),position:R?R.captions.position:tpl.ratio==='16:9'?'bottom':'lower',...(R?.captions.behind?{behind:true}:{}),words:captionWords(ctx)})]}
 
 /* Paper Archive binding: every graphic comes from something the speaker actually says. */
 function bindArchive(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[],D=ctx.duration,out=[],busy=[];if(!W.length)return out;
