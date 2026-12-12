@@ -439,26 +439,55 @@ function streetMeasure(c,e,x,info){const {w,h}=info,acc=info.template?.style?.ac
  // a lone short word after the big one sits flush right ("show / up"); everything else is flush left
  const bw=Math.max(...lines.map(L=>L.tw)),n=lines.length;lines.forEach((L,li)=>{L.x=li===n-1&&li>0&&!L.big&&L.ws.length===1&&lines[li-1].big?bw-L.tw:0});
  const gap=S*.012;let y=0;lines.forEach((L,li)=>{y+=(li?gap:0)+L.asc;L.base=y;y+=L.desc});const total=y;
- const m={W,a,b2,neg,num:num(W[a][0]),col,S,lines,bw,total};stMeasCache.set(x,{k:key0,m});return m}
+ const fit=Math.min(1,w*.9/Math.max(1,bw),h*.34/Math.max(1,total));// never wider than the frame, never taller than a third of it
+ const m={W,a,b2,neg,num:num(W[a][0]),col,S,lines,bw,total,fit};stMeasCache.set(x,{k:key0,m});return m}
 const stOverlap=(r,q)=>Math.max(0,Math.min(r.x+r.w,q.x+q.w)-Math.max(r.x,q.x))*Math.max(0,Math.min(r.y+r.h,q.y+q.h)-Math.max(r.y,q.y));
 // where the cards sit (matching how they are drawn), with a little breathing room
-function streetObstacles(info,a,b){const {w,h}=info,S=Math.min(w,h),pad=S*.03,out=[];
+function streetObstacles(info,a,b,withText=true){const {w,h}=info,S=Math.min(w,h),pad=S*.03,out=[];
  for(const e of info.template.elements){if(e.off||e.type!=='scene'||e.start>=b||e.start+e.duration<=a)continue;
-  if(e.kind==='scall'){const cw=Math.min(w*.5,S*.52),chh=cw*1.02;out.push({x:w/2-cw/2-pad,y:h*.1-pad,w:cw+pad*2,h:chh+pad*2})}
-  if(e.kind==='slist'){const pw=w*.56,ph=h*.44;out.push({x:w*.97-pw-pad,y:h*.03-pad,w:pw+pad*2,h:ph+h*.05+pad*2})}}
+  if(e.kind==='scall'||e.kind==='slist'){const r=stCardRect(e.kind,info);out.push({x:r.x-pad-(e.kind==='slist'?r.w*.08:0),y:r.y-pad,w:r.w+pad*2+(e.kind==='slist'?r.w*.08:0),h:r.h+pad*2+(e.kind==='slist'?h*.03:0)})}}
+ if(withText)for(const z of stTextZones(info))out.push(z);
  return out}
+/* Where the speaker's face is (from the person cut-out), shared by everything that must not cover it */
+let stHead=null;const stHeadNow=info=>stHead&&Math.abs(stHead.t-info.time)<.8?stHead.y:null;
+/* The call card and followers list make room for the face: above the head when it fits (smaller if needed), otherwise
+   beside or below it. Drawing and caption placement both use this. */
+function stCardRect(kind,info){const {w,h}=info,S=Math.min(w,h),hd=stHeadNow(info);
+ if(kind==='scall'){const cw=Math.min(w*.5,S*.52),chh=cw*1.02,dx=w/2-cw/2,dy=h*.1;if(hd==null)return {x:dx,y:dy,w:cw,h:chh,sc:1,dx,dy};
+  const room=hd-h*.05;if(room>=chh*.55){const sc=Math.min(1,room/chh),y=Math.max(h*.025,Math.min(dy,hd-h*.02-chh*sc));return {x:w/2-cw*sc/2,y,w:cw*sc,h:chh*sc,sc,dx,dy}}
+  const sc=.52;return {x:w*.97-cw*sc,y:clamp(hd+h*.02,h*.03,h*.8),w:cw*sc,h:chh*sc,sc,dx,dy}}
+ const pw=w*.56,ph=h*.44,dx=w*.97-pw,dy=h*.05;if(hd==null)return {x:dx,y:dy,w:pw,h:ph,sc:1,dx,dy};
+ const room=hd-h*.07;if(room>=ph*.5){const sc=Math.min(1,room/ph);return {x:w*.97-pw*sc,y:dy,w:pw*sc,h:ph*sc,sc,dx,dy}}
+ const sc=.58;return {x:w*.97-pw*sc,y:clamp(hd+h*.24,h*.05,h*.9-ph*sc),w:pw*sc,h:ph*sc,sc,dx,dy}}
+/* Text already burnt into the footage (its own subtitles, titles, screen text): each video is sampled once in the background
+   at a dozen moments, rows that hold outlined bright text in enough of them become a zone the captions keep out of. */
+const stZones=new Map();let stZoneVer=0;
+function stTextRows(px,W,H){const out=new Uint8Array(H),lum=i=>px[i]*.3+px[i+1]*.59+px[i+2]*.11;
+ for(let r=0;r<H;r++){let tr=0,br=0,prev=lum(r*W*4);for(let x=1;x<W;x++){const l=lum((r*W+x)*4);if((prev>200&&l<90)||(prev<90&&l>200))tr++;if(l>200)br++;prev=l}
+  out[r]=tr>=6&&br>=W*.06&&br<=W*.6?1:0}
+ const sm=new Uint8Array(H);for(let r=0;r<H;r++)sm[r]=out[r]&&((r>0&&out[r-1])||(r<H-1&&out[r+1]))?1:0;return sm}
+async function stScan(url,co,z){try{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';if(co)v.crossOrigin=co;v.src=url;
+  await new Promise((res,rej)=>{v.onloadeddata=res;v.onerror=rej;setTimeout(rej,20000)});const d=v.duration||0;if(!(d>0))throw 0;
+  const W=72,H=128,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d',{willReadFrequently:true}),hits=new Float32Array(H),N=12;
+  for(let i=0;i<N;i++){v.currentTime=Math.min(d-.05,d*(i+.5)/N);await new Promise(r=>{const f=()=>{v.removeEventListener('seeked',f);r()};v.addEventListener('seeked',f);setTimeout(r,3000)});
+   x.drawImage(v,0,0,W,H);stTextRows(x.getImageData(0,0,W,H).data,W,H).forEach((q,r)=>hits[r]+=q)}
+  const bands=[];let r0=-1;for(let r=0;r<=H;r++){const on=r<H&&hits[r]/N>=.2;if(on&&r0<0)r0=r;if(!on&&r0>=0){if(r-r0>=2)bands.push([Math.max(0,r0-1)/H,Math.min(H,r+1)/H]);r0=-1}}
+  z.bands=bands;v.removeAttribute('src');v.load()}catch{z.bands=[]}stZoneVer++;window.ReplotreTemplates?.rerender?.()}
+function stTextZones(info){const v=info.src,g=info.geom;if(!v||!g||v.tagName!=='VIDEO')return [];const url=v.currentSrc||v.src;if(!url)return [];
+ let z=stZones.get(url);if(!z){z={bands:null};stZones.set(url,z);stScan(url,v.crossOrigin,z)}if(!z.bands)return [];
+ return z.bands.map(([a,b])=>({x:0,y:g.y+a*g.dh,w:info.w,h:(b-a)*g.dh,text:true})).filter(r=>r.y<info.h&&r.y+r.h>0)}
 function streetPlace(e,x,m,slot,info,taken){const {w,h}=info,hy=info.headY,top0=h*.035,bot=h*.86,gap=m.S*.03;
- const obs=streetObstacles(info,x.g.start,x.until),all=[...obs,...taken];
+ const obs=streetObstacles(info,x.g.start,x.until),hd=info.headY??stHeadNow(info),face=hd!=null?[{x:w*.28,y:hd+h*.06,w:w*.44,h:h*.16}]:[],all=[...obs,...face,...taken];
  const rect=(y,sc)=>{const bw=m.bw*sc*1.05,bh=m.total*sc*1.05;return {x:clamp(w/2-bw/2,w*.04,Math.max(w*.04,w*.96-bw)),y,w:bw+w*.03,h:bh}};
  const fits=r=>r.y>=top0-1&&r.y+r.h<=bot+1&&all.every(q=>stOverlap(r,q)<=1);
  let pref;if(slot===0){const fixed=Number.isFinite(e.y)?h*e.y-m.total/2:null;pref=fixed??(hy!=null?hy+h*.035-m.total:h*.3-m.total/2)}else pref=(hy!=null?clamp(hy+h*.3,h*.52,h*.78):h*.63)-m.total/2;
- pref=clamp(pref,top0,bot-m.total);
- for(const sc of [1,.88,.76]){const tot=m.total*sc*1.05;
+ pref=clamp(pref,top0,bot-m.total*m.fit);
+ for(const sc0 of [1,.88,.76]){const sc=sc0*m.fit,tot=m.total*sc*1.05;
   // the preferred place, then just below or above anything in the way, nearest first
   const cands=[pref];for(const q of all){cands.push(q.y+q.h+gap,q.y-gap-tot)}const sorted=[...new Set(cands.map(v=>Math.round(clamp(v,top0,bot-tot))))].sort((p,q)=>Math.abs(p-pref)-Math.abs(q-pref)+(slot===1?0:0));
   for(const y of sorted){const r=rect(y,sc);if(fits(r))return {x:r.x,y,sc,r,o:0}}}
  // nothing free: the spot with the least overlap, at the smallest size
- let best=null;for(let y=top0;y<=bot-m.total*.76;y+=h*.02){const r=rect(y,.76),o=all.reduce((s2,q)=>s2+stOverlap(r,q),0)+Math.abs(y-pref)*.01;if(!best||o<best.o)best={x:r.x,y,sc:.76,r,o}}return best}
+ const sc=.76*m.fit;let best=null;for(let y=top0;y<=bot-m.total*sc;y+=h*.02){const r=rect(y,sc),o=all.reduce((s2,q)=>s2+stOverlap(r,q),0)+Math.abs(y-pref)*.01;if(!best||o<best.o)best={x:r.x,y,sc,r,o}}return best}
 const stPlaceCache=new WeakMap();
 function streetTrack(c,e,info){const t=info.time,settle=!info.playing&&!info.exporting;const P=streetPlan(e);if(!P.length)return;
  let live=P.filter(x=>t>=x.g.start-.02&&t<x.until);
@@ -468,14 +497,14 @@ function streetTrack(c,e,info){const t=info.time,settle=!info.playing&&!info.exp
  live=[...live].sort((p,q)=>p.g.start-q.g.start);const taken=[],placed=[];
  for(const x of live){const m=streetMeasure(c,e,x,info);if(!m)continue;
   // keep the place a phrase was given (only the head may nudge it a little), so nothing jumps while it is up
-  const hk=info.headY==null?'n':Math.round(info.headY/(info.h*.04));const ck=`${info.w}x${info.h}:${hk}:${taken.map(r=>Math.round(r.y)).join(',')}`;let pl=stPlaceCache.get(x);
+  const hk=info.headY==null?'n':Math.round(info.headY/(info.h*.04));const ck=`${info.w}x${info.h}:${hk}:${stZoneVer}:${taken.map(r=>Math.round(r.y)).join(',')}`;let pl=stPlaceCache.get(x);
   if(!pl||pl.k!==ck){const p2=streetPlace(e,x,m,x.slot,info,taken);pl={k:ck,p:p2};stPlaceCache.set(x,pl)}
   let p=pl.p;if(!p)continue;
   // no clear place left: the newest phrase wins and whatever it would land on gives way
   if(p.o>0&&placed.length){const keep=[];for(const q of placed)if(stOverlap(q.p.r,p.r)<=1)keep.push(q);if(keep.length<placed.length){placed.length=0;placed.push(...keep);taken.length=0;taken.push(...keep.map(q=>q.p.r));
-    const p2=streetPlace(e,x,m,x.slot,info,taken);pl={k:`${info.w}x${info.h}:${hk}:${taken.map(r=>Math.round(r.y)).join(',')}`,p:p2};stPlaceCache.set(x,pl);p=p2;if(!p)continue}}
+    const p2=streetPlace(e,x,m,x.slot,info,taken);pl={k:`${info.w}x${info.h}:${hk}:${stZoneVer}:${taken.map(r=>Math.round(r.y)).join(',')}`,p:p2};stPlaceCache.set(x,pl);p=p2;if(!p)continue}}
   taken.push(p.r);placed.push({x,m,p})}
- stLay={t,rects:placed.map(q=>({...q.p.r,slot:q.x.slot}))};
+ stLay={t,rects:placed.map(q=>({...q.p.r,slot:q.x.slot})),obs:streetObstacles(info,t,t+.01),head:info.headY??stHeadNow(info)};
  for(const {x,m,p} of placed){// the top phrase goes behind the person, the chest one in front (when the person can be cut out)
   const front=p.y+m.total*p.sc/2>(info.headY!=null?info.headY+info.h*.06:info.h*.45);if(front&&info.behindPass)continue;if(!front&&info.frontPass)continue;streetBlock(c,e,x,m,p,info)}}
 function streetBlock(c,e,x,m,p,info){const {w,h}=info,t=info.time,settle=!info.playing&&!info.exporting,g=x.g;const {W,a,b2,neg,col,S,lines,bw,total}=m;
@@ -570,6 +599,7 @@ function drawStreet(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),sr
   // the top with a highlight, and a red "+ new followers" badge pops beside it
   const k=inOut(.3,.3);if(k<=0)return;
   if(!info.frontPass){const b=stBlurred(info);if(b){c.save();c.globalAlpha*=k*(info.behindPass?1:.55);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(b,0,0,w,h);c.restore()}if(info.behindPass)return}
+  const LR=stCardRect('slist',info);c.save();c.translate(LR.x,LR.y);c.scale(LR.sc,LR.sc);c.translate(-LR.dx,-LR.dy);// where it makes room for the face
   const pw=w*.56,ph=h*.44,ent=easeBack(clamp(t/.45)),ex=clamp((t-(D-.3))/.3),base=Math.max(10,+String(e.sub||'1248').replace(/\D/g,'')||1248),gain=Math.round(base*.32),cnt=base+Math.round(gain*easeOut(clamp((t-.3)/(D-.6))));
   c.save();c.globalAlpha*=clamp(t/.15)*(1-ex);c.translate(w*.97-pw+(1-ent)*w*.6+ex*w*.3,h*.05);c.transform(1,-.07,0,1,0,0);c.rotate(.04*(1-ent)+.02);
   c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=S*.05;c.shadowOffsetY=S*.015;c.fillStyle='#ffffff';rr(c,0,0,pw,ph,pw*.05);c.fill();c.shadowColor='transparent';c.save();rr(c,0,0,pw,ph,pw*.05);c.clip();
@@ -590,10 +620,11 @@ function drawStreet(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),sr
   const bk=easeBack(clamp((t-.5)/.35));if(bk>0){const bx=-pw*.04,by=ph*.62,txt=`+${(cnt-base).toLocaleString('en-US')} new followers`;c.font=F(800,.85);const bw=c.measureText(txt).width+f*2.6,bh=f*1.7;
    c.save();c.translate(bx+bw/2,by);c.rotate(-.06);c.scale(bk,bk);c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=S*.02;c.fillStyle=ST_RED;rr(c,-bw/2,-bh/2,bw,bh,bh/2);c.fill();c.shadowColor='transparent';
    c.fillStyle='#fff';c.beginPath();c.arc(-bw/2+f*1.1,0,f*.35,0,7);c.fill();c.beginPath();c.ellipse(-bw/2+f*1.1,f*.62,f*.55,f*.32,0,Math.PI,0);c.fill();c.textAlign='left';c.textBaseline='middle';c.fillText(txt,-bw/2+f*2,f*.04);c.restore()}
-  c.restore();return}
+  c.restore();c.restore();return}
  if(e.kind==='scall'){// an incoming call grows out of a pill at the top: frosted card, caller, decline and a pulsing accept; a hand
   // taps accept and it turns into a live call with a running timer and a voice wave
   const ent=easeBack(clamp(t/.4)),ex=clamp((t-(D-.28))/.28),cw=Math.min(w*.5,S*.52),chh=cw*1.02,x=w/2-cw/2,y=h*.1,tapT=Math.min(1.05,D*.55),on=t>=tapT,ok=clamp((t-tapT)/.25);
+  const CR=stCardRect('scall',info);c.save();c.translate(CR.x,CR.y);c.scale(CR.sc,CR.sc);c.translate(-CR.dx,-CR.dy);// where it makes room for the face
   c.save();c.globalAlpha*=clamp(t/.12)*(1-ex);c.translate(w/2,y);c.scale(.3+.7*ent-ex*.4,.3+.7*ent-ex*.4);c.translate(-w/2,-y);
   c.save();c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=S*.05;c.shadowOffsetY=S*.015;c.fillStyle='rgba(60,60,66,.55)';rr(c,x,y,cw,chh,cw*.12);c.fill();c.restore();
   c.save();rr(c,x,y,cw,chh,cw*.12);c.clip();const b=stBlurred(info);if(b){c.globalAlpha*=.9;c.drawImage(b,0,0,w,h)}c.globalAlpha=1;c.fillStyle=on?`rgba(${Math.round(40-20*ok)},${Math.round(40+30*ok)},${Math.round(46-10*ok)},.45)`:'rgba(40,40,46,.42)';c.fillRect(x,y,cw,chh);c.restore();
@@ -618,7 +649,7 @@ function drawStreet(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),sr
   const hk=clamp((t-(tapT-.45))/.4);if(hk>0&&t<tapT+.45){const hx=w/2+cw*.22+(1-easeOut(hk))*cw*.5,hy=by+br*.25+(1-easeOut(hk))*chh*.5,s2=br*1.6;c.save();c.globalAlpha*=1-clamp((t-tapT-.2)/.25);c.translate(hx,hy);if(t>tapT-.06&&t<tapT+.08)c.scale(.9,.9);
    c.fillStyle='#fff';c.strokeStyle='#111';c.lineWidth=s2*.05;c.beginPath();c.moveTo(0,0);c.lineTo(0,s2*.62);c.lineTo(s2*.15,s2*.48);c.lineTo(s2*.26,s2*.7);c.lineTo(s2*.35,s2*.66);c.lineTo(s2*.24,s2*.44);c.lineTo(s2*.42,s2*.44);c.closePath();c.fill();c.stroke();
    if(t>=tapT){const rp=clamp((t-tapT)/.35);c.strokeStyle=`rgba(255,255,255,${1-rp})`;c.lineWidth=s2*.06;c.beginPath();c.arc(0,0,s2*(.15+rp*.6),0,7);c.stroke()}c.restore()}
-  c.restore();return}
+  c.restore();c.restore();return}
  if(e.kind==='sicon'){// a glossy 3D icon for what was just named bounces in beside the words, with a little burst
   const ent=easeBack(clamp(t/.35)),ex=clamp((t-(D-.22))/.22);if(ent<=0)return;const s=S*.19,ty=String(e.text||'calendar');
   // beside the words: to the right of the phrase, else its left, else above it; never on top of text or a card
@@ -1584,7 +1615,7 @@ R.scene=function(c,e,lt,info){if(e.off)return;const {w,h}=info,P=THEME_PAL(e.the
 };
 const easeInOut=t=>{t=clamp(t);return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2};
 // Captions dragged sideways on the preview store their centre (x, 0–1): the whole caption shifts, in preview and export alike.
-{const draw=R.captions;R.captions=function(c,e,lt,info){if(e.off)return;if(info.template?.elements?.some(x=>x.type==='scene'&&!x.off&&CAPTION_QUIET.has(x.kind)&&info.time>=x.start+(x.kind==='emph'?0:.3)&&info.time<x.start+x.duration-(x.kind==='emph'?0:.35)))return;const dx=Number.isFinite(e.x)&&Math.abs(e.x-.5)>1e-3,sc=Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3;if(!dx&&!sc)return draw.call(this,c,e,lt,info);c.save();if(dx)c.translate((e.x-.5)*info.w,0);if(sc){const cx=info.w/2,cy=posY(e)*info.h;c.translate(cx,cy);c.scale(e.scale,e.scale);c.translate(-cx,-cy)}try{return draw.call(this,c,e,lt,info)}finally{c.restore()}}}
+{const draw=R.captions;R.captions=function(c,e,lt,info){if(e.off)return;if(info.template?.elements?.some(x=>x.type==='scene'&&!x.off&&CAPTION_QUIET.has(x.kind)&&info.time>=x.start+(x.kind==='emph'?0:.3)&&info.time<x.start+x.duration-(x.kind==='emph'?0:.35)))return;if(e.design==='street')return draw.call(this,c,e,lt,Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3?{...info,capScale:(info.capScale||1)*e.scale}:info);const dx=Number.isFinite(e.x)&&Math.abs(e.x-.5)>1e-3,sc=Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3;if(!dx&&!sc)return draw.call(this,c,e,lt,info);c.save();if(dx)c.translate((e.x-.5)*info.w,0);if(sc){const cx=info.w/2,cy=posY(e)*info.h;c.translate(cx,cy);c.scale(e.scale,e.scale);c.translate(-cx,-cy)}try{return draw.call(this,c,e,lt,info)}finally{c.restore()}}}
 /* ---------- Frame composition ---------- */
 const BEHIND_OK=new Set(['headline','keyword','glassCard','phoneCard']);
 // an intro saved before the full opening existed (0.55s) still plays its whole 1.25s sequence
@@ -1650,7 +1681,7 @@ function drawUnder(c,info){if(!info.exporting)sceneHits=[];
  // a mask that covers (nearly) the whole frame is a broken cutout (seen in Safari): pasting it back would hide everything behind it
  const bogus=depth&&info.personCover!=null&&info.personCover>.9;
  const behind=depth&&!bogus?els.filter(e=>e.behind&&(BEHIND_OK.has(e.type)||e.type==='scene'&&(e.kind==='hero'||e.kind==='poutline'||e.kind==='ptitle'||e.kind==='gnumber'||e.kind==='sghost'||e.kind==='sreel'||e.kind==='slist'||e.kind==='srim')&&!e.off||e.type==='captions'&&e.design==='street'&&!e.off)&&((e.type!=='headline'&&e.type!=='keyword')||(head?mode(e)==='behind':!tooHidden(e,cut,info)))):[];
-info.hasBehind=behind.length>0;
+info.hasBehind=behind.length>0;if(head)stHead={t:info.time,y:head.y};
  // a punch-in while something sits behind the person: zoom the frame first, then paste the person back at the same zoom
  const zm=behind.length&&info.src&&info.geom?els.find(e=>e.kind==='gzoom'&&!e.off):null;let zz=0;const zpx=w/2,zpy=head?clamp(head.y+h*.1,h*.2,h*.55):h*.36;// the zoom centres on the face when we can find it
  if(zm){const lt=info.time-zm.start;zz=Math.min(1.3,Math.max(1.04,+zm.value||1.14))*(1+.012*clamp(lt/Math.max(.5,zm.duration)));const g=info.geom;c.save();c.fillStyle='#000';c.fillRect(0,0,w,h);c.drawImage(info.src,zpx+(g.x-zpx)*zz,zpy+(g.y-zpy)*zz,g.dw*zz,g.dh*zz);c.restore();if(head)head.y=zpy+(head.y-zpy)*zz}
