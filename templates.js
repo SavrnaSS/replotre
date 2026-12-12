@@ -427,8 +427,8 @@ function streetPlan(e){let p=stPlanCache.get(e);if(p)return p;const G=captionGro
    clear of everything else on screen: the other phrase, the call card, the followers list, the edges of the frame. A phrase
    keeps the place it got for its whole life, so nothing jumps; if no place is free it shrinks to fit. */
 const stMeasCache=new WeakMap(),stIconPos=new WeakMap();let stLay={t:-1,rects:[]};
-function streetMeasure(c,e,x,info){const {w,h}=info,acc=info.template?.style?.accent,key0=`${w}x${h}:${info.capScale||1}:${acc}:${(e.emphasis||[]).join(',')}`;
- const hit=stMeasCache.get(x);if(hit&&hit.k===key0)return hit.m;const g=x.g;
+function streetMeasure(c,e,x,info,flat=false){const {w,h}=info,acc=info.template?.style?.accent,key0=`${w}x${h}:${info.capScale||1}:${acc}:${(e.emphasis||[]).join(',')}`;
+ const kk=key0+(e.stack===false||flat?':ns':''),hit=(stMeasCache.get(x)||{})[kk];if(hit)return hit;const g=x.g;
  const W=g.words.filter(q=>String(q[0]).trim());if(!W.length)return null;
  const emph=new Set((e.emphasis||[]).map(q=>String(q).toLowerCase())),key=q=>String(q).toLowerCase().replace(/[^\p{L}\p{N}%'’-]/gu,''),num=q=>/\d/.test(key(q)),ok=q=>{const k=key(q);return k.length>=3&&!GLOW_WEAK.test(k)&&!ST_WEAK.test(k)};
  let a=W.findIndex(q=>num(q[0]));if(a<0)a=W.findIndex(q=>ok(q[0])&&emph.has(key(q[0])));if(a<0)a=W.findIndex(q=>ok(q[0])&&key(q[0]).length>=4);if(a<0)a=W.findIndex(ok);if(a<0)a=W.length-1;
@@ -438,18 +438,28 @@ function streetMeasure(c,e,x,info){const {w,h}=info,acc=info.template?.style?.ac
  const LIME=/^#[0-9a-f]{6}$/i.test(acc||'')?acc:ST_LIME;// your accent colour leads; red is the second voice
  const col=lone?'#ffffff':neg>=0?LIME:(Math.round(g.start*7)%3===1?ST_RED:LIME);
  const S=Math.min(w,h*.75)*(info.capScale||1),fs=S*.088*(x.size||1),bigBase=S*.2*(x.size||1);
- const toks=W.map((q,i)=>({x:q,i,big:i===a||i===b2,txt:clean(q[0])})),lines=[];for(const k of toks){const L=lines.at(-1);if(!k.big&&L&&!L.big)L.ws.push(k);else lines.push({big:k.big,ws:[k]})}
+ /* the power stack (the top phrase of a sentence, as in the reference): every strong word on its own line, each scaled to a width,
+    growing down the stack: the key word large in colour, the middle ones big and white, the last one a giant pale word that
+    nearly fills the frame (and tucks behind the head); the little linking words stay thin */
+ const strong=W.map((q,i)=>i).filter(i=>ok(W[i][0])||num(W[i][0]));
+ const stack=!flat&&e.stack!==false&&x.slot===0&&!lone&&W.length>=2&&W.length<=5&&strong.length>=2&&strong.includes(a);
+ let bigSet=new Set([a,...(b2>=0?[b2]:[])]),giant=-1;
+ if(stack){const others=strong.filter(i=>i!==a),last=others.at(-1);const keep=[a,last,...others.filter(i=>i!==last).slice(0,1)];bigSet=new Set(keep);giant=Math.max(...keep)===a?-1:Math.max(...keep);b2=-1}
+ const toks=W.map((q,i)=>({x:q,i,big:bigSet.has(i),role:i===a?'key':i===giant?'giant':bigSet.has(i)?(stack?'mid':'b2'):'small',txt:clean(q[0])})),lines=[];for(const k of toks){const L=lines.at(-1);if(!k.big&&L&&!L.big)L.ws.push(k);else lines.push({big:k.big,role:k.role,ws:[k]})}
  c.save();
- for(const L of lines){if(L.big){c.font=`800 ${Math.round(bigBase)}px ${ST_FONT}`;L.fs=bigBase*Math.min(1,w*.86/Math.max(1,c.measureText(L.ws[0].txt).width))}else L.fs=fs;
+ for(const L of lines){if(L.big){c.font=`800 ${Math.round(bigBase)}px ${ST_FONT}`;const nw=Math.max(1,c.measureText(L.ws[0].txt).width);
+   if(stack){const tgt=L.role==='giant'?.88:L.role==='key'?(giant<0?.8:.64):.5;L.fs=Math.min(S*.4,bigBase*w*tgt/nw)}else L.fs=bigBase*Math.min(1,w*.86/nw)}else L.fs=fs;
   c.font=L.big?`800 ${Math.round(L.fs)}px ${ST_FONT}`:`300 ${Math.round(L.fs)}px ${ST_FONT}`;L.font=c.font;L.sp=c.measureText(' ').width*(L.big?1:1.1);L.wd=L.ws.map(k=>c.measureText(k.txt).width);L.tw=L.wd.reduce((s2,v)=>s2+v,0)+L.sp*(L.ws.length-1);
   // how far the letters of this line really reach above and below the baseline
   const m=c.measureText(L.ws.map(k=>k.txt).join(' '));L.asc=Number.isFinite(m.actualBoundingBoxAscent)&&m.actualBoundingBoxAscent>0?m.actualBoundingBoxAscent:L.fs*.74;L.desc=Number.isFinite(m.actualBoundingBoxDescent)?Math.max(0,m.actualBoundingBoxDescent):L.fs*.2}
  c.restore();
  // a lone short word after the big one sits flush right ("show / up"); everything else is flush left
  const bw=Math.max(...lines.map(L=>L.tw)),n=lines.length;lines.forEach((L,li)=>{L.x=li===n-1&&li>0&&!L.big&&L.ws.length===1&&lines[li-1].big?bw-L.tw:0});
- const gap=S*.012;let y=0;lines.forEach((L,li)=>{y+=(li?gap:0)+L.asc;L.base=y;y+=L.desc});const total=y;
- const fit=Math.min(1,w*.9/Math.max(1,bw),h*.34/Math.max(1,total));// never wider than the frame, never taller than a third of it
- const m={W,a,b2,neg,num:num(W[a][0]),col,S,lines,bw,total,fit};stMeasCache.set(x,{k:key0,m});return m}
+ // a stack is set tight, the lines nearly touching; in a stack every line is centred
+ if(stack)lines.forEach(L=>{L.x=(bw-L.tw)/2});
+ const gap=stack?S*.004:S*.012;let y=0;lines.forEach((L,li)=>{y+=(li?gap:0)+L.asc;L.base=y;y+=L.desc});const total=y;
+ const fit=Math.min(1,w*.92/Math.max(1,bw),h*(stack?.44:.34)/Math.max(1,total));// never wider than the frame, never taller than a third of it (a stack a little more)
+ const m={W,a,b2,neg,num:num(W[a][0]),col,S,lines,bw,total,fit,stack};const cm=stMeasCache.get(x)||{};cm[kk]=m;stMeasCache.set(x,cm);return m}
 const stOverlap=(r,q)=>Math.max(0,Math.min(r.x+r.w,q.x+q.w)-Math.max(r.x,q.x))*Math.max(0,Math.min(r.y+r.h,q.y+q.h)-Math.max(r.y,q.y));
 // where the cards sit (matching how they are drawn), with a little breathing room
 function streetObstacles(info,a,b,withText=true){const {w,h}=info,S=Math.min(w,h),pad=S*.03,out=[];
@@ -527,12 +537,16 @@ function streetTrack(c,e,info){const t=info.time,settle=!info.playing&&!info.exp
   let ent=stPlaceCache.get(x);if(!ent){ent={};stPlaceCache.set(x,ent)}let pl=ent[mode];
   // a phrase already up stays where it is: when another leaves, or the head moves a little (the tracking follows it), unless something now sits in its way
   if(pl&&pl.k!==ck&&pl.base===base&&pl.p&&(hk==null||pl.hk==null||Math.abs(hk-pl.hk)<=2)&&taken.every(r=>stOverlap(pl.p.r,r)<=1)&&(obsNow||(obsNow=streetObstacles(info,t,t+.01))).every(r=>stOverlap(pl.p.r,r)<=1))pl.k=ck;
-  if(!pl||pl.k!==ck){const p2=streetPlace(e,x,m,x.slot,info,taken);pl={k:ck,base,hk,p:p2,hy:info.headY??null};ent[mode]=pl}
+  if(!pl||pl.k!==ck){let p2=streetPlace(e,x,m,x.slot,info,taken),m2=m;
+   // a power stack that finds no clean spot (smaller included) gives way to the compact layout for this phrase
+   if(m.stack&&p2&&p2.o>0){const mf=streetMeasure(c,e,x,info,true),pf=mf&&streetPlace(e,x,mf,x.slot,info,taken);if(pf&&(pf.o===0||pf.o<p2.o)){p2=pf;m2=mf}}
+   pl={k:ck,base,hk,p:p2,m:m2,hy:info.headY??null};ent[mode]=pl}
+  const mm=pl.m||m;
   let p=pl.p;if(!p)continue;
   // no clear place left: the newest phrase wins and whatever it would land on gives way
   if(p.o>0&&placed.length){const keep=[];for(const q of placed)if(stOverlap(q.p.r,p.r)<=1)keep.push(q);if(keep.length<placed.length){placed.length=0;placed.push(...keep);taken.length=0;taken.push(...keep.map(q=>q.p.r));
-    const p2=streetPlace(e,x,m,x.slot,info,taken);pl={k:`${base}:${hk}:${taken.map(r=>Math.round(r.y)).join(',')}`,p:p2,base,hk,hy:info.headY??null};ent[mode]=pl;p=p2;if(!p)continue}}
-  taken.push(p.r);placed.push({x,m,p,hy:pl.hy})}
+    const p2=streetPlace(e,x,mm,x.slot,info,taken);pl={k:`${base}:${hk}:${taken.map(r=>Math.round(r.y)).join(',')}`,p:p2,m:mm,base,hk,hy:info.headY??null};ent[mode]=pl;p=p2;if(!p)continue}}
+  taken.push(p.r);placed.push({x,m:mm,p,hy:pl.hy})}
  /* tracked to the speaker: the words move with the person across the frame (and the tucked phrase rides with the head up and down),
     smoothly, as far as they can without touching a card, burnt-in text or the other phrase */
  if(info.headX!=null&&placed.length){const {w,h}=info,obsNow=streetObstacles(info,t,t+.01),done=[];
@@ -602,7 +616,7 @@ function streetBlock(c,e,x,m,p,info){const {w,h}=info,t=info.time,settle=!info.p
  const ox=p.x+drift+slide+(smear?outK*outK*w*.3:0),oy=p.y+(smear?outK*outK*h*.06:0);
  /* nowhere clear to go (a screen recording full of text): the words get a frosted plate, the footage behind them blurred and
     darkened, sized to the words already up, so they read cleanly instead of tangling with the text underneath */
- if(p.ov>S*S*.002&&info.src&&info.geom){const vb=[];for(const L of lines){let xx=L.x;L.ws.forEach((k,j)=>{if(fresh||settle||t>=k.x[1]-.06)vb.push({x:xx,y:L.base-L.asc,r:xx+L.wd[j],b:L.base+L.desc});xx+=L.wd[j]+L.sp})}
+ if(p.ov>Math.max(S*S*.002,(p.r?.w||0)*(p.r?.h||0)*.08)&&info.src&&info.geom){const vb=[];for(const L of lines){let xx=L.x;L.ws.forEach((k,j)=>{if(fresh||settle||t>=k.x[1]-.06)vb.push({x:xx,y:L.base-L.asc,r:xx+L.wd[j],b:L.base+L.desc});xx+=L.wd[j]+L.sp})}
   if(vb.length){const G=grow*(1-outK*.12),X=bx=>ox+bw*p.sc/2+(bx-bw/2)*G,Y=by=>oy+by*G,pad=S*.028;
   const rx=X(Math.min(...vb.map(q=>q.x)))-pad,rr=X(Math.max(...vb.map(q=>q.r)))+pad,ry=Y(Math.min(...vb.map(q=>q.y)))-pad*.7,rb=Y(Math.max(...vb.map(q=>q.b)))+pad*.7;
   const fa=(settle?1:clamp((t-(g.start-(x.lead||0)))/.18))*(1-outK),g2=info.geom,rw=rr-rx,rh=rb-ry;
@@ -619,7 +633,7 @@ function streetBlock(c,e,x,m,p,info){const {w,h}=info,t=info.time,settle=!info.p
  lines.forEach(L=>{const base=L.base;c.font=L.font;let xx=L.x;
   L.ws.forEach((k,j)=>{const said=settle||t>=k.x[1]-.06,rk=settle?1:clamp((t-k.x[1]+.06)/wD);
    const vis=fresh?1:rk;if(vis<=0){xx+=L.wd[j]+L.sp;return}
-   const rise=fresh?0:(1-easeOut(rk))*L.fs*.45,isKey=k.i===a,fill=!said?'rgba(228,228,228,.55)':isKey?col:k.i===b2?'rgba(240,240,240,.82)':'#ffffff';
+   const rise=fresh?0:(1-easeOut(rk))*L.fs*.45,isKey=k.i===a,fill=!said?'rgba(228,228,228,.55)':isKey?col:k.role==='giant'?'rgba(229,227,223,.95)':k.i===b2?'rgba(240,240,240,.82)':'#ffffff';
    const pk=isKey&&!settle?clamp((t-k.x[1]+.04)/.2):1,punch=isKey&&pk<1&&pk>0?1+.07*Math.sin(pk*Math.PI):1;
    // as the key word is said a light band sweeps across it
    const shine=isKey&&said&&!settle?clamp((t-k.x[1]+.02)/.38):1;let fillK=fill;if(shine<1){const gw=L.wd[j],gr=c.createLinearGradient(0,-L.fs*.7,gw,0),bp=-.12+1.24*shine;gr.addColorStop(0,fill);gr.addColorStop(clamp(bp-.06),fill);gr.addColorStop(clamp(bp),'#fffde8');gr.addColorStop(clamp(bp+.06),fill);gr.addColorStop(1,fill);fillK=gr}
@@ -633,6 +647,10 @@ function streetBlock(c,e,x,m,p,info){const {w,h}=info,t=info.time,settle=!info.p
  if(m.num){const kb=boxes.find(q=>q.i===a);const mk=settle?1:clamp((t-W[a][1]-.08)/.4);if(kb&&mk>0){const cx2=kb.x+kb.w/2,cy2=kb.y+kb.h/2,rx=kb.w*.62+S*.02,ry=kb.h*.72+S*.01,a0=-2.5,span=Math.PI*2*1.12*easeOut(mk);
    c.save();c.strokeStyle=ST_RED;c.lineWidth=Math.max(2,S*.012);c.lineCap='round';c.shadowColor='rgba(0,0,0,.25)';c.shadowBlur=S*.008;c.beginPath();for(let q=0;q<=48;q++){const an=a0+span*q/48,wob=1+.04*Math.sin(an*3+1)+.05*q/48;const px2=cx2+Math.cos(an)*rx*wob,py2=cy2+Math.sin(an)*ry*wob-q/48*ry*.12;q?c.lineTo(px2,py2):c.moveTo(px2,py2)}c.stroke();c.restore()}}
  if(e.doodles!==false)stDoodles(c,e,x,m,boxes,info,settle);
+ // the sounds of the words: a swish as a sentence slides in, a punch as the key word lands, a marker or bells with the doodles, a slash for the strike
+ if(SFX.win&&!settle){const id=(e.id||'cap')+':'+g.start.toFixed(2);if(fresh)sfxAt(info,g.start-(x.lead||0),'swish',.55,{dir:1},id+'in');
+  if(a>=0&&W[a])sfxAt(info,W[a][1],'hit',x.slot===0?.85:.6,null,id+'k');if(neg>=0&&W[neg])sfxAt(info,W[neg][1],'slash',.7,null,id+'n');if(m.num&&W[a])sfxAt(info,W[a][1]+.08,'scribble',.55,{dur:.35},id+'r');
+  const dd=e.doodles!==false?x.doodle:null;if(dd&&W[dd.i])sfxAt(info,W[dd.i][1]+.04,dd.k==='spark'?'twinkle':'scribble',dd.k==='spark'?.6:.55,{dur:dd.k==='house'?.42:.3},id+'d')}
  if(neg>=0){const sk=settle?1:clamp((t-W[neg][1])/.3);const tgt=boxes.filter(q=>q.i===a||(q.i>=neg&&q.i<=a)||(q.i<=neg&&q.i>=a));if(sk>0&&tgt.length){
    const x1=Math.min(...tgt.map(q=>q.x))-S*.01,y1=Math.min(...tgt.map(q=>q.y)),x2=Math.max(...tgt.map(q=>q.x+q.w))+S*.01,y2=Math.max(...tgt.map(q=>q.y+q.h));
    c.save();c.shadowColor='rgba(0,0,0,.3)';c.shadowBlur=S*.01;c.strokeStyle=ST_RED;c.lineCap='round';c.lineWidth=Math.max(2,S*.011);
@@ -1764,7 +1782,69 @@ function depthMode(e,head,info){const key=`${templateRevision}:${e.id}:${String(
  const upper=head.rows&&head.y-y0>2?bandCover(head.rows,y0,head.y-1,h):0;
  const m=above>=.45&&upper<=.22?'behind':'front';modeCache.set(key,m);if(modeCache.size>200)modeCache.delete(modeCache.keys().next().value);return m}
 /** Under-layer: backdrop, elements behind the subject, the subject cutout, then front elements. Called before user text layers. */
-function drawUnder(c,info){if(!info.exporting)sceneHits=[];
+/* ---------- Sound design: every move of the theme gets its own sound, made right here with Web Audio (no audio files).
+   Cues come from the theme's own timing (scenes, caption entrances, key words, doodles) and are scheduled a beat ahead so
+   they land on the frame. While exporting they go into the same audio the recording captures. ---------- */
+const SFX={ctx:null,own:false,ext:null,out:null,noise:null,win:null,prev:null,fired:new Set(),vol:0};
+function sfxAttach(ctx,dest){if(!ctx)return;if(SFX.ctx&&SFX.ctx!==ctx){try{SFX.master.disconnect()}catch{}if(SFX.own)try{SFX.ctx.close()}catch{}SFX.ctx=null}SFX.ext={ctx,dest};sfxEnsure()}
+function sfxEnsure(){if(SFX.ctx)return SFX.ctx;let ctx=SFX.ext?.ctx;SFX.own=!ctx;if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;try{ctx=new AC()}catch{return null}}
+ SFX.ctx=ctx;const comp=ctx.createDynamicsCompressor();comp.threshold.value=-16;comp.knee.value=8;comp.ratio.value=5;comp.attack.value=.002;comp.release.value=.18;const g=ctx.createGain();g.gain.value=.9;comp.connect(g);g.connect(ctx.destination);if(SFX.ext?.dest)g.connect(SFX.ext.dest);SFX.out=comp;SFX.master=g;
+ const n=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),d=n.getChannelData(0);let b=0;for(let i=0;i<d.length;i++){const wv=Math.random()*2-1;b=.97*b+.03*wv;d[i]=wv*.7+b*2.2}SFX.noise=n;return ctx}
+const sfxEnv=(ctx,t,a,peak,dec)=>{const g=ctx.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,peak),t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+dec);return g};
+const sfxNoise=(ctx,t,dur)=>{const n=ctx.createBufferSource();n.buffer=SFX.noise;n.loop=true;n.start(t,Math.random()*.6);n.stop(t+dur+.08);return n};
+const sfxOsc=(ctx,type,f0,f1,t,dur)=>{const o=ctx.createOscillator();o.type=type;o.frequency.setValueAtTime(f0,t);if(f1!==f0)o.frequency.exponentialRampToValueAtTime(f1,t+dur);o.start(t);o.stop(t+dur+.08);return o};
+const sfxFilt=(ctx,type,f,q=1)=>{const b=ctx.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;return b};
+const sfxPan=(ctx,v)=>{if(!ctx.createStereoPanner)return ctx.createGain();const p=ctx.createStereoPanner();p.pan.value=v;return p};
+const chain=(...n)=>{for(let i=0;i<n.length-1;i++)n[i].connect(n[i+1]);return n.at(-1)};
+const SOUNDS={
+ // air rushing past, panned across with the move
+ whoosh(ctx,t,v,o={}){const d=o.dur||.42,bp=sfxFilt(ctx,'bandpass',260,1.1);bp.frequency.setValueAtTime(240,t);bp.frequency.exponentialRampToValueAtTime(3400,t+d*.55);bp.frequency.exponentialRampToValueAtTime(650,t+d);
+  const g=ctx.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.85*v,t+d*.52);g.gain.exponentialRampToValueAtTime(.0001,t+d);const p=sfxPan(ctx,0);if(p.pan){const L=o.dir<0?.75:-.75;p.pan.setValueAtTime(L,t);p.pan.linearRampToValueAtTime(-L,t+d)}
+  chain(sfxNoise(ctx,t,d),bp,g,p,SFX.out);chain(sfxOsc(ctx,'sine',180,70,t+d*.35,d*.6),sfxEnv(ctx,t+d*.35,.02,.22*v,d*.55),SFX.out)},
+ // a light swish as words slide in
+ swish(ctx,t,v,o={}){const d=o.dur||.2,hp=sfxFilt(ctx,'bandpass',1800,.8);hp.frequency.setValueAtTime(900,t);hp.frequency.exponentialRampToValueAtTime(5200,t+d);const p=sfxPan(ctx,o.dir<0?.4:-.4);if(p.pan)p.pan.linearRampToValueAtTime(o.dir<0?-.3:.3,t+d);chain(sfxNoise(ctx,t,d),hp,sfxEnv(ctx,t,d*.45,.32*v,d*.55),p,SFX.out)},
+ // the key word lands: a deep punch, a body and a crisp click on top
+ hit(ctx,t,v){chain(sfxOsc(ctx,'sine',165,44,t,.28),sfxEnv(ctx,t,.004,.95*v,.34),SFX.out);chain(sfxOsc(ctx,'triangle',240,120,t,.1),sfxEnv(ctx,t,.003,.22*v,.12),SFX.out);
+  chain(sfxNoise(ctx,t,.06),sfxFilt(ctx,'highpass',2600,.7),sfxEnv(ctx,t,.001,.38*v,.045),SFX.out);chain(sfxNoise(ctx,t,.25),sfxFilt(ctx,'lowpass',700,.7),sfxEnv(ctx,t,.006,.18*v,.22),SFX.out)},
+ // a punch-in: a low whoomp
+ boom(ctx,t,v){chain(sfxOsc(ctx,'sine',96,30,t,.75),sfxEnv(ctx,t,.012,.85*v,.75),SFX.out);chain(sfxNoise(ctx,t,.6),sfxFilt(ctx,'lowpass',320,.8),sfxEnv(ctx,t,.03,.34*v,.55),SFX.out)},
+ // something pops onto the screen
+ pop(ctx,t,v){chain(sfxOsc(ctx,'sine',380,1250,t,.07),sfxEnv(ctx,t,.003,.5*v,.12),SFX.out);chain(sfxOsc(ctx,'triangle',900,2100,t,.05),sfxEnv(ctx,t,.002,.13*v,.07),SFX.out)},
+ // sparkles: three little bells
+ twinkle(ctx,t,v){[2637,3520,4186,5274].forEach((f,i)=>{const tt=t+i*.05;chain(sfxOsc(ctx,'sine',f,f,tt,.4),sfxEnv(ctx,tt,.003,.1*v*(1-i*.15),.36),sfxPan(ctx,(i%2?.35:-.35)),SFX.out)})},
+ // a marker drawing: quick scratchy strokes
+ scribble(ctx,t,v,o={}){const d=o.dur||.4,n=7;for(let i=0;i<n;i++){const tt=t+i*d/n,f=1500+Math.random()*1700;chain(sfxNoise(ctx,tt,.06),sfxFilt(ctx,'bandpass',f,2.8),sfxEnv(ctx,tt,.006,.3*v*(.7+Math.random()*.3),.04),SFX.out)}},
+ // a red strike-through slashes across
+ slash(ctx,t,v){const bp=sfxFilt(ctx,'bandpass',900,1.6);bp.frequency.setValueAtTime(900,t);bp.frequency.exponentialRampToValueAtTime(5200,t+.16);chain(sfxNoise(ctx,t,.18),bp,sfxEnv(ctx,t,.004,1.4*v,.16),SFX.out)},
+ // an original two-bar phone chime
+ ring(ctx,t,v){[[1318.5,0],[1568,.08],[1975.5,.16],[1568,.3],[1975.5,.38]].forEach(([f,dt])=>{const tt=t+dt;chain(sfxOsc(ctx,'triangle',f,f,tt,.2),sfxEnv(ctx,tt,.004,.24*v,.18),SFX.out);chain(sfxOsc(ctx,'sine',f*2,f*2,tt,.12),sfxEnv(ctx,tt,.003,.05*v,.1),SFX.out)})},
+ // a finger taps the screen
+ tap(ctx,t,v){chain(sfxNoise(ctx,t,.03),sfxFilt(ctx,'bandpass',3400,1.4),sfxEnv(ctx,t,.001,.5*v,.022),SFX.out);chain(sfxOsc(ctx,'sine',1900,850,t,.045),sfxEnv(ctx,t,.001,.22*v,.05),SFX.out)},
+ // a counter ticking
+ tick(ctx,t,v){chain(sfxOsc(ctx,'square',3100,2900,t,.012),sfxFilt(ctx,'highpass',1800,.7),sfxEnv(ctx,t,.0008,.07*v,.014),SFX.out)},
+ // a light shimmer (rim light)
+ shimmer(ctx,t,v){chain(sfxNoise(ctx,t,.7),sfxFilt(ctx,'highpass',5200,.7),sfxEnv(ctx,t,.22,.16*v,.45),SFX.out);SOUNDS.twinkle(ctx,t+.08,v*.6)}};
+function sfxPlay(name,delay,v,o){const ctx=sfxEnsure();if(!ctx||!SOUNDS[name]||v<=.001)return;if(ctx.state==='suspended')ctx.resume().catch(()=>{});try{SOUNDS[name](ctx,ctx.currentTime+.012+Math.max(0,delay),Math.min(1.5,v),o)}catch(err){console.warn('sfx',name,err)}}
+const SFX_AHEAD=.06;
+// once per drawn frame of the real timeline: which stretch of time the sounds may fire in now
+function sfxTick(info){if(!info.src)return;// thumbnails and previews (no footage) never make a sound, nor disturb the timing
+ const s=+info.template?.style?.sfx||0;if(!s||!(info.playing||info.exporting)){SFX.prev=null;SFX.win=null;return}
+ const t=info.time;if(SFX.prev!=null&&t===SFX.prev&&SFX.win)return;if(SFX.prev==null||t<SFX.prev||t-SFX.prev>.35){SFX.prev=t;SFX.win=null;SFX.fired.clear();return}
+ // from the last frame (so a cue raised as the words first appear is never missed) to a beat ahead of this one; each cue sounds once
+ SFX.win={a:SFX.prev-.001,b:t+SFX_AHEAD,t};SFX.prev=t;SFX.vol=s;
+ const at=(t0,name,v,o,id)=>sfxAt(info,t0,name,v,o,id);
+ for(const e of info.template.elements){if(e.off||e.type!=='scene'||!STREET_SCENES.has(e.kind)&&e.kind!=='gzoom')continue;const S0=e.start,D=e.duration,id=e.id||e.kind+S0;if(S0>t+2||S0+D<t-.5)continue;
+  if(e.kind==='swhip')at(S0,'whoosh',1,{dir:e.dir==='left'?-1:1,dur:.45},id);
+  else if(e.kind==='gzoom')at(S0,'boom',.75,null,id);
+  else if(e.kind==='sicon'){at(S0+.02,'pop',.9,null,id);at(S0+.14,'twinkle',.5,null,id+'t')}
+  else if(e.kind==='sreel'){at(S0,'whoosh',.55,{dur:.6,dir:-1},id);at(S0+.3,'pop',.35,null,id+'p')}
+  else if(e.kind==='sghost'){at(S0,'boom',.55,null,id);for(let k=0;k<11;k++)at(S0+.05+k*.062,'tick',.6,null,id+'k'+k)}
+  else if(e.kind==='slist'){at(S0,'swish',.8,{dur:.3},id);for(let k=0,tt=S0+.32;tt<S0+D-.4&&k<40;k++,tt+=.11)at(tt,'tick',.35,null,id+'k'+k);at(S0+.8,'pop',.55,null,id+'a');at(S0+1.45,'pop',.5,null,id+'b')}
+  else if(e.kind==='scall'){const tapT=Math.min(1.05,D*.55);at(S0+.02,'pop',.45,null,id);for(let k=0,tt=S0+.14;tt<S0+tapT-.2&&k<4;k++,tt+=.62)at(tt,'ring',.85,null,id+'r'+k);at(S0+tapT,'tap',.9,null,id+'tap');at(S0+tapT+.06,'pop',.35,null,id+'on')}
+  else if(e.kind==='srim')at(S0,'shimmer',.7,null,id)}}
+function sfxAt(info,t0,name,v,o,id){const W=SFX.win;if(!W||!info.src||info.time!==W.t||!(t0>W.a&&t0<=W.b))return;const key=`${id}@${t0.toFixed(3)}:${name}`;if(SFX.fired.has(key))return;SFX.fired.add(key);if(SFX.fired.size>600)SFX.fired.clear();
+ sfxPlay(name,t0-info.time,v*SFX.vol*1.6,o)}
+function drawUnder(c,info){if(!info.exporting)sceneHits=[];sfxTick(info);
  const t=info.template;if(!t)return;const s=t.style,{w,h}=info,els=active(t,info);
  const needsDepth=t.needsSubject||els.some(e=>e.behind);
  // a theme with a hero word: warm up the person cutout before its moment so the word is behind them from the first frame
@@ -1881,7 +1961,7 @@ function activeMarkup(t){const types=Catalog.ELEMENT_TYPES;const s=t.style;const
  const FONT_SAMPLE={serif:'Aa',sans:'Aa',condensed:'AA',script:'Aa',mono:'Aa'};
  const look=`<div class="tpl-swatches">${[['accent','Accent'],['ink','Text'],['washA','Backdrop']].map(([k,l])=>`<label class="tpl-swatch" title="${l} colour"><span class="tpl-swatch-dot" style="--c:${s[k]}"><input type="color" value="${s[k]}" data-tpl-style="${k}" aria-label="${l} colour"></span><span>${l}</span></label>`).join('')}</div>
   <div class="tpl-fonts" role="radiogroup" aria-label="Font">${Catalog.FONTS.map(f=>`<button type="button" role="radio" aria-checked="${f===curFont}" data-tpl-action="font" data-value="${f}" title="${f[0].toUpperCase()+f.slice(1)}"><span style="font-family:${esc(FONT_STACK[f])};font-weight:${FONT_WEIGHT[f]}${f==='script'?';font-style:italic':''}">${FONT_SAMPLE[f]}</span><small>${f==='condensed'?'Bold':f[0].toUpperCase()+f.slice(1)}</small></button>`).join('')}</div>`;
- const fx=`<div class="tpl-ranges">${[['backdrop','Backdrop',100],['wash','Colour wash',100],['vignette','Vignette',100],['grain','Grain',100],['glow','Glow',100],['leak','Light leak',100],['letterbox','Letterbox',20]].map(([k,l,max])=>`<label class="tpl-range"><span>${l}</span><input type="range" min="0" max="${max}" value="${Math.round(s[k]*100)}" data-tpl-style="${k}" style="--fill:${(Math.round(s[k]*100)/max*100).toFixed(1)}%"><output>${Math.round(s[k]*100)}</output></label>`).join('')}</div>
+ const fx=`<div class="tpl-ranges">${[['backdrop','Backdrop',100],['wash','Colour wash',100],['vignette','Vignette',100],['grain','Grain',100],['glow','Glow',100],['leak','Light leak',100],['letterbox','Letterbox',20],...(s.sfx!=null&&(t.theme?.id==='street-bold'||s.sfx>0)?[['sfx','Sound effects',100]]:[])].map(([k,l,max])=>`<label class="tpl-range"><span>${l}</span><input type="range" min="0" max="${max}" value="${Math.round(s[k]*100)}" data-tpl-style="${k}" style="--fill:${(Math.round(s[k]*100)/max*100).toFixed(1)}%"><output>${Math.round(s[k]*100)}</output></label>`).join('')}</div>
   <div class="tpl-toggles"><label class="tpl-pill-check"><input type="checkbox" data-tpl-style="flicker" ${s.flicker?'checked':''}><span>Candle flicker</span></label><label class="tpl-pill-check"><input type="checkbox" data-tpl-style="scanlines" ${s.scanlines?'checked':''}><span>Scanlines</span></label></div>`;
  const els=`<ol class="tpl-els">${t.elements.map((e,i)=>elementMarkup(e,i)).join('')}</ol>
   ${t.elements.some(e=>e.type==='captions')?'':`<label class="tpl-add"><span>${ico('plus')} Add captions</span><select data-tpl-action="add-element" aria-label="Add element"><option value="">Choose…</option>${types.filter(x=>x!=='scene').map(x=>`<option value="${x}">${x.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase())}</option>`).join('')}</select></label>`}`;
@@ -1909,7 +1989,7 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
   <label>Position<select data-tpl-el="position" data-index="${i}">${Catalog.POSITIONS.map(p=>`<option ${p===e.position?'selected':''}>${p}</option>`).join('')}</select></label>
   ${['captions','headline','phoneCard','dateStamp'].includes(e.type)?`<label>Style<select data-tpl-el="variant" data-index="${i}">${Catalog.VARIANTS.map(p=>`<option value="${p}" ${p===e.variant?'selected':''}>${VARIANT_LABEL[p]||p}</option>`).join('')}</select></label>`:''}</div>
   ${BEHIND_OK.has(e.type)||e.type==='captions'&&e.design==='street'?`<label class="tpl-check"><input type="checkbox" ${e.behind?'checked':''} data-tpl-el="behind" data-index="${i}"> Place behind the person</label>`:''}
-  ${e.type==='captions'&&e.design==='street'?`<label class="tpl-check"><input type="checkbox" ${e.doodles!==false?'checked':''} data-tpl-el="doodles" data-index="${i}"> Hand-drawn doodles and key-word impact burst</label><label class="tpl-check"><input type="checkbox" ${e.texture!==false?'checked':''} data-tpl-el="texture" data-index="${i}"> Brushed texture on the key word</label>`:''}
+  ${e.type==='captions'&&e.design==='street'?`<label class="tpl-check"><input type="checkbox" ${e.doodles!==false?'checked':''} data-tpl-el="doodles" data-index="${i}"> Hand-drawn doodles and key-word impact burst</label><label class="tpl-check"><input type="checkbox" ${e.texture!==false?'checked':''} data-tpl-el="texture" data-index="${i}"> Brushed texture on the key word</label><label class="tpl-check"><input type="checkbox" ${e.stack!==false?'checked':''} data-tpl-el="stack" data-index="${i}"> Power stack (big words stacked, growing to a giant last word)</label>`:''}
   <div class="tpl-el-actions"><button type="button" data-tpl-action="seek-element" data-index="${i}">${ico('play')} Preview</button><button type="button" data-tpl-action="delete-element" data-index="${i}">${ico('trash-2')} Remove</button></div>
  </div>`:''}</li>`}
 /* Street Bold editors: the call card's caller, status line and photo; the followers list's handle and starting count; the
@@ -2288,10 +2368,10 @@ if(el.type==='color')el.parentElement?.style.setProperty('--c',el.value);
  if(el.type==='range')el.style.setProperty('--fill',`${((el.value-el.min)/(el.max-el.min)*100).toFixed(1)}%`);
  if(el.matches('[data-tpl-action="toggle-claude"]')){ui.claudeOn=el.checked;return}
  if(el.matches('[data-tpl-action="add-element"]')){const type=el.value;if(!type)return;const ctx=timelineCtx(),now=E().template.playhead();editTemplate(t=>{const d=Math.min(4,Math.max(.5,ctx.duration-now));const base={type,start:Math.max(0,Math.min(now,ctx.duration-.5)),duration:type==='captions'||type==='streaks'?ctx.duration-now:d,text:{headline:'Your headline',keyword:'',glassCard:'A thought worth keeping',phoneCard:'Type something',lowerThird:'Your name',cta:'Learn more',badge:'+',quote:'Say the important thing.',counter:'',dateStamp:''}[type]||'',sub:'',items:type==='steps'?['Start','Build','Ship']:type==='chips'?['Idea','Draft']:type==='keyword'?['BOLD','LOUD']:[],emphasis:[],value:type==='counter'?10:0,behind:false,position:'center',variant:type==='captions'?'box':'minimal'};if(type==='keyword'||type==='flash')base.beats=Catalog.beatsIn({beats:[]},base.start,base.start+base.duration,.6);if(type==='captions')base.text=ctx.script?.slice(0,160)||'Your words appear here as captions';base.id=`tpl_${Date.now().toString(36)}`;t.elements.push(base);ui.selected=base.id},{label:`Add ${type}`,final:true});rerender();return}
- const sk=el.dataset.tplStyle;if(sk){editTemplate(t=>{let v;if(el.type==='checkbox')v=el.checked;else if(el.type==='range')v=Number(el.value)/100;else v=el.value;t.style[sk]=v;if(sk==='washA'){const n=parseInt(v.slice(1),16),f=x=>Math.round(x*.3).toString(16).padStart(2,'0');t.style.washB=`#${f(n>>16&255)}${f(n>>8&255)}${f(n&255)}`}},{label:'Template style',final});const out=el.parentElement?.querySelector('output');if(out)out.textContent=el.value;return}
+ const sk=el.dataset.tplStyle;if(sk){editTemplate(t=>{let v;if(el.type==='checkbox')v=el.checked;else if(el.type==='range')v=Number(el.value)/100;else v=el.value;t.style[sk]=v;if(sk==='washA'){const n=parseInt(v.slice(1),16),f=x=>Math.round(x*.3).toString(16).padStart(2,'0');t.style.washB=`#${f(n>>16&255)}${f(n>>8&255)}${f(n&255)}`}},{label:'Template style',final});const out=el.parentElement?.querySelector('output');if(out)out.textContent=el.value;if(sk==='sfx'&&final&&Number(el.value)>0)sfxPlay('hit',0,Number(el.value)/100*1.6);return}
  if(el.matches('[data-gc-upload]')){if(final&&el.files?.[0]){const f=el.files[0];el.value='';gcUpload(Number(el.dataset.index),Number(el.dataset.row),f)}return}
  const gk=el.dataset.gc;if(gk){const i=Number(el.dataset.index),r=Number(el.dataset.row);if(gk==='look'&&!final)return;editTemplate(t=>{const e=t.elements[i];if(!e)return;gcRows(e);if(gk==='title'){e.items[r]=el.value.trim()||e.items[r]}else if(gk==='word')e.thumbs[r]=el.value.trim();else if(gk==='tags')e.tags[r]=el.value.trim();else if(gk==='badge')e.badges[r]=el.value.trim();else if(gk==='look')e.looks[r]=Number(el.value);e.edited=true},{label:'Edit card row',final});return}
- const ek=el.dataset.tplEl;if(ek){const i=Number(el.dataset.index);editTemplate(t=>{const e=t.elements[i];if(!e)return;if(ek==='items'||ek==='emphasis')e[ek]=el.value.split(',').map(x=>x.trim()).filter(Boolean);else if(ek==='behind')e.behind=el.checked;else if(ek==='doodles'||ek==='texture'){if(el.checked)delete e[ek];else e[ek]=false}else if(ek==='show'){if(el.checked)delete e.off;else e.off=true}else if(['start','duration','value'].includes(ek)){const n=Number(el.value);if(Number.isFinite(n))e[ek]=n}else e[ek]=el.value;if(ek==='text'&&e.type==='keyword'&&!e.items.length)e.items=[el.value];if(e.type==='scene')e.edited=true},{label:'Edit template element',final});
+ const ek=el.dataset.tplEl;if(ek){const i=Number(el.dataset.index);editTemplate(t=>{const e=t.elements[i];if(!e)return;if(ek==='items'||ek==='emphasis')e[ek]=el.value.split(',').map(x=>x.trim()).filter(Boolean);else if(ek==='behind')e.behind=el.checked;else if(ek==='doodles'||ek==='texture'||ek==='stack'){if(el.checked)delete e[ek];else e[ek]=false}else if(ek==='show'){if(el.checked)delete e.off;else e.off=true}else if(['start','duration','value'].includes(ek)){const n=Number(el.value);if(Number.isFinite(n))e[ek]=n}else e[ek]=el.value;if(ek==='text'&&e.type==='keyword'&&!e.items.length)e.items=[el.value];if(e.type==='scene')e.edited=true},{label:'Edit template element',final});
   if(final&&['start','duration','position','variant','behind'].includes(ek))rerender();return}}
 function onOver(ev){if(ev.pointerType==='touch')return;const card=ev.target.closest?.('.tpl-card');if(card&&card!==hoverAnim?.card)startHover(card)}
 function onOut(ev){const card=ev.target.closest?.('.tpl-card');if(card&&!card.contains(ev.relatedTarget))stopHover()}
@@ -2362,7 +2442,7 @@ function mountSwatches(root){if(!root)return;SW.still=matchMedia('(prefers-reduc
  root.querySelectorAll('canvas.mt-cap[data-tpl]').forEach((cv,k)=>{if(SW.items.has(cv))return;const sp=swatchSpec(cv.dataset.tpl,cv.dataset.detail?'detail':!!cv.dataset.live);if(!sp)return;
   const it={cv,sp,state:SW.still?-1:0,visible:false,t0:performance.now()/1000-k*.37};SW.items.set(cv,it);SW.io.observe(cv);SW.ro.observe(cv);sizeSwatch(it)});
  if(!SW.timer&&SW.items.size)SW.timer=setInterval(tickSwatches,100)}
-window.ReplotreTemplates={streetLayout:()=>stLay,swapStyle,sceneTextAt,setEditing:x=>{sceneEditing=x||null},captionLines:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];t.elements.forEach((e,ei)=>{if(e.type!=='captions'||e.off||!e.words?.length)return;for(const g of captionGroups(e)){const i0=e.words.indexOf(g.words[0]);if(i0>=0)out.push({ei,i0,n:g.words.length,start:g.start,end:g.end,text:g.words.map(w=>w[0]).join(' ')})}});return out.sort((a,b)=>a.start-b.start)},
+window.ReplotreTemplates={streetLayout:()=>stLay,sfxAttach,sfxPreview:(n,v=1)=>sfxPlay(n,0,v),swapStyle,sceneTextAt,setEditing:x=>{sceneEditing=x||null},captionLines:()=>{const t=E()?.template?.get?.();if(!t)return [];const out=[];t.elements.forEach((e,ei)=>{if(e.type!=='captions'||e.off||!e.words?.length)return;for(const g of captionGroups(e)){const i0=e.words.indexOf(g.words[0]);if(i0>=0)out.push({ei,i0,n:g.words.length,start:g.start,end:g.end,text:g.words.map(w=>w[0]).join(' ')})}});return out.sort((a,b)=>a.start-b.start)},
  // theme scenes for the timeline's G1 row, and opening one of them in Properties
  sceneBlocks(){const t=E()?.template?.get?.();return (t?.elements||[]).map((e,i)=>({e,i})).filter(x=>x.e.type==='scene').map(({e,i})=>({i,id:e.id,kind:e.kind,label:SCENE_LABEL[e.kind]||'Scene',text:e.text||'',start:e.start,end:e.start+e.duration,off:!!e.off,edited:!!e.edited}))},
  selectElement(i){const e=E().template.get()?.elements[i];if(!e)return;ui.selected=e.id;ui.open.elements=true;rerender();window.dispatchEvent(new CustomEvent('replotre:edit-captions'))},

@@ -91,7 +91,7 @@ const TEMPLATES=[
  {id:'street-bold',name:'Street Bold',tag:'Theme',ratio:'9:16',desc:'A fast street-style reel: stacked heavy captions with one huge key word in lime or red that whips in with motion blur, red strike-throughs on what is not true, giant ghost numbers behind you, an incoming-call card, a black-and-white world with a strip of colour shots, a followers list, a 3D calendar icon on time words, whip-pan cuts and punch-ins, all placed from your words.',caption:'pill',design:'street',theme:'street-bold',
   thumb:{bg:'linear-gradient(175deg,#c9d3da 0%,#7d9a6a 55%,#3f5a2e 100%)',word:'KNOW',kicker:'street',font:'sans'},
   needsSubject:false,
-  style:{accent:'#e6e21a',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.12,grain:0.02,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
+  style:{accent:'#e6e21a',sfx:0.7,ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.12,grain:0.02,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
   grade:{brightness:101,contrast:108,saturation:108,warmth:4}},
  {id:'paper-archive',name:'Paper Archive',tag:'Theme',ratio:'9:16',desc:'A mixed-media collage reel: white label captions, your topic typed onto torn dark paper with a glowing halo, typewriter word strips, hand-drawn doodles and torn-paper transitions, each placed where your speech calls for it.',caption:'pill',design:'label',theme:'paper-archive',
   thumb:{bg:'linear-gradient(160deg,#2a2a2a,#0e0e0e)',word:'THE IDEA',kicker:'archive',font:'serif'},
@@ -489,7 +489,7 @@ function sanitizeStyle(s,base){s=s&&typeof s==='object'?s:{};base=base||TEMPLATE
  return {accent:hex(s.accent)?s.accent:base.accent,ink:hex(s.ink)?s.ink:base.ink,washA:hex(s.washA)?s.washA:base.washA,washB:hex(s.washB)?s.washB:base.washB,
   backdrop:num(s.backdrop,0,1,base.backdrop),wash:num(s.wash,0,1,base.wash),vignette:num(s.vignette,0,1,base.vignette),grain:num(s.grain,0,1,base.grain),glow:num(s.glow,0,1,base.glow),
   letterbox:num(s.letterbox,0,.2,base.letterbox),leak:num(s.leak,0,1,base.leak),flicker:typeof s.flicker==='boolean'?s.flicker:!!base.flicker,scanlines:typeof s.scanlines==='boolean'?s.scanlines:!!base.scanlines,
-  font:pick(s.font,FONTS,base.font),accentFont:pick(s.accentFont,FONTS,base.accentFont)}}
+  font:pick(s.font,FONTS,base.font),accentFont:pick(s.accentFont,FONTS,base.accentFont),...(s.sfx!=null||base.sfx!=null?{sfx:num(s.sfx,0,1,base.sfx??0)}:{})}}
 function sanitizeGrade(g,base){g=g&&typeof g==='object'?g:{};base=base||{brightness:100,contrast:100,saturation:100,warmth:0};
  return {brightness:Math.round(num(g.brightness,60,140,base.brightness)),contrast:Math.round(num(g.contrast,60,140,base.contrast)),saturation:Math.round(num(g.saturation,0,180,base.saturation)),warmth:Math.round(num(g.warmth,-60,60,base.warmth))}}
 const DESIGNS=['street','glow','label','pop','jump','slab','karaoke','sticker','tall','neon','single','marker','soft','type','cinema','clean','bubble','editorial'];
@@ -497,7 +497,7 @@ function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.i
  const start=num(e.start,0,limit,0),duration=num(e.duration,.3,Math.max(.3,limit-start||.3),3);
  const out={id:str(e.id,60)||`tpl_${i}_${e.type}`,type:e.type,start:round(start),duration:round(duration),text:str(e.text,160),sub:str(e.sub,90),
   items:Array.isArray(e.items)?e.items.slice(0,8).map(x=>str(x,e.kind==='gcards'?70:40)).filter(Boolean):[],emphasis:Array.isArray(e.emphasis)?e.emphasis.slice(0,16).map(x=>str(x,40).toLowerCase()).filter(Boolean):[],
-  value:num(e.value,-1e6,1e6,0),behind:e.behind===true,...(e.doodles===false?{doodles:false}:{}),...(e.texture===false?{texture:false}:{}),position:pick(e.position,POSITIONS,'center'),variant:pick(e.variant==='standard'?'pill':e.variant,VARIANTS,'pill')};
+  value:num(e.value,-1e6,1e6,0),behind:e.behind===true,...(e.doodles===false?{doodles:false}:{}),...(e.texture===false?{texture:false}:{}),...(e.stack===false?{stack:false}:{}),position:pick(e.position,POSITIONS,'center'),variant:pick(e.variant==='standard'?'pill':e.variant,VARIANTS,'pill')};
  if(typeof e.design==='string'&&DESIGNS.includes(e.design))out.design=e.design;
  if(Number.isFinite(e.y))out.y=round(Math.min(.94,Math.max(.06,e.y)));
  if(Number.isFinite(e.x))out.x=round(Math.min(.85,Math.max(.15,e.x)));
