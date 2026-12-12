@@ -416,6 +416,7 @@ function streetPlan(e){let p=stPlanCache.get(e);if(p)return p;const G=captionGro
  /* pacing from the speech itself: a phrase starts arriving a beat before its first word (when there is a gap) so it lands on the
     word, never after it; fast talk gets quicker entrances, reveals and exits; a short phrase with time to breathe is big, a long
     one said quickly is smaller so it reads at a glance */
+ p.forEach(x=>{x.last=!p.some(y=>y.sent===x.sent&&y.k>x.k)});
  p.forEach((x,i)=>{const w0=x.g.words[0],i0=all.indexOf(w0),prev=i0>0?all[i0-1]:null,gapB=prev?w0[1]-(prev[1]+prev[2]):1;
   x.lead=clamp(gapB*.5,0,.14);const before=p.find(y=>y!==x&&y.until===x.g.start);if(before&&x.lead>0)before.until=Math.max(before.g.start+.2,before.until-x.lead);
   const show=Math.max(.2,x.until-(x.g.start-x.lead)),speak=Math.max(.2,x.endT-x.g.start),chars=x.g.words.reduce((s2,q)=>s2+String(q[0]).length,0)+x.g.words.length-1,avgW=speak/x.g.words.length;
@@ -492,13 +493,15 @@ function stTextZones(info,a=info.time,b=info.time){const v=info.src,g=info.geom;
  if(zm){const hd=stHeadNow(info),z=Math.min(1.3,Math.max(1.04,+zm.value||1.14))*1.006,py=hd!=null?clamp(hd+info.h*.1,info.h*.2,info.h*.55):info.h*.36;for(const r of out){r.y=py+(r.y-py)*z;r.h*=z}}
  return out.filter(r=>r.y<info.h&&r.y+r.h>0)}
 function streetPlace(e,x,m,slot,info,taken){const {w,h}=info,top0=h*.035,bot=h*.86,gap=m.S*.03;
- const hd=info.headY??stHeadNow(info),LL=m.lines.at(-1),BL=m.lines.filter(L=>L.big).at(-1)||LL,lastH=Math.max(LL.asc+LL.desc,(BL.asc+BL.desc)*.75),obs=streetObstacles(info,x.g.start,x.until);
+ // the head: found this frame, else recently, else the last place it was seen (a talking head barely moves)
+ const hd=info.headY??stHeadNow(info)??stHead?.y??null,LL=m.lines.at(-1),BL=m.lines.filter(L=>L.big).at(-1)||LL,lastH=Math.max(LL.asc+LL.desc,(BL.asc+BL.desc)*.75),obs=streetObstacles(info,x.g.start,x.until);
  // the first phrase tucks behind the head: the head covers the lower part of its last line (about 40%, never more than 55%,
  // so it still reads); a phrase in front keeps off the face
- const tuck=slot===0&&hd!=null&&!Number.isFinite(e.y);
- const guard=sc=>tuck?[{x:w*.2,y:hd+lastH*sc*.65,w:w*.6,h:h*.4}]:hd!=null?[{x:w*.28,y:hd+h*.06,w:w*.44,h:h*.16}]:[];
+ // only while the speaker is really being cut out over the words (depth passes); otherwise the words would just cover the head
+ const tuck=slot===0&&hd!=null&&!Number.isFinite(e.y)&&e.behind&&info.headY!=null&&!!(info.behindPass||info.frontPass);
+ const guard=sc=>tuck?[{x:w*.2,y:hd+lastH*sc*.65,w:w*.6,h:h*.4}]:hd!=null?[{x:w*.26,y:hd-h*.012,w:w*.48,h:h*.23}]:[];// in front: off the whole head, hair included
  const rect=(y,sc)=>{const bw=m.bw*sc*1.05,bh=m.total*sc*1.05;return {x:clamp(w/2-bw/2,w*.04,Math.max(w*.04,w*.96-bw)),y,w:bw+w*.03,h:bh}};
- const prefFor=sc=>{let p0;if(slot===0){const fixed=Number.isFinite(e.y)?h*e.y-m.total*sc/2:null;p0=fixed??(hd!=null?hd+lastH*sc*.4-m.total*sc:h*.3-m.total*sc/2)}else p0=(hd!=null?clamp(hd+h*.3,h*.52,h*.78):h*.63)-m.total*sc/2;return clamp(p0,top0,bot-m.total*sc)};
+ const prefFor=sc=>{let p0;if(slot===0){const fixed=Number.isFinite(e.y)?h*e.y-m.total*sc/2:null;p0=fixed??(hd!=null?hd+lastH*sc*.4-m.total*sc:h*.2-m.total*sc/2)}else p0=(hd!=null?clamp(hd+h*.3,h*.52,h*.78):h*.63)-m.total*sc/2;return clamp(p0,top0,bot-m.total*sc)};
  // tucking behind the head matters more than size: that phrase may shrink further to keep its place
  for(const sc0 of tuck?[1,.88,.76,.66,.58]:[1,.88,.76]){const sc=sc0*m.fit,tot=m.total*sc*1.05,all=[...obs,...guard(sc),...taken],pref=prefFor(sc);
   const fits=r=>r.y>=top0-1&&r.y+r.h<=bot+1&&all.every(q=>stOverlap(r,q)<=1);
@@ -529,6 +532,49 @@ function streetTrack(c,e,info){const t=info.time,settle=!info.playing&&!info.exp
  if(info.src)stLay={t,w:info.w,h:info.h,pass:info.behindPass?'behind':info.frontPass?'front':'normal',rects:placed.map(q=>({...q.p.r,slot:q.x.slot,behind:!!q.p.behind})),obs:streetObstacles(info,t,t+.01),head:info.headY??stHeadNow(info)};
  for(const {x,m,p} of placed){// the top phrase goes behind the person, the chest one in front (when the person can be cut out)
   const front=!p.behind;if(front&&info.behindPass)continue;if(!front&&info.frontPass)continue;streetBlock(c,e,x,m,p,info)}}
+const stTexCache=new Map();let stTexScratch=null;
+const stHash=s2=>{let hh=2166136261;for(const ch of String(s2))hh=Math.imul(hh^ch.charCodeAt(0),16777619);return hh>>>0};
+const stRand=seed=>()=>{seed=(Math.imul(seed^(seed>>>15),2246822507)+0x9e3779b9)>>>0;return seed/4294967296};
+function stTexWord(c,txt,L,fill,shine){const tr=c.getTransform(),sx=clamp(Math.hypot(tr.a,tr.b),.4,3),key=`${txt}|${L.font}|${fill}|${Math.round(sx*8)}`,live=shine<1;
+ if(!live&&stTexCache.has(key))return stTexCache.get(key);
+ c.save();c.font=L.font;const wd=c.measureText(txt).width;c.restore();const pad=L.fs*.12,asc=L.asc*1.2+pad,desc=L.desc*1.3+pad,W2=Math.ceil((wd+pad*2)*sx),H2=Math.ceil((asc+desc)*sx);
+ const cv=live?(stTexScratch||(stTexScratch=document.createElement('canvas'))):document.createElement('canvas');cv.width=W2;cv.height=H2;const x=cv.getContext('2d');x.scale(sx,sx);x.font=L.font;x.textBaseline='alphabetic';
+ let f=fill;if(live){const gr=x.createLinearGradient(pad,asc-L.fs*.7,pad+wd,asc),bp=-.12+1.24*shine;gr.addColorStop(0,fill);gr.addColorStop(clamp(bp-.06),fill);gr.addColorStop(clamp(bp),'#fffde8');gr.addColorStop(clamp(bp+.06),fill);gr.addColorStop(1,fill);f=gr}
+ x.fillStyle=f;x.fillText(txt,pad,asc);x.globalCompositeOperation='source-atop';const R=stRand(stHash(txt)),bw=wd+pad*2,bh=asc+desc;
+ // dry-brush streaks across the letters, a soft light from the top, and fine grain
+ for(let q=0;q<22;q++){const cx=R()*bw,cy=R()*bh,rr=L.fs*(.12+R()*.32),dk=R()<.6,gr=x.createRadialGradient(cx,cy,0,cx,cy,rr);gr.addColorStop(0,dk?`rgba(0,0,0,${(.08+R()*.12).toFixed(3)})`:`rgba(255,255,255,${(.07+R()*.1).toFixed(3)})`);gr.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=gr;x.fillRect(cx-rr,cy-rr,rr*2,rr*2)}
+ x.lineCap='round';for(let q=0;q<12;q++){const xx=R()*bw,yy=R()*bh,ln=L.fs*(.2+R()*.6),an=-.5+R()*.35;x.strokeStyle=R()<.5?`rgba(0,0,0,${(.06+R()*.08).toFixed(3)})`:`rgba(255,255,255,${(.05+R()*.08).toFixed(3)})`;x.lineWidth=L.fs*(.02+R()*.05);x.beginPath();x.moveTo(xx,yy);x.quadraticCurveTo(xx+Math.cos(an)*ln*.5,yy+Math.sin(an)*ln*.5+L.fs*.04,xx+Math.cos(an)*ln,yy+Math.sin(an)*ln);x.stroke()}
+ const lg=x.createLinearGradient(0,0,0,bh);lg.addColorStop(0,'rgba(255,255,255,.16)');lg.addColorStop(.55,'rgba(255,255,255,0)');lg.addColorStop(1,'rgba(0,0,0,.14)');x.fillStyle=lg;x.fillRect(0,0,bw,bh);
+ for(let q=0;q<Math.round(bw*bh/(L.fs*L.fs)*90);q++){x.fillStyle=R()<.5?'rgba(0,0,0,.22)':'rgba(255,255,255,.18)';const r=L.fs*(.004+R()*.009);x.fillRect(R()*bw,R()*bh,r,r)}
+ const out={cv,x:-pad,y:-asc,w:bw,h:bh};if(!live){if(stTexCache.size>60)stTexCache.delete(stTexCache.keys().next().value);stTexCache.set(key,out)}return out}
+/* hand-drawn white line doodles that draw themselves on as the word is said: a house around home words, twinkling sparkles around
+   strong words, a hand-drawn underline under the word that closes some sentences */
+const ST_HOME=/^(home|homes|house|houses|housing|property|properties|listing|listings|apartment|apartments|condo|condos|villa|ghar|makaan|flat|flats)$/i;
+const ST_SPARK=/^(sell|sells|selling|sold|best|more|want|everything|free|new|win|wins|money|million|millions|billion|grow|growth|viral|top|first|love|amazing|huge|perfect|dream|dreams|success|rich|famous|thousands|hazaar|hazaaron|lakhs|crore|crores|followers|brand|brands|deals|paid|bigger|better|fast|faster|easy|secret|magic|results)$/i;
+function stDoodleKind(e,x,m){if(x.doodle!==undefined)return x.doodle;const {W,a,neg}=m,clean=i=>String(W[i]?.[0]||'').replace(/[^\p{L}\p{N}]/gu,'');let d=null;
+ const hi=W.findIndex((q,i)=>ST_HOME.test(clean(i)));
+ if(hi>=0)d={k:'house',i:hi};else if(m.num||neg>=0)d=null;else if(a>=0&&ST_SPARK.test(clean(a)))d={k:'spark',i:a};
+ else if(a>=0&&x.last&&x.sent%2===1&&clean(a).length>=4)d={k:'line',i:a};else if(a>=0&&x.fresh&&stHash(clean(a))%5===0)d={k:'spark',i:a};
+ x.doodle=d;return d}
+function stDoodles(c,e,x,m,boxes,info,settle){const d=stDoodleKind(e,x,m);if(!d)return;const kb=boxes.find(q=>q.i===d.i);if(!kb)return;const t=info.time,t0=m.W[d.i][1]+.04,S=m.S;
+ const k=settle?1:clamp((t-t0)/.42);if(k<=0)return;const ek=easeOut(k);
+ c.save();c.strokeStyle='#ffffff';c.fillStyle='#ffffff';c.lineCap='round';c.lineJoin='round';c.lineWidth=Math.max(1.5,S*.0075);c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=S*.008;
+ const poly=(pts,kk)=>{let L2=0;const seg=[];for(let q=1;q<pts.length;q++){const l=Math.hypot(pts[q][0]-pts[q-1][0],pts[q][1]-pts[q-1][1]);seg.push(l);L2+=l}let left=L2*kk;c.beginPath();c.moveTo(...pts[0]);
+  for(let q=1;q<pts.length&&left>0;q++){const l=seg[q-1],f=Math.min(1,left/l);c.lineTo(pts[q-1][0]+(pts[q][0]-pts[q-1][0])*f,pts[q-1][1]+(pts[q][1]-pts[q-1][1])*f);left-=l}c.stroke()};
+ if(d.k==='house'){// an outline house drawn over the end of the word, slightly crooked like a marker sketch
+  const hh=kb.h*1.35,hw=hh*.95,cx=kb.x+kb.w-hw*.32,by=kb.y+kb.h*1.12,lx=cx-hw/2,rx=cx+hw/2,wy=by-hh*.58,ay=by-hh*1.02;
+  c.translate(cx,by);c.rotate(-.035);c.translate(-cx,-by);
+  poly([[lx+hw*.04,by],[lx,wy],[cx,ay],[rx,wy+hh*.02],[rx-hw*.02,by],[lx+hw*.04,by+hh*.01]],ek);
+  if(k>.75)poly([[rx-hw*.3,wy-hh*.2],[rx-hw*.3,wy-hh*.36],[rx-hw*.17,wy-hh*.36],[rx-hw*.17,wy-hh*.1]],clamp((k-.75)/.25))}
+ else if(d.k==='line'){// a quick marker underline with a little flick at the end
+  const y0=kb.y+kb.h*1.06,x0=kb.x-kb.w*.03,x1=kb.x+kb.w*1.04,pts=[];for(let q=0;q<=24;q++){const f=q/24;pts.push([x0+(x1-x0)*f,y0+Math.sin(f*Math.PI)*kb.h*.06-f*kb.h*.05])}pts.push([x1-kb.w*.1,y0+kb.h*.04]);
+  c.strokeStyle=m.col;c.lineWidth=Math.max(2,S*.011);poly(pts,ek)}
+ else{// twinkling sparkles: four-point stars and little plus marks around the word, popping in one after another
+  const R=stRand(stHash(m.W[d.i][0])),spots=[[-.06,-.2],[1.04,-.05],[.84,1.05],[.3,1.12],[.62,-.28]].map(([u,v])=>[kb.x+kb.w*(u+(R()-.5)*.06),kb.y+kb.h*(v+(R()-.5)*.08),R()]);
+  spots.forEach(([px,py,r],q)=>{const kq=settle?1:clamp((t-t0-q*.06)/.22);if(kq<=0)return;const tw=settle?1:.75+.25*Math.sin((t-t0)*9+q*1.7),sz=S*(.016+r*.014)*easeOut(kq)*(kq<1?1+.4*Math.sin(kq*Math.PI):1)*tw;
+   c.save();c.translate(px,py);c.rotate((t-t0)*.8*(q%2?1:-1)+r);if(q%2===0){c.beginPath();for(let s3=0;s3<4;s3++){const an=s3*Math.PI/2;c.lineTo(Math.cos(an)*sz,Math.sin(an)*sz);c.quadraticCurveTo(Math.cos(an+Math.PI/4)*sz*.16,Math.sin(an+Math.PI/4)*sz*.16,Math.cos(an+Math.PI/2)*sz,Math.sin(an+Math.PI/2)*sz)}c.fill()}
+   else{c.lineWidth=Math.max(1.2,S*.005);c.beginPath();c.moveTo(-sz*.8,0);c.lineTo(sz*.8,0);c.moveTo(0,-sz*.8);c.lineTo(0,sz*.8);c.stroke();c.beginPath();c.arc(sz*1.1,-sz*1.1,sz*.12,0,7);c.fill()}c.restore()})}
+ c.restore()}
 function streetBlock(c,e,x,m,p,info){const {w,h}=info,t=info.time,settle=!info.playing&&!info.exporting,g=x.g;const {W,a,b2,neg,col,S,lines,bw,total}=m;
  const fresh=x.fresh,oD=x.outDur||.13,outK=settle?0:clamp((t-(x.until-oD))/oD);if(outK>=1)return;const smear=x.smear,wD=x.wDur||.16;
  c.save();
@@ -547,14 +593,17 @@ function streetBlock(c,e,x,m,p,info){const {w,h}=info,t=info.time,settle=!info.p
    const rise=fresh?0:(1-easeOut(rk))*L.fs*.45,isKey=k.i===a,fill=!said?'rgba(228,228,228,.55)':isKey?col:k.i===b2?'rgba(240,240,240,.82)':'#ffffff';
    const pk=isKey&&!settle?clamp((t-k.x[1]+.04)/.2):1,punch=isKey&&pk<1&&pk>0?1+.07*Math.sin(pk*Math.PI):1;
    // as the key word is said a light band sweeps across it
-   const shine=isKey&&said&&!settle?clamp((t-k.x[1]+.02)/.5):1;let fillK=fill;if(shine<1){const gw=L.wd[j],gr=c.createLinearGradient(0,-L.fs*.7,gw,0),bp=-.25+1.5*shine;gr.addColorStop(0,fill);gr.addColorStop(clamp(bp-.14),fill);gr.addColorStop(clamp(bp),'#ffffff');gr.addColorStop(clamp(bp+.14),fill);gr.addColorStop(1,fill);fillK=gr}
-   const draw=()=>{c.fillStyle=fillK;c.fillText(k.txt,0,0)};
+   const shine=isKey&&said&&!settle?clamp((t-k.x[1]+.02)/.38):1;let fillK=fill;if(shine<1){const gw=L.wd[j],gr=c.createLinearGradient(0,-L.fs*.7,gw,0),bp=-.12+1.24*shine;gr.addColorStop(0,fill);gr.addColorStop(clamp(bp-.06),fill);gr.addColorStop(clamp(bp),'#fffde8');gr.addColorStop(clamp(bp+.06),fill);gr.addColorStop(1,fill);fillK=gr}
+   // the coloured key word is brushed: paint streaks and grain inside the letters, as in hand-made edits
+   const tex=isKey&&said&&e.texture!==false;
+   const draw=tex?()=>{const im=stTexWord(c,k.txt,L,fill,shine);c.drawImage(im.cv,im.x,im.y,im.w,im.h)}:()=>{c.fillStyle=fillK;c.fillText(k.txt,0,0)};
    c.save();c.globalAlpha*=clamp(vis*1.6);c.translate(xx+L.wd[j]/2,base+rise);c.scale(punch,punch);c.translate(-L.wd[j]/2,0);c.textAlign='left';c.textBaseline='alphabetic';
    if(!fresh&&rk<1){for(let q=1;q<=3;q++){c.save();c.globalAlpha*=.18*(1-rk);c.translate(0,q*L.fs*.09*(1-rk));draw();c.restore()}}
    smearCopies(draw);shadow();draw();c.restore();
    boxes.push({i:k.i,x:xx,y:base-L.asc,w:L.wd[j],h:L.asc+L.desc});xx+=L.wd[j]+L.sp})});
  if(m.num){const kb=boxes.find(q=>q.i===a);const mk=settle?1:clamp((t-W[a][1]-.08)/.4);if(kb&&mk>0){const cx2=kb.x+kb.w/2,cy2=kb.y+kb.h/2,rx=kb.w*.62+S*.02,ry=kb.h*.72+S*.01,a0=-2.5,span=Math.PI*2*1.12*easeOut(mk);
    c.save();c.strokeStyle=ST_RED;c.lineWidth=Math.max(2,S*.012);c.lineCap='round';c.shadowColor='rgba(0,0,0,.25)';c.shadowBlur=S*.008;c.beginPath();for(let q=0;q<=48;q++){const an=a0+span*q/48,wob=1+.04*Math.sin(an*3+1)+.05*q/48;const px2=cx2+Math.cos(an)*rx*wob,py2=cy2+Math.sin(an)*ry*wob-q/48*ry*.12;q?c.lineTo(px2,py2):c.moveTo(px2,py2)}c.stroke();c.restore()}}
+ if(e.doodles!==false)stDoodles(c,e,x,m,boxes,info,settle);
  if(neg>=0){const sk=settle?1:clamp((t-W[neg][1])/.3);const tgt=boxes.filter(q=>q.i===a||(q.i>=neg&&q.i<=a)||(q.i<=neg&&q.i>=a));if(sk>0&&tgt.length){
    const x1=Math.min(...tgt.map(q=>q.x))-S*.01,y1=Math.min(...tgt.map(q=>q.y)),x2=Math.max(...tgt.map(q=>q.x+q.w))+S*.01,y2=Math.max(...tgt.map(q=>q.y+q.h));
    c.save();c.shadowColor='rgba(0,0,0,.3)';c.shadowBlur=S*.01;c.strokeStyle=ST_RED;c.lineCap='round';c.lineWidth=Math.max(2,S*.011);
@@ -1827,7 +1876,8 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
   <div class="tpl-el-grid"><label>Start<input type="number" step="0.1" min="0" value="${e.start}" data-tpl-el="start" data-index="${i}"></label><label>Length<input type="number" step="0.1" min="0.3" value="${e.duration}" data-tpl-el="duration" data-index="${i}"></label>
   <label>Position<select data-tpl-el="position" data-index="${i}">${Catalog.POSITIONS.map(p=>`<option ${p===e.position?'selected':''}>${p}</option>`).join('')}</select></label>
   ${['captions','headline','phoneCard','dateStamp'].includes(e.type)?`<label>Style<select data-tpl-el="variant" data-index="${i}">${Catalog.VARIANTS.map(p=>`<option value="${p}" ${p===e.variant?'selected':''}>${VARIANT_LABEL[p]||p}</option>`).join('')}</select></label>`:''}</div>
-  ${BEHIND_OK.has(e.type)?`<label class="tpl-check"><input type="checkbox" ${e.behind?'checked':''} data-tpl-el="behind" data-index="${i}"> Place behind the person</label>`:''}
+  ${BEHIND_OK.has(e.type)||e.type==='captions'&&e.design==='street'?`<label class="tpl-check"><input type="checkbox" ${e.behind?'checked':''} data-tpl-el="behind" data-index="${i}"> Place behind the person</label>`:''}
+  ${e.type==='captions'&&e.design==='street'?`<label class="tpl-check"><input type="checkbox" ${e.doodles!==false?'checked':''} data-tpl-el="doodles" data-index="${i}"> Hand-drawn doodles (house, sparkles, underline)</label><label class="tpl-check"><input type="checkbox" ${e.texture!==false?'checked':''} data-tpl-el="texture" data-index="${i}"> Brushed texture on the key word</label>`:''}
   <div class="tpl-el-actions"><button type="button" data-tpl-action="seek-element" data-index="${i}">${ico('play')} Preview</button><button type="button" data-tpl-action="delete-element" data-index="${i}">${ico('trash-2')} Remove</button></div>
  </div>`:''}</li>`}
 /* Street Bold editors: the call card's caller, status line and photo; the followers list's handle and starting count; the
@@ -2209,7 +2259,7 @@ if(el.type==='color')el.parentElement?.style.setProperty('--c',el.value);
  const sk=el.dataset.tplStyle;if(sk){editTemplate(t=>{let v;if(el.type==='checkbox')v=el.checked;else if(el.type==='range')v=Number(el.value)/100;else v=el.value;t.style[sk]=v;if(sk==='washA'){const n=parseInt(v.slice(1),16),f=x=>Math.round(x*.3).toString(16).padStart(2,'0');t.style.washB=`#${f(n>>16&255)}${f(n>>8&255)}${f(n&255)}`}},{label:'Template style',final});const out=el.parentElement?.querySelector('output');if(out)out.textContent=el.value;return}
  if(el.matches('[data-gc-upload]')){if(final&&el.files?.[0]){const f=el.files[0];el.value='';gcUpload(Number(el.dataset.index),Number(el.dataset.row),f)}return}
  const gk=el.dataset.gc;if(gk){const i=Number(el.dataset.index),r=Number(el.dataset.row);if(gk==='look'&&!final)return;editTemplate(t=>{const e=t.elements[i];if(!e)return;gcRows(e);if(gk==='title'){e.items[r]=el.value.trim()||e.items[r]}else if(gk==='word')e.thumbs[r]=el.value.trim();else if(gk==='tags')e.tags[r]=el.value.trim();else if(gk==='badge')e.badges[r]=el.value.trim();else if(gk==='look')e.looks[r]=Number(el.value);e.edited=true},{label:'Edit card row',final});return}
- const ek=el.dataset.tplEl;if(ek){const i=Number(el.dataset.index);editTemplate(t=>{const e=t.elements[i];if(!e)return;if(ek==='items'||ek==='emphasis')e[ek]=el.value.split(',').map(x=>x.trim()).filter(Boolean);else if(ek==='behind')e.behind=el.checked;else if(ek==='show'){if(el.checked)delete e.off;else e.off=true}else if(['start','duration','value'].includes(ek)){const n=Number(el.value);if(Number.isFinite(n))e[ek]=n}else e[ek]=el.value;if(ek==='text'&&e.type==='keyword'&&!e.items.length)e.items=[el.value];if(e.type==='scene')e.edited=true},{label:'Edit template element',final});
+ const ek=el.dataset.tplEl;if(ek){const i=Number(el.dataset.index);editTemplate(t=>{const e=t.elements[i];if(!e)return;if(ek==='items'||ek==='emphasis')e[ek]=el.value.split(',').map(x=>x.trim()).filter(Boolean);else if(ek==='behind')e.behind=el.checked;else if(ek==='doodles'||ek==='texture'){if(el.checked)delete e[ek];else e[ek]=false}else if(ek==='show'){if(el.checked)delete e.off;else e.off=true}else if(['start','duration','value'].includes(ek)){const n=Number(el.value);if(Number.isFinite(n))e[ek]=n}else e[ek]=el.value;if(ek==='text'&&e.type==='keyword'&&!e.items.length)e.items=[el.value];if(e.type==='scene')e.edited=true},{label:'Edit template element',final});
   if(final&&['start','duration','position','variant','behind'].includes(ek))rerender();return}}
 function onOver(ev){if(ev.pointerType==='touch')return;const card=ev.target.closest?.('.tpl-card');if(card&&card!==hoverAnim?.card)startHover(card)}
 function onOut(ev){const card=ev.target.closest?.('.tpl-card');if(card&&!card.contains(ev.relatedTarget))stopHover()}

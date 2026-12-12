@@ -497,7 +497,7 @@ function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.i
  const start=num(e.start,0,limit,0),duration=num(e.duration,.3,Math.max(.3,limit-start||.3),3);
  const out={id:str(e.id,60)||`tpl_${i}_${e.type}`,type:e.type,start:round(start),duration:round(duration),text:str(e.text,160),sub:str(e.sub,90),
   items:Array.isArray(e.items)?e.items.slice(0,8).map(x=>str(x,e.kind==='gcards'?70:40)).filter(Boolean):[],emphasis:Array.isArray(e.emphasis)?e.emphasis.slice(0,16).map(x=>str(x,40).toLowerCase()).filter(Boolean):[],
-  value:num(e.value,-1e6,1e6,0),behind:e.behind===true,position:pick(e.position,POSITIONS,'center'),variant:pick(e.variant==='standard'?'pill':e.variant,VARIANTS,'pill')};
+  value:num(e.value,-1e6,1e6,0),behind:e.behind===true,...(e.doodles===false?{doodles:false}:{}),...(e.texture===false?{texture:false}:{}),position:pick(e.position,POSITIONS,'center'),variant:pick(e.variant==='standard'?'pill':e.variant,VARIANTS,'pill')};
  if(typeof e.design==='string'&&DESIGNS.includes(e.design))out.design=e.design;
  if(Number.isFinite(e.y))out.y=round(Math.min(.94,Math.max(.06,e.y)));
  if(Number.isFinite(e.x))out.x=round(Math.min(.85,Math.max(.15,e.x)));

@@ -277,3 +277,11 @@ test('Street Bold: the 3D icon matches what is named',()=>{
  assert.deepEqual(pick('we post it every week and it works for all of us here today'),['calendar']);
  assert.deepEqual(pick('people really love what we do and it works for all of us'),['heart']);
 });
+
+test('Street Bold caption switches for doodles and the brushed key word survive sanitize', ()=>{
+ const t=Catalog.build('street-bold',{duration:6,words:[{w:'we',t:.3,d:.2},{w:'sell',t:.6,d:.3},{w:'homes',t:1,d:.3}]});
+ const cap=t.elements.find(e=>e.type==='captions');assert.equal(cap.doodles,undefined);assert.equal(cap.texture,undefined);
+ cap.doodles=false;cap.texture=false;const back=Catalog.sanitize(t).elements.find(e=>e.type==='captions');
+ assert.equal(back.doodles,false);assert.equal(back.texture,false);assert.equal(back.behind,true);
+ cap.doodles=true;delete cap.texture;const on=Catalog.sanitize(t).elements.find(e=>e.type==='captions');assert.equal(on.doodles,undefined);assert.equal(on.texture,undefined);
+});
