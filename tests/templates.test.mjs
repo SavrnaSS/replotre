@@ -255,3 +255,17 @@ test('The studio only calls template functions that templates.js exports',async(
  const body=tpl.slice(a);// the export object and what follows it: a name defined there as a key or method
  for(const k of used)assert.ok(new RegExp(`(^|[\\s{,])${k}\\s*[:,(}]`,'m').test(body),`templates.js does not export ${k}`);
 });
+
+test('Street Bold: call card, colour reel, ghost figure, followers list, calendar, whips and punch-ins come from the words',()=>{
+ const text='You know that agent that sells way more than you. They are not actually better. They just show up every week on video. They cold call the seller first. We shoot the best social media content for realtors. Four to eight videos a month. And months later everybody will know who you are. So reach out today and we will talk.';
+ let t=.3;const words=text.split(' ').map(w=>{const o={w,t:+t.toFixed(2),d:.24};t+=/[.?]$/.test(w)?.55:.29;return o});
+ const tp=Catalog.sanitize(Catalog.build('street-bold',{duration:t+1,words})),sc=tp.elements.filter(e=>e.type==='scene'),of=k=>sc.filter(e=>e.kind===k);
+ assert.equal(tp.elements.find(e=>e.type==='captions').design,'street');
+ assert.equal(of('scall').length,1);assert.equal(of('scall')[0].text,'Seller');
+ assert.equal(of('sreel').length,1);assert.ok(of('sreel')[0].behind);
+ assert.equal(of('sghost')[0]?.text,'4 to 8');assert.ok(of('sghost')[0].behind);
+ assert.equal(of('slist').length,1);assert.ok(of('slist')[0].behind);
+ assert.ok(of('sicon').length>=1);assert.ok(of('swhip').length>=1);assert.ok(of('gzoom').length>=1);
+ // nothing full-frame runs over a card
+ for(const w of of('swhip'))for(const k of ['scall','sreel','slist'])for(const x of of(k))assert.ok(w.start>=x.start+x.duration||w.start+w.duration<=x.start);
+});

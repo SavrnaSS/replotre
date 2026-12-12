@@ -508,8 +508,6 @@ let runPack=()=>{},packFor=()=>null;
   hub.innerHTML=`<div class="mh-bar"><span class="mh-av" aria-hidden="true">${esc(ini)}<i><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></i></span>
    <span class="mh-who"><b>Welcome back, ${esc(name)}</b><small><span class="mh-mail">${esc(mail)}</span><em class="mh-plan" hidden></em></small></span>
    <a class="mh-go" href="/studio"><span>Open your studio</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>
-   <div class="mh-recent" aria-busy="true"><div class="mh-head"><span>Pick up where you left off</span><small class="mh-count"></small></div>
-    <div class="mh-list" role="list"><span class="mh-skel"></span><span class="mh-skel"></span><span class="mh-skel"></span></div></div>
    <p class="mh-foot"><span>Signed in on this device</span><button type="button" class="mh-out">Sign out</button></p>`;
   shell.hidden=true;$('#heroAlt').hidden=true;shell.after(hub);
   // nav and phone menu
@@ -519,19 +517,8 @@ let runPack=()=>{},packFor=()=>null;
   // plan
   fetch('/api/account',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(a=>{const pl=a?.plan?.name||a?.plan?.id;if(pl){const e=hub.querySelector('.mh-plan');e.textContent=`${String(pl).replace(/\bplan$/i,'').trim()} plan`;e.hidden=false}
    const nm=String(a?.profile?.name||'').trim().split(/\s+/)[0];if(nm&&nm.length<=24)hub.querySelector('.mh-who b').textContent=`Welcome back, ${nm}`}).catch(()=>{});
-  // recent projects
-  const ago=t=>{const d=(Date.now()-Number(t))/1000;if(!(d>=0))return '';if(d<60)return 'just now';if(d<3600)return `${Math.round(d/60)} min ago`;if(d<86400)return `${Math.round(d/3600)} h ago`;if(d<86400*7)return `${Math.round(d/86400)} d ago`;return new Date(Number(t)).toLocaleDateString(undefined,{month:'short',day:'numeric'})};
-  const dur=s=>{s=Math.round(+s||0);return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
-  const shape=a=>{const [x,y]=String(a||'9:16').split(':').map(Number);return x&&y?(x>y?'is-wide':x===y?'is-square':'is-tall'):'is-tall'};
-  fetch('/api/projects',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(r=>{const list=(r?.projects||[]).slice(0,6),box=hub.querySelector('.mh-list'),rec=hub.querySelector('.mh-recent');rec.removeAttribute('aria-busy');
-   const card=p=>{const m=p.summary||{},meta=[m.duration?dur(m.duration):'',m.aspect||'',m.clips!=null?`${m.clips} clip${m.clips===1?'':'s'}`:''].filter(Boolean).join(' · ');
-    return `<a class="mh-card" role="listitem" href="/studio?project=${encodeURIComponent(p.id)}"><span class="mh-shape ${shape(m.aspect)}" aria-hidden="true"><i></i></span><span class="mh-ct"><b>${esc(p.name||'Untitled project')}</b><small>${esc(meta||'Empty project')}</small><em>Edited ${esc(ago(p.updatedAt))}</em></span><svg class="mh-ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>`};
-   box.innerHTML=list.map(card).join('')+`<a class="mh-card mh-newc" role="listitem" href="/studio"><span class="mh-plus" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="mh-ct"><b>${list.length?'Open the studio':'Start your first project'}</b><small>${list.length?'Upload footage or ask the Director':'Upload a clip to begin'}</small></span></a>`;
-   const n=(r?.projects||[]).length;hub.querySelector('.mh-count').textContent=n?`${n} project${n===1?'':'s'}`:'';if(!n)hub.querySelector('.mh-head span').textContent='Your studio is ready'}).catch(()=>{hub.querySelector('.mh-recent').hidden=true});
   hub.querySelector('.mh-out').addEventListener('click',async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='Signing out…';try{localStorage.removeItem('replotre_cloud_cache_v1')}catch{}
    try{await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-Replotre-Client':'studio'}})}catch{}location.reload()});
-  // arrow keys move between project cards
-  hub.querySelector('.mh-list').addEventListener('keydown',e=>{if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;const cards=[...hub.querySelectorAll('.mh-card')],i=cards.indexOf(document.activeElement);if(i<0)return;e.preventDefault();cards[Math.max(0,Math.min(cards.length-1,i+(e.key==='ArrowRight'?1:-1)))].focus()});
  };
  // Server capabilities (Google sign-in, sign-ups open) and whether they're already signed in.
  fetch('/api/status',{credentials:'same-origin'}).then(r=>r.ok?r.json():{}).then(s=>{status=s||{};

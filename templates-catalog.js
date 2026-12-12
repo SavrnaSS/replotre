@@ -7,7 +7,7 @@
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
 const ELEMENT_TYPES=['captions','scene'];
 // Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
-const SCENE_KINDS=['gfollow','gzoom','gnumber','gcards','gflare','ptitle','pcollage','pintro','pend','pstamp','pnote','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
+const SCENE_KINDS=['scall','sreel','sghost','slist','sicon','swhip','gfollow','gzoom','gnumber','gcards','gflare','ptitle','pcollage','pintro','pend','pstamp','pnote','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -31,6 +31,15 @@ const THEME_RECIPES={
   captions:{design:'glow',position:'lower',maxWords:4},
   scenes:{number:{dur:1.8,min:1.5},cards:{dur:2.8,max:3,phrase:6},flare:{dur:.85,max:2,power:/^(sorted|amazing|insane|crazy|best|secret|biggest|million|money|success|successful|powerful|game|changer|life|future|rich|free|important|never|always|guaranteed|massive|huge|incredible)$/i},
    ord:{first:1,firstly:1,one:1,pehla:1,pehli:1,second:2,secondly:2,two:2,dusra:2,doosra:2,dusri:2,doosri:2,third:3,thirdly:3,three:3,teesra:3,teesri:3,fourth:4,four:4,chautha:4,chauthi:4,fifth:5,five:5,paanchva:5,panchva:5,paanchvi:5,sixth:6,six:6,chhatha:6,chhathi:6,seventh:7,seven:7,eighth:8,eight:8,ninth:9,nine:9,tenth:10,ten:10}}},
+ 'street-bold':{version:1,
+  palette:{lime:'#e6e21a',red:'#ff2a1f',white:'#ffffff',ink:'#111111',violet:'#ff2a1f',violetDeep:'#c41208',lilac:'#e6e21a'},
+  type:{caption:'sans',display:'sans'},
+  captions:{design:'street',position:'upper',maxWords:4},
+  scenes:{call:{dur:1.9,max:2,gap:8,trig:/^(call|calls|calling|phone|phones|ring|rings|dial|dm|dms|text|texts|whatsapp)$/i},
+   ghost:{dur:2.2,max:3,gap:4},reel:{dur:3,max:2,gap:9,trig:/^(content|video|videos|photo|photos|portfolio|shoot|shoots|shooting|clients|projects|results|reels|brands|listings|homes|properties|campaigns|designs)$/i},
+   list:{dur:2.6,trig:/^(followers|follower|audience|everybody|everyone|community|subscribers|fans|network|sab|sabko)$/i},
+   icon:{dur:1.4,max:3,gap:5,trig:/^(month|months|week|weeks|year|years|day|days|later|tomorrow|calendar|schedule|daily|weekly|monthly|saal|mahine|mahina|hafte|din)$/i},
+   whip:{dur:.32,gap:6}}},
  'paper-archive':{version:1,
   palette:{gold:'#c99a2e',paper:'#f4f1ea',ink:'#111111',charcoal:'#1c1c1c',chalk:'#f5f5f0',violet:'#c99a2e',violetDeep:'#9a7420',lilac:'#e8d8a8'},
   type:{caption:'sans',display:'serif'},
@@ -73,6 +82,11 @@ const TEMPLATES=[
   needsSubject:false,
   style:{accent:'#ff7a1a',ink:'#f6d3b3',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.16,grain:0.03,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'condensed',accentFont:'condensed'},
   grade:{brightness:102,contrast:106,saturation:104,warmth:8}},
+ {id:'street-bold',name:'Street Bold',tag:'Theme',ratio:'9:16',desc:'A fast street-style reel: stacked heavy captions with one huge key word in lime or red that whips in with motion blur, red strike-throughs on what is not true, giant ghost numbers behind you, an incoming-call card, a black-and-white world with a strip of colour shots, a followers list, a 3D calendar icon on time words, whip-pan cuts and punch-ins, all placed from your words.',caption:'pill',design:'street',theme:'street-bold',
+  thumb:{bg:'linear-gradient(175deg,#c9d3da 0%,#7d9a6a 55%,#3f5a2e 100%)',word:'KNOW',kicker:'street',font:'sans'},
+  needsSubject:false,
+  style:{accent:'#e6e21a',ink:'#ffffff',washA:'#000000',washB:'#000000',backdrop:0,wash:0,vignette:0.12,grain:0.02,glow:0,letterbox:0,leak:0,flicker:false,scanlines:false,font:'sans',accentFont:'sans'},
+  grade:{brightness:101,contrast:108,saturation:108,warmth:4}},
  {id:'paper-archive',name:'Paper Archive',tag:'Theme',ratio:'9:16',desc:'A mixed-media collage reel: white label captions, your topic typed onto torn dark paper with a glowing halo, typewriter word strips, hand-drawn doodles and torn-paper transitions, each placed where your speech calls for it.',caption:'pill',design:'label',theme:'paper-archive',
   thumb:{bg:'linear-gradient(160deg,#2a2a2a,#0e0e0e)',word:'THE IDEA',kicker:'archive',font:'serif'},
   needsSubject:false,
@@ -423,6 +437,43 @@ function bindGlow(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[],D
    out.push(el('scene',A,B-A,{kind:'gzoom',theme:id,value:i%4===1?1.14:1.22}))})}
  return out}
 
+/* Street Bold: each graphic comes from what is said. A call card where calling comes up, giant ghost numbers behind the speaker
+   for figures, a black-and-white world with a strip of colour shots for the work being shown, a followers list for the audience,
+   a 3D calendar for time words, whip-pan blurs on some sentence cuts and punch-ins on every other sentence. */
+function bindStreet(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[],D=ctx.duration,out=[],busy=[];if(!W.length)return out;
+ const raw=w=>String(w||'').replace(/^["“'(#]+|[.,!?;:"”')]+$/g,''),ends=w=>/[.!?]$/.test(w||''),strong=w=>{const c=cleanW(w);return c.length>=4&&!STOP.has(c)};
+ const room=(a,b,gap=.2)=>busy.every(([x,y])=>b+gap<=x||a>=y+gap),take=(a,b)=>busy.push([a,b]);const cap=x=>x?x[0].toUpperCase()+x.slice(1):x;
+ const NUMW={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,twenty:20,fifty:50,hundred:100,thousand:1000,ek:1,do:2,teen:3,char:4,chaar:4,paanch:5,das:10,sau:100};
+ const isNum=w=>{const r=raw(w);return /^[₹$]?\d[\d,.]*[kKmM%x]?$/.test(r)||NUMW[cleanW(w)]!=null&&cleanW(w).length>=3};
+ // 1. a call card: the caller is the person the sentence is about ("cold call the seller", "phone your clients")
+ {let n=0,last=-99;for(let i=0;i<W.length&&n<S.call.max;i++){if(!S.call.trig.test(cleanW(W[i].w))||W[i].t-last<S.call.gap)continue;
+   const okw=x=>strong(x.w)&&!S.call.trig.test(cleanW(x.w))&&!/^(cold|back|first|every|always|never|them|they|their|people|someone)$/i.test(cleanW(x.w)),after=W.slice(i+1,i+5).filter(okw),before=W.slice(Math.max(0,i-4),i).filter(okw).reverse(),who=after[0]||before[0],name=who?cap(raw(who.w).toLowerCase()).slice(0,18):'New client';
+   const a=Math.max(0,W[i].t-.25),b=Math.min(D,a+S.call.dur);if(b-a<1.2||!room(a,b))continue;out.push(el('scene',a,b-a,{kind:'scall',theme:id,text:name}));take(a,b);n++;last=W[i].t}}
+ // 2. the work being shown: the world turns black and white and a strip of colour shots slides behind the speaker
+ {let n=0,last=-99;for(let i=0;i<W.length&&n<S.reel.max;i++){if(!S.reel.trig.test(cleanW(W[i].w))||W[i].t-last<S.reel.gap||W[i].t<1)continue;
+   let st=i;while(st>0&&i-st<4&&!ends(W[st-1].w))st--;let en=i;while(en<W.length-1&&!ends(W[en].w))en++;const a=Math.max(0,W[st].t-.1),b=Math.min(D,a+S.reel.dur,Math.max(a+2.2,W[en].t+W[en].d+.3));if(b-a<2||!room(a,b))continue;
+   out.push(el('scene',a,b-a,{kind:'sreel',theme:id,behind:true,items:['1','2','3','4','5']}));take(a,b);n++;last=W[i].t}}
+ // 3. the audience: a followers list slides in over a soft-focus frame
+ {let n=0;for(let i=0;i<W.length&&n<(D>40?2:1);i++){if(!S.list.trig.test(cleanW(W[i].w)))continue;const a=Math.max(0,W[i].t-.2),b=Math.min(D,a+S.list.dur);if(b-a<1.8||!room(a,b))continue;
+   out.push(el('scene',a,b-a,{kind:'slist',theme:id,behind:true,text:'@yourbrand'}));take(a,b);n++}}
+ // 4. figures: giant ghost numbers behind the speaker ("4 to 8", "10x", "100k")
+ {let n=0,last=-99;for(let i=0;i<W.length&&n<S.ghost.max;i++){if(!isNum(W[i].w)||W[i].t-last<S.ghost.gap)continue;let txt=raw(W[i].w).toUpperCase();
+   if(W[i+2]&&/^(to|se|-|or)$/i.test(cleanW(W[i+1].w))&&isNum(W[i+2].w))txt=`${raw(W[i].w)} ${cleanW(W[i+1].w)==='se'?'to':cleanW(W[i+1].w)} ${raw(W[i+2].w)}`.toUpperCase();
+   txt=txt.split(' ').map(p=>NUMW[p.toLowerCase()]!=null?String(NUMW[p.toLowerCase()]):p.toLowerCase()==='to'?'to':p).join(' ');
+   let a=Math.max(0,W[i].t-.15);const rl=out.find(e=>e.kind==='sreel'&&a<e.start+e.duration&&a+S.ghost.dur>e.start);if(rl&&a>rl.start)a=rl.start+rl.duration;// right after the reel
+   const b=Math.min(D,a+S.ghost.dur);if(b-a<1.2||W[i].t+W[i].d<a-.6||out.some(e=>(e.kind==='slist'||e.kind==='sreel')&&a<e.start+e.duration&&b>e.start))continue;
+   out.push(el('scene',a,b-a,{kind:'sghost',theme:id,behind:true,text:txt.replace(/\s+/g,' ').slice(0,14)}));n++;last=W[i].t}}
+ // 5. time words: a red 3D calendar pops in
+ {let n=0,last=-99;for(let i=0;i<W.length&&n<S.icon.max;i++){if(!S.icon.trig.test(cleanW(W[i].w))||W[i].t-last<S.icon.gap)continue;const a=Math.max(0,W[i].t-.1),b=Math.min(D,a+S.icon.dur);
+   if(out.some(e=>(e.kind==='slist'||e.kind==='scall')&&a<e.start+e.duration&&b>e.start))continue;out.push(el('scene',a,b-a,{kind:'sicon',theme:id}));n++;last=W[i].t}}
+ // 6. whip-pan blurs on some sentence cuts, never over a card
+ {let last=-99;for(let i=0;i<W.length-1;i++){if(!ends(W[i].w))continue;const cut=(W[i].t+W[i].d+W[i+1].t)/2,a=Math.max(0,cut-S.whip.dur/2),b=a+S.whip.dur;if(cut<1.5||cut>D-1||cut-last<S.whip.gap)continue;
+   if(out.some(e=>e.kind!=='sicon'&&e.kind!=='sghost'&&a<e.start+e.duration&&b>e.start))continue;out.push(el('scene',a,S.whip.dur,{kind:'swhip',theme:id}));last=cut}}
+ // 7. punch-ins on every other sentence
+ {const sents=[];let st=0;for(let i=0;i<W.length;i++){if(ends(W[i].w)||i===W.length-1){sents.push([W[st].t,W[i].t+W[i].d]);st=i+1}}
+  sents.forEach(([a,b],i)=>{if(i%2===0)return;const next=sents[i+1]?sents[i+1][0]:D,A=Math.max(0,a-.04),B=Math.min(D,next-.04);if(B-A<1)return;out.push(el('scene',A,B-A,{kind:'gzoom',theme:id,value:i%4===1?1.12:1.2}))})}
+ return out}
+
 /* ---------- Validation ---------- */
 function sanitizeStyle(s,base){s=s&&typeof s==='object'?s:{};base=base||TEMPLATES[0].style;
  return {accent:hex(s.accent)?s.accent:base.accent,ink:hex(s.ink)?s.ink:base.ink,washA:hex(s.washA)?s.washA:base.washA,washB:hex(s.washB)?s.washB:base.washB,
@@ -431,7 +482,7 @@ function sanitizeStyle(s,base){s=s&&typeof s==='object'?s:{};base=base||TEMPLATE
   font:pick(s.font,FONTS,base.font),accentFont:pick(s.accentFont,FONTS,base.accentFont)}}
 function sanitizeGrade(g,base){g=g&&typeof g==='object'?g:{};base=base||{brightness:100,contrast:100,saturation:100,warmth:0};
  return {brightness:Math.round(num(g.brightness,60,140,base.brightness)),contrast:Math.round(num(g.contrast,60,140,base.contrast)),saturation:Math.round(num(g.saturation,0,180,base.saturation)),warmth:Math.round(num(g.warmth,-60,60,base.warmth))}}
-const DESIGNS=['glow','label','pop','jump','slab','karaoke','sticker','tall','neon','single','marker','soft','type','cinema','clean','bubble','editorial'];
+const DESIGNS=['street','glow','label','pop','jump','slab','karaoke','sticker','tall','neon','single','marker','soft','type','cinema','clean','bubble','editorial'];
 function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.includes(e.type))return null;
  const start=num(e.start,0,limit,0),duration=num(e.duration,.3,Math.max(.3,limit-start||.3),3);
  const out={id:str(e.id,60)||`tpl_${i}_${e.type}`,type:e.type,start:round(start),duration:round(duration),text:str(e.text,160),sub:str(e.sub,90),
@@ -443,9 +494,10 @@ function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.i
  if(Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3)out.scale=round(Math.min(1.8,Math.max(.6,e.scale)));
  if(typeof e.font==='string'&&FONTS.includes(e.font))out.font=e.font;
  if(out.type==='captions'&&e.off===true)out.off=true;
- if(out.type==='scene'){if(!SCENE_KINDS.includes(e.kind))return null;out.kind=e.kind;if(e.kind==='intro'&&e.edited!==true&&Math.abs(out.duration-.55)<.01)out.duration=round(Math.min(1.25,Math.max(.3,limit-start||.3)));out.theme=THEME_RECIPES[e.theme]?e.theme:'lavender-editorial';if(e.off===true)out.off=true;if(e.edited===true)out.edited=true;if(e.kind==='poutline'||e.kind==='pcollage')out.behind=true;if(e.kind==='ptitle')out.behind=e.behind!==false;if(e.kind==='hero'){out.behind=e.behind!==false;out.anim=[0,1,2].includes(e.anim)?e.anim:0}}
+ if(out.type==='scene'){if(!SCENE_KINDS.includes(e.kind))return null;out.kind=e.kind;if(e.kind==='intro'&&e.edited!==true&&Math.abs(out.duration-.55)<.01)out.duration=round(Math.min(1.25,Math.max(.3,limit-start||.3)));out.theme=THEME_RECIPES[e.theme]?e.theme:'lavender-editorial';if(e.off===true)out.off=true;if(e.edited===true)out.edited=true;if(e.kind==='poutline'||e.kind==='pcollage'||e.kind==='sghost'||e.kind==='sreel'||e.kind==='slist')out.behind=true;if(e.kind==='ptitle')out.behind=e.behind!==false;if(e.kind==='hero'){out.behind=e.behind!==false;out.anim=[0,1,2].includes(e.anim)?e.anim:0}}
  if(out.type==='keyword'&&out.items.length){const strong=out.items.filter(x=>{const w=String(x).toLowerCase().replace(/[^a-z0-9'’-]/g,'');return w.length>=3&&!STOP.has(w)});if(strong.length)out.items=strong}
  // glow cards, per row: the thumbnail word, an image from the project's library (media id), the thumbnail style
+ if(out.type==='scene'&&out.kind==='sreel'&&Array.isArray(e.images))out.images=e.images.slice(0,5).map(x=>/^[\w.:-]{1,80}$/.test(String(x||''))?String(x):'');
  if(out.type==='scene'&&out.kind==='gcards'){const n=out.items.length;if(Array.isArray(e.thumbs))out.thumbs=e.thumbs.slice(0,n).map(x=>str(x,24).trim());if(Array.isArray(e.images))out.images=e.images.slice(0,n).map(x=>/^[\w.:-]{1,80}$/.test(String(x||''))?String(x):'');if(Array.isArray(e.looks))out.looks=e.looks.slice(0,n).map(x=>[0,1,2,3].includes(x)?x:-1);if(Array.isArray(e.tags))out.tags=e.tags.slice(0,n).map(x=>str(x,60).trim());if(Array.isArray(e.badges))out.badges=e.badges.slice(0,n).map(x=>str(x,24).trim());if(e.layout==='results')out.layout='results'}
  if(Array.isArray(e.beats))out.beats=e.beats.filter(t=>typeof t==='number'&&Number.isFinite(t)&&t>=0&&t<=3600).slice(0,200).map(round);
  if(Array.isArray(e.words))out.words=e.words.filter(w=>Array.isArray(w)&&(w.length===3||w.length===4)&&typeof w[1]==='number'&&typeof w[2]==='number'&&Number.isFinite(w[1])&&Number.isFinite(w[2])).slice(0,600).map(w=>{const o=[str(w[0],40),round(Math.max(0,w[1])),round(num(w[2],.02,10,.3))];if(w[3]===1)o.push(1);return o});// a 4th value of 1 marks the last word of a line the user edited
@@ -463,7 +515,7 @@ function sanitize(t){
 /** Lay a template out against the timeline context: {duration, title, words:[{w,t,d}], beats:[t], scenes:[t], script}. */
 function build(id,ctx){const tpl=TEMPLATES.find(x=>x.id===id);if(!tpl)return null;
  const c={duration:Math.max(1,num(ctx?.duration,1,3600,10)),title:ctx?.title||'',words:Array.isArray(ctx?.words)?ctx.words:[],beats:Array.isArray(ctx?.beats)?ctx.beats:[],scenes:Array.isArray(ctx?.scenes)?ctx.scenes:[],script:ctx?.script||''};
- const elements=[...captionTrack(tpl,c),...(tpl.theme?(tpl.theme==='paper-archive'?bindArchive:tpl.theme==='glow-list'?bindGlow:bindTheme)(tpl.theme,c):[])].filter(e=>e.start<c.duration).map(e=>({...e,duration:Math.min(e.duration,c.duration-e.start)}));
+ const elements=[...captionTrack(tpl,c),...(tpl.theme?(tpl.theme==='paper-archive'?bindArchive:tpl.theme==='glow-list'?bindGlow:tpl.theme==='street-bold'?bindStreet:bindTheme)(tpl.theme,c):[])].filter(e=>e.start<c.duration).map(e=>({...e,duration:Math.min(e.duration,c.duration-e.start)}));
  return sanitize({id,name:tpl.name,style:tpl.style,grade:tpl.grade,elements,engine:'local',needsSubject:tpl.needsSubject,...(tpl.theme?{theme:{id:tpl.theme,version:THEME_RECIPES[tpl.theme].version}}:{})})}
 
 const api={TEMPLATES,THEME_RECIPES,STOP,SCENE_KINDS,bindTheme,ELEMENT_TYPES,FONTS,POSITIONS,VARIANTS,DESIGNS,build,sanitize,sanitizeElement,keywordsFrom,captionWords,beatsIn,get:id=>TEMPLATES.find(t=>t.id===id)||null};
