@@ -7,7 +7,7 @@
 // Templates are caption styles only: no big titles, cards or overlays (the renderer can still draw them for old projects).
 const ELEMENT_TYPES=['captions','scene'];
 // Scene components a theme can place (drawn by templates.js R.scene). Each is optional, timed to the speaker's words.
-const SCENE_KINDS=['scall','sreel','sghost','slist','sicon','swhip','gfollow','gzoom','gnumber','gcards','gflare','ptitle','pcollage','pintro','pend','pstamp','pnote','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
+const SCENE_KINDS=['srim','scall','sreel','sghost','slist','sicon','swhip','gfollow','gzoom','gnumber','gcards','gflare','ptitle','pcollage','pintro','pend','pstamp','pnote','pstrips','pdoodle','poutline','ptear','intro','outro','player','search','line','list','statement','emph','rows','question','path','title','carry','hero','steps'];
 const FONTS=['serif','sans','condensed','script','mono'];
 const POSITIONS=['top','upper','center','lower','bottom'];
 const VARIANTS=['pill','pillword','box','karaoke','minimal','outline'];
@@ -45,7 +45,7 @@ const THEME_RECIPES={
     ['heart',/^(love|loved|like|likes|trust|fans|heart|care|pyaar)$/i],
     ['phone',/^(phone|text|texts|message|messages|dm|dms|whatsapp|instagram|app)$/i],
     ['camera',/^(shoot|shoots|shooting|camera|film|filming|photo|photos|record|recording)$/i]]},
-   whip:{dur:.62,gap:3.6,max:6},zoom:{max:6}}},
+   whip:{dur:.62,gap:3.6,max:6},rim:{dur:1.3,max:3,gap:5,power:/^(best|biggest|never|always|everything|secret|free|guaranteed|million|insane|crazy|massive|huge|first|only|credibility|trust|famous|known|win|winning|results)$/i},zoom:{max:6}}},
  'paper-archive':{version:1,
   palette:{gold:'#c99a2e',paper:'#f4f1ea',ink:'#111111',charcoal:'#1c1c1c',chalk:'#f5f5f0',violet:'#c99a2e',violetDeep:'#9a7420',lilac:'#e8d8a8'},
   type:{caption:'sans',display:'serif'},
@@ -473,6 +473,9 @@ function bindStreet(id,ctx){const R=THEME_RECIPES[id],S=R.scenes,W=ctx.words||[]
  {let n=0,last=-99;const used=new Set();for(let i=0;i<W.length&&n<S.icon.max;i++){const ty=S.icon.types.find(([k,re])=>re.test(cleanW(W[i].w)));if(!ty||W[i].t-last<S.icon.gap||(used.has(ty[0])&&n<S.icon.max-1&&W.slice(i+1).some(x=>S.icon.types.some(([k,re])=>k!==ty[0]&&!used.has(k)&&re.test(cleanW(x.w))))))continue;
    const a=Math.max(0,W[i].t-.1),b=Math.min(D,a+S.icon.dur);
    if(out.some(e=>(e.kind==='slist'||e.kind==='scall'||e.kind==='sreel')&&a<e.start+e.duration&&b>e.start))continue;out.push(el('scene',a,b-a,{kind:'sicon',theme:id,text:ty[0]}));used.add(ty[0]);n++;last=W[i].t}}
+ // a rim light pulses around the speaker on the big words
+ {let n=0,last=-99;for(let i=0;i<W.length&&n<S.rim.max;i++){if(!S.rim.power.test(cleanW(W[i].w))||W[i].t-last<S.rim.gap)continue;const a=Math.max(0,W[i].t-.12);let b=Math.min(D,a+S.rim.dur);for(const e of out)if((e.kind==='sreel'||e.kind==='slist')&&e.start>a&&e.start<b)b=e.start;
+   if(b-a<.8||out.some(e=>(e.kind==='sreel'||e.kind==='slist')&&a<e.start+e.duration&&b>e.start))continue;out.push(el('scene',a,b-a,{kind:'srim',theme:id,behind:true}));n++;last=W[i].t}}
  // 6. whip-pan blurs on some sentence cuts, never over a card
  {let last=-99;for(let i=0;i<W.length-1&&out.filter(e=>e.kind==='swhip').length<S.whip.max;i++){if(!ends(W[i].w))continue;const cut=(W[i].t+W[i].d+W[i+1].t)/2,a=Math.max(0,cut-.18),b=a+S.whip.dur;if(cut<1.5||cut>D-1||cut-last<S.whip.gap)continue;
    if(out.some(e=>e.kind!=='sicon'&&e.kind!=='sghost'&&a<e.start+e.duration&&b>e.start))continue;const nW=out.filter(e=>e.kind==='swhip').length;out.push(el('scene',a,S.whip.dur,{kind:'swhip',theme:id,value:nW%3===2?1:0,...(nW%2?{dir:-1}:{})}));last=cut}}
@@ -501,11 +504,11 @@ function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.i
  if(Number.isFinite(e.scale)&&Math.abs(e.scale-1)>1e-3)out.scale=round(Math.min(1.8,Math.max(.6,e.scale)));
  if(typeof e.font==='string'&&FONTS.includes(e.font))out.font=e.font;
  if(out.type==='captions'&&e.off===true)out.off=true;
- if(out.type==='scene'){if(!SCENE_KINDS.includes(e.kind))return null;out.kind=e.kind;if(e.kind==='intro'&&e.edited!==true&&Math.abs(out.duration-.55)<.01)out.duration=round(Math.min(1.25,Math.max(.3,limit-start||.3)));out.theme=THEME_RECIPES[e.theme]?e.theme:'lavender-editorial';if(e.off===true)out.off=true;if(e.edited===true)out.edited=true;if(e.kind==='poutline'||e.kind==='pcollage'||e.kind==='sghost'||e.kind==='sreel'||e.kind==='slist')out.behind=true;if(e.kind==='ptitle')out.behind=e.behind!==false;if(e.kind==='hero'){out.behind=e.behind!==false;out.anim=[0,1,2].includes(e.anim)?e.anim:0}}
+ if(out.type==='scene'){if(!SCENE_KINDS.includes(e.kind))return null;out.kind=e.kind;if(e.kind==='intro'&&e.edited!==true&&Math.abs(out.duration-.55)<.01)out.duration=round(Math.min(1.25,Math.max(.3,limit-start||.3)));out.theme=THEME_RECIPES[e.theme]?e.theme:'lavender-editorial';if(e.off===true)out.off=true;if(e.edited===true)out.edited=true;if(e.kind==='poutline'||e.kind==='pcollage'||e.kind==='sghost'||e.kind==='sreel'||e.kind==='slist'||e.kind==='srim')out.behind=true;if(e.kind==='ptitle')out.behind=e.behind!==false;if(e.kind==='hero'){out.behind=e.behind!==false;out.anim=[0,1,2].includes(e.anim)?e.anim:0}}
  if(out.type==='keyword'&&out.items.length){const strong=out.items.filter(x=>{const w=String(x).toLowerCase().replace(/[^a-z0-9'’-]/g,'');return w.length>=3&&!STOP.has(w)});if(strong.length)out.items=strong}
  // glow cards, per row: the thumbnail word, an image from the project's library (media id), the thumbnail style
  if(out.type==='scene'&&out.kind==='swhip'&&e.dir===-1)out.dir=-1;
- if(out.type==='scene'&&out.kind==='sreel'&&Array.isArray(e.images))out.images=e.images.slice(0,5).map(x=>/^[\w.:-]{1,80}$/.test(String(x||''))?String(x):'');
+ if(out.type==='scene'&&(out.kind==='sreel'||out.kind==='scall')&&Array.isArray(e.images))out.images=e.images.slice(0,out.kind==='scall'?1:5).map(x=>/^[\w.:-]{1,80}$/.test(String(x||''))?String(x):'');
  if(out.type==='scene'&&out.kind==='gcards'){const n=out.items.length;if(Array.isArray(e.thumbs))out.thumbs=e.thumbs.slice(0,n).map(x=>str(x,24).trim());if(Array.isArray(e.images))out.images=e.images.slice(0,n).map(x=>/^[\w.:-]{1,80}$/.test(String(x||''))?String(x):'');if(Array.isArray(e.looks))out.looks=e.looks.slice(0,n).map(x=>[0,1,2,3].includes(x)?x:-1);if(Array.isArray(e.tags))out.tags=e.tags.slice(0,n).map(x=>str(x,60).trim());if(Array.isArray(e.badges))out.badges=e.badges.slice(0,n).map(x=>str(x,24).trim());if(e.layout==='results')out.layout='results'}
  if(Array.isArray(e.beats))out.beats=e.beats.filter(t=>typeof t==='number'&&Number.isFinite(t)&&t>=0&&t<=3600).slice(0,200).map(round);
  if(Array.isArray(e.words))out.words=e.words.filter(w=>Array.isArray(w)&&(w.length===3||w.length===4)&&typeof w[1]==='number'&&typeof w[2]==='number'&&Number.isFinite(w[1])&&Number.isFinite(w[2])).slice(0,600).map(w=>{const o=[str(w[0],40),round(Math.max(0,w[1])),round(num(w[2],.02,10,.3))];if(w[3]===1)o.push(1);return o});// a 4th value of 1 marks the last word of a line the user edited
@@ -513,7 +516,7 @@ function sanitizeElement(e,i,limit){if(!e||typeof e!=='object'||!ELEMENT_TYPES.i
 function sanitize(t){
  if(t===null||t===undefined)return null;if(typeof t!=='object'||Array.isArray(t))return null;
  const base=TEMPLATES.find(x=>x.id===t.id);
- const elements=(Array.isArray(t.elements)?t.elements:[]).slice(0,24).map((e,i)=>sanitizeElement(e,i,3600)).filter(Boolean);
+ const elements=(Array.isArray(t.elements)?t.elements:[]).slice(0,32).map((e,i)=>sanitizeElement(e,i,3600)).filter(Boolean);
  const out={id:base?base.id:'custom',name:str(t.name,60)||base?.name||'Custom look',style:sanitizeStyle(t.style,base?.style),grade:sanitizeGrade(t.grade,base?.grade),elements,
   engine:pick(t.engine,['claude','local'],'local'),brief:str(t.brief,400),needsSubject:false};
  // which theme recipe (and version) laid out the scene elements, so a reapply can update them in place

@@ -643,6 +643,23 @@ html[data-theme="light"] .dr-mode.is-live i{background:#2ea064;box-shadow:0 0 6p
 .gc-add{height:32px;border:1px dashed var(--tp-line);border-radius:9px;background:transparent;color:var(--tp-text);font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
 .gc-add:hover{border-color:var(--tp-acc)}
 .gc-add svg{width:13px;height:13px}
+/* Street Bold editors */
+.st-ed{display:flex;flex-direction:column;gap:8px}
+.st-note{margin:2px 0 0;font-size:11px;font-weight:600;color:var(--tp-text)}
+.st-note small{font-weight:400;color:var(--tp-faint);margin-left:4px}
+.st-slots{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:8px}
+.st-slot{display:flex;flex-direction:column;gap:5px;min-width:0}
+.st-slot .gc-lib{grid-column:1/-1}
+.st-five .st-slot:has(.gc-lib){grid-column:1/-1}
+.st-thumb{width:100%}
+.st-acts{display:flex;gap:4px}
+.st-acts .gc-btn{padding:0 7px;flex:1;justify-content:center}
+.st-icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px}
+.st-icons button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px;border:1px solid var(--tp-line);border-radius:9px;background:var(--tp-field);color:var(--tp-text);font-size:10.5px;cursor:pointer}
+.st-icons button.is-on{border-color:var(--tp-acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--tp-acc) 30%,transparent)}
+.st-icons button:hover{border-color:var(--tp-acc)}
+.st-ico{width:40px;height:40px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .gc-tip{margin:0;font-size:10px;color:var(--tp-faint);line-height:1.4}
 @container tpl (max-width:300px){.gc-row{grid-template-columns:1fr}.gc-thumb{width:100%}.gc-pair{grid-template-columns:1fr}}
 @media (max-width:420px){.gc-row{grid-template-columns:1fr}.gc-thumb{width:100%}.gc-pair{grid-template-columns:1fr}}

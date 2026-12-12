@@ -464,6 +464,8 @@ function streetBlock(c,e,x,slot,info){const {w,h}=info,t=info.time,settle=!info.
    if(!fresh&&rk<1){for(let q=1;q<=3;q++){c.save();c.globalAlpha*=.18*(1-rk);c.translate(0,q*L.fs*.09*(1-rk));draw();c.restore()}}
    smearCopies(draw);shadow();draw();c.restore();
    boxes.push({i:k.i,x:xx,y:base-L.fs*(L.big?.74:.72),w:L.wd[j],h:L.fs*(L.big?.8:.78)});xx+=L.wd[j]+L.sp})});
+ if(num(W[a][0])){const kb=boxes.find(q=>q.i===a);const mk=settle?1:clamp((t-W[a][1]-.08)/.4);if(kb&&mk>0){const cx2=kb.x+kb.w/2,cy2=kb.y+kb.h/2,rx=kb.w*.62+S*.02,ry=kb.h*.72+S*.01,a0=-2.5,span=Math.PI*2*1.12*easeOut(mk);
+   c.save();c.strokeStyle=ST_RED;c.lineWidth=Math.max(2,S*.012);c.lineCap='round';c.shadowColor='rgba(0,0,0,.25)';c.shadowBlur=S*.008;c.beginPath();for(let q=0;q<=48;q++){const an=a0+span*q/48,wob=1+.04*Math.sin(an*3+1)+.05*q/48;const px2=cx2+Math.cos(an)*rx*wob,py2=cy2+Math.sin(an)*ry*wob-q/48*ry*.12;q?c.lineTo(px2,py2):c.moveTo(px2,py2)}c.stroke();c.restore()}}
  if(neg>=0){const sk=settle?1:clamp((t-W[neg][1])/.3);const tgt=boxes.filter(q=>q.i===a||(q.i>=neg&&q.i<=a)||(q.i<=neg&&q.i>=a));if(sk>0&&tgt.length){
    const x1=Math.min(...tgt.map(q=>q.x))-S*.01,y1=Math.min(...tgt.map(q=>q.y)),x2=Math.max(...tgt.map(q=>q.x+q.w))+S*.01,y2=Math.max(...tgt.map(q=>q.y+q.h));
    c.save();c.shadowColor='rgba(0,0,0,.3)';c.shadowBlur=S*.01;c.strokeStyle=ST_RED;c.lineCap='round';c.lineWidth=Math.max(2,S*.011);
@@ -471,7 +473,7 @@ function streetBlock(c,e,x,slot,info){const {w,h}=info,t=info.time,settle=!info.
  c.restore()}
 function streetCaption(c,e,g,info){const x=streetPlan(e).find(q=>q.g===g);if(x)streetBlock(c,e,x,x.slot,info)}
 
-const STREET_SCENES=new Set(['scall','sreel','sghost','slist','sicon','swhip']);
+const STREET_SCENES=new Set(['scall','sreel','sghost','slist','sicon','swhip','srim']);
 const ST_NAMES=['jason.m','emily.carter','the.daniels.family','mike_rodriguez','sara.nguyen','alex.parker','dana.reed','chris_hill','maya.lopez','ryan.cole','nina.brooks','omar.k'];
 // colour shots for the reel strip when no picture was chosen: small painted scenes (sea at sunset, a city at dusk, a pool, palms, night lights)
 const stShots=new Map();function stShot(i){let cv=stShots.get(i);if(cv)return cv;cv=document.createElement('canvas');cv.width=320;cv.height=200;const x=cv.getContext('2d'),W=320,H=200;
@@ -485,6 +487,7 @@ const stShots=new Map();function stShot(i){let cv=stShots.get(i);if(cv)return cv
  stShots.set(i,cv);return cv}
 function drawStreet(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),src=info.src,g=info.geom;
  const inOut=(a=.2,b=.2)=>clamp(t/a)*(1-clamp((t-(D-b))/b));
+ if(e.kind==='srim')return;// drawn with the person cut-out (see drawUnder)
  if(e.kind==='swhip'){// a transition on the cut: a whip pan (everything smears sideways, then the new moment snaps in from the other side)
   // or a zoom blur (the frame rushes toward you and lands); after either, the new shot lands with a small settle and shake
   const WD=Math.min(D,.36),cv=c.canvas,p=clamp(t/WD),k=t<WD?Math.sin(Math.PI*p):0,q=D>WD?clamp((t-WD)/(D-WD)):1;if(k<.02&&q>=1)return;
@@ -492,11 +495,15 @@ function drawStreet(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),sr
   if(src&&g){const m=c.getTransform();x.setTransform(m.a,m.b,m.c,m.d,m.e,m.f);x.drawImage(src,g.x,g.y,g.dw,g.dh);x.setTransform(1,0,0,1,0,0)}x.drawImage(cv,0,0);
   const W2=cv.width,H2=cv.height;c.save();c.setTransform(1,0,0,1,0,0);
   if(k<.02){const s2=1+.055*(1-q)*(1-q),sh=Math.sin(q*34)*(1-q)*W2*.008,sv=Math.cos(q*29)*(1-q)*H2*.004;c.drawImage(tmp,W2/2-W2*s2/2+sh,H2/2-H2*s2/2+sv,W2*s2,H2*s2);c.restore();return}
+  const dir=(e.dir===-1?-1:1);
   if((+e.value||0)===1){const N=9;for(let i=0;i<=N;i++){const z=1+k*.32*(i/N);c.globalAlpha=i===0?1:.16;c.drawImage(tmp,W2/2-W2*z/2,H2/2-H2*z/2,W2*z,H2*z)}
    c.globalAlpha=k*.18;c.fillStyle='#fff';c.fillRect(0,0,W2,H2)}
-  else{const dir=(e.dir===-1?-1:1),shift=(p<.5?p*2:(p-1)*2)*W2*.42*dir,N=10;c.fillStyle='#000';c.fillRect(0,0,W2,H2);
+  else{const shift=(p<.5?p*2:(p-1)*2)*W2*.42*dir,N=10;c.fillStyle='#000';c.fillRect(0,0,W2,H2);
    for(let i=0;i<N;i++){const o=shift+(i/(N-1)-.5)*k*W2*.38*dir;c.globalAlpha=i===0?1:.2;c.drawImage(tmp,o,0);c.drawImage(tmp,o-W2*Math.sign(o||1),0)}
    c.globalAlpha=k*.1;c.fillStyle='#fff';c.fillRect(0,0,W2,H2)}
+  // a warm light leak rides across with the move
+  {const lx=dir>0?W2*(1.1-1.2*p):W2*(-.1+1.2*p),lg=c.createRadialGradient(lx,H2*.4,0,lx,H2*.4,W2*.75);lg.addColorStop(0,'rgba(255,190,110,.85)');lg.addColorStop(.35,'rgba(255,120,60,.35)');lg.addColorStop(1,'rgba(255,80,40,0)');
+   c.globalCompositeOperation='screen';c.globalAlpha=k*.7;c.fillStyle=lg;c.fillRect(0,0,W2,H2);c.globalCompositeOperation='source-over'}
   c.restore();return}
  if(e.kind==='sreel'){// the world turns black and white; a ring of colour shots turns behind you like a carousel
   const k=inOut(.25,.3);if(k<=0)return;
@@ -555,12 +562,13 @@ function drawStreet(c,e,t,info){const {w,h}=info,D=e.duration,S=Math.min(w,h),sr
   c.strokeStyle='rgba(255,255,255,.14)';c.lineWidth=1;rr(c,x,y,cw,chh,cw*.12);c.stroke();
   const ax=w/2,ay=y+chh*.24,ar=cw*.14;
   if(!on){for(let r=0;r<2;r++){const ph2=((t*1.3)+r*.5)%1;c.strokeStyle=`rgba(255,255,255,${.35*(1-ph2)})`;c.lineWidth=cw*.008;c.beginPath();c.arc(ax,ay,ar*(1+ph2*.6),0,7);c.stroke()}}// it rings
-  const ag=c.createLinearGradient(ax,ay-ar,ax,ay+ar);ag.addColorStop(0,'#d9dade');ag.addColorStop(1,'#9fa1a8');c.fillStyle=ag;c.beginPath();c.arc(ax,ay,ar,0,7);c.fill();
-  c.fillStyle='rgba(255,255,255,.9)';c.beginPath();c.arc(ax,ay-ar*.22,ar*.34,0,7);c.fill();c.save();c.beginPath();c.arc(ax,ay,ar,0,7);c.clip();c.beginPath();c.ellipse(ax,ay+ar*.78,ar*.62,ar*.5,0,0,7);c.fill();c.restore();
+  const ph=e.images?.[0]?glowImage(e.images[0]):null;if(ph&&ph.complete&&ph.naturalWidth){c.save();c.beginPath();c.arc(ax,ay,ar,0,7);c.clip();const s3=Math.max(ar*2/ph.naturalWidth,ar*2/ph.naturalHeight);c.drawImage(ph,ax-ph.naturalWidth*s3/2,ay-ph.naturalHeight*s3/2,ph.naturalWidth*s3,ph.naturalHeight*s3);c.restore()}
+  else{const ag=c.createLinearGradient(ax,ay-ar,ax,ay+ar);ag.addColorStop(0,'#d9dade');ag.addColorStop(1,'#9fa1a8');c.fillStyle=ag;c.beginPath();c.arc(ax,ay,ar,0,7);c.fill();
+  c.fillStyle='rgba(255,255,255,.9)';c.beginPath();c.arc(ax,ay-ar*.22,ar*.34,0,7);c.fill();c.save();c.beginPath();c.arc(ax,ay,ar,0,7);c.clip();c.beginPath();c.ellipse(ax,ay+ar*.78,ar*.62,ar*.5,0,0,7);c.fill();c.restore()}
   c.strokeStyle=on?'#34c759':'rgba(255,255,255,.7)';c.lineWidth=cw*.012;c.beginPath();c.arc(ax,ay,ar+cw*.012,0,7);c.stroke();
   c.fillStyle='#ffffff';c.textAlign='center';c.textBaseline='middle';c.font=`700 ${Math.round(cw*.085)}px 'Inter',Arial,sans-serif`;const nm=String(e.text||'New client').slice(0,18);c.fillText(nm,ax,y+chh*.5);hitRec(c,info,e,'text',null,x,y+chh*.43,cw,chh*.14,nm,'Caller');
   c.fillStyle='rgba(255,255,255,.7)';c.font=`500 ${Math.round(cw*.062)}px 'Inter',Arial,sans-serif`;
-  if(!on)c.fillText('Incoming Call',ax,y+chh*.6);else{const sec=Math.floor((t-tapT)*1+1);c.fillStyle='#7dffa0';c.fillText(`Connected · 0:${String(sec).padStart(2,'0')}`,ax,y+chh*.6)}
+  if(!on)c.fillText(String(e.sub||'Incoming Call').slice(0,24),ax,y+chh*.6);else{const sec=Math.floor((t-tapT)*1+1);c.fillStyle='#7dffa0';c.fillText(`Connected · 0:${String(sec).padStart(2,'0')}`,ax,y+chh*.6)}
   const br=cw*.085,by=y+chh*.8;
   if(!on||ok<1){c.save();c.globalAlpha*=1-ok;const pulse=1+.08*Math.sin(t*9);
    c.fillStyle='#ff3b30';c.beginPath();c.arc(w/2-cw*.22,by,br,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=br*.18;c.lineCap='round';c.beginPath();c.moveTo(w/2-cw*.22-br*.36,by-br*.36);c.lineTo(w/2-cw*.22+br*.36,by+br*.36);c.moveTo(w/2-cw*.22+br*.36,by-br*.36);c.lineTo(w/2-cw*.22-br*.36,by+br*.36);c.stroke();
@@ -1599,12 +1607,16 @@ function drawUnder(c,info){if(!info.exporting)sceneHits=[];
  const noPerson=e=>e.kind==='hero'&&depth&&!head&&Seg.seen&&info.personPeak!=null&&info.personPeak<.04;
  // a mask that covers (nearly) the whole frame is a broken cutout (seen in Safari): pasting it back would hide everything behind it
  const bogus=depth&&info.personCover!=null&&info.personCover>.9;
- const behind=depth&&!bogus?els.filter(e=>e.behind&&(BEHIND_OK.has(e.type)||e.type==='scene'&&(e.kind==='hero'||e.kind==='poutline'||e.kind==='ptitle'||e.kind==='gnumber'||e.kind==='sghost'||e.kind==='sreel'||e.kind==='slist')&&!e.off||e.type==='captions'&&e.design==='street'&&!e.off)&&((e.type!=='headline'&&e.type!=='keyword')||(head?mode(e)==='behind':!tooHidden(e,cut,info)))):[];
+ const behind=depth&&!bogus?els.filter(e=>e.behind&&(BEHIND_OK.has(e.type)||e.type==='scene'&&(e.kind==='hero'||e.kind==='poutline'||e.kind==='ptitle'||e.kind==='gnumber'||e.kind==='sghost'||e.kind==='sreel'||e.kind==='slist'||e.kind==='srim')&&!e.off||e.type==='captions'&&e.design==='street'&&!e.off)&&((e.type!=='headline'&&e.type!=='keyword')||(head?mode(e)==='behind':!tooHidden(e,cut,info)))):[];
 info.hasBehind=behind.length>0;
  // a punch-in while something sits behind the person: zoom the frame first, then paste the person back at the same zoom
- const zm=behind.length&&info.src&&info.geom?els.find(e=>e.kind==='gzoom'&&!e.off):null;let zz=0;const zpx=w/2,zpy=h*.36;
+ const zm=behind.length&&info.src&&info.geom?els.find(e=>e.kind==='gzoom'&&!e.off):null;let zz=0;const zpx=w/2,zpy=head?clamp(head.y+h*.1,h*.2,h*.55):h*.36;// the zoom centres on the face when we can find it
  if(zm){const lt=info.time-zm.start;zz=Math.min(1.3,Math.max(1.04,+zm.value||1.14))*(1+.012*clamp(lt/Math.max(.5,zm.duration)));const g=info.geom;c.save();c.fillStyle='#000';c.fillRect(0,0,w,h);c.drawImage(info.src,zpx+(g.x-zpx)*zz,zpy+(g.y-zpy)*zz,g.dw*zz,g.dh*zz);c.restore();if(head)head.y=zpy+(head.y-zpy)*zz}
  for(const e of behind){info.headY=head&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero'||e.type==='captions')?head.y:null;info.behindPass=true;R[e.type]?.(c,e,info.time-e.start,info)}info.headY=null;info.behindPass=false;
+ const rim=depth&&!bogus&&cut?els.find(e=>e.kind==='srim'&&!e.off):null;
+ if(rim){const lt=info.time-rim.start,k=clamp(lt/.15)*(1-clamp((lt-(rim.duration-.35))/.35))*(.75+.25*Math.sin(lt*10)),S2=Math.min(w,h);if(k>0){c.save();if(zz){c.translate(zpx,zpy);c.scale(zz,zz);c.translate(-zpx,-zpy)}const m=c.getTransform(),off=w*2;
+  const tint=/^#[0-9a-f]{6}$/i.test(s.accent||'')?s.accent:'#e6e21a',rgb=[1,3,5].map(i=>parseInt(tint.slice(i,i+2),16));
+  for(const [blur,al,col] of [[S2*.06,.75,`rgba(${rgb.join(',')},`],[S2*.016,.95,'rgba(255,255,255,']]){c.shadowColor=col+(al*k)+')';c.shadowBlur=blur*m.a;c.shadowOffsetX=off*m.a;c.shadowOffsetY=0;c.drawImage(cut,-off,0)}c.restore()}}
  if(depth&&!bogus&&(behind.length||s.backdrop>.01)){c.save();c.globalAlpha=clamp(1-(info.fade||0));if(zz){c.translate(zpx,zpy);c.scale(zz,zz);c.translate(-zpx,-zpy)}c.drawImage(cut,0,0);c.restore()}
  // the near half of things that wrap around the speaker (the title's halo)
  for(const e of behind)if(e.kind==='ptitle'||e.kind==='gnumber'||e.kind==='slist'){info.frontPass=true;R.scene(c,e,info.time-e.start,info);info.frontPass=false}
@@ -1656,7 +1668,7 @@ let panelRoot=null;
 function rerender(){if(panelRoot&&panelRoot.isConnected&&panelRoot.querySelector('.tpl-panel'))renderPanel(panelRoot);if(activeHost?.isConnected)renderActive(activeHost)}
 /* The in-use captions editor lives in the right panel's Properties tab (app.js gives it a host). */
 let activeHost=null;
-function renderActive(host){if(!host)return;activeHost=host;bind(host);const t=E()?.template?.get?.();
+function renderActive(host){if(!host)return;activeHost=host;queueMicrotask(()=>paintStreetIcons(host));bind(host);const t=E()?.template?.get?.();
  const active=document.activeElement,keep=active&&host.contains(active)&&active.dataset.tplBrief?`[data-tpl-brief="${active.dataset.tplBrief}"]`:null;
  host.hidden=!t;host.innerHTML=t?activeMarkup(t):'';mountSwatches(host);
  if(keep){const el=host.querySelector(keep);if(el){el.focus({preventScroll:true});const n=el.value.length;el.setSelectionRange?.(n,n)}}}
@@ -1710,7 +1722,7 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
   ${e.type==='scene'||e.type==='captions'?`<label class="tpl-el-check"><input type="checkbox" ${e.off?'':'checked'} data-tpl-el="show" data-index="${i}"> ${e.type==='captions'?'Show captions':'Show this scene'}</label>`:''}
   ${hasText&&e.type!=='captions'&&!(e.type==='scene'&&!SCENE_TEXT.has(e.kind))?`<label>${e.type==='scene'&&(e.kind==='list'||e.kind==='steps')?'Heading':e.type==='scene'&&e.kind==='title'?'Title (both layers)':'Text'}<input type="text" maxlength="160" value="${esc(e.text)}" data-tpl-el="text" data-index="${i}"></label>`:''}
   ${['headline','keyword','glassCard','phoneCard','lowerThird','quote','counter','dateStamp'].includes(e.type)||(e.type==='scene'&&SCENE_SUB.has(e.kind))?`<label>${e.type==='scene'?(e.kind==='question'?'Answer line':e.kind==='emph'||e.kind==='hero'?'Line above':'Follow-up line'):'Small line'}<input type="text" maxlength="90" value="${esc(e.sub)}" data-tpl-el="sub" data-index="${i}"></label>`:''}
-  ${e.type==='scene'&&e.kind==='gcards'?glowCardsEditor(e,i):''}
+  ${e.type==='scene'&&e.kind==='gcards'?glowCardsEditor(e,i):''}${e.type==='scene'&&STREET_EDIT.has(e.kind)?streetEditor(e,i):''}
   ${hasItems?`<label>Items <small>comma separated</small><input type="text" value="${esc(e.items.join(', '))}" data-tpl-el="items" data-index="${i}"></label>`:''}
   ${['headline','captions'].includes(e.type)||(e.type==='scene'&&['player','search','statement'].includes(e.kind))?`<label>Accent words<input type="text" value="${esc(e.emphasis.join(', '))}" data-tpl-el="emphasis" data-index="${i}"></label>`:''}
   ${e.type==='counter'?`<label>Count to<input type="number" value="${e.value}" data-tpl-el="value" data-index="${i}"></label>`:''}
@@ -1720,6 +1732,26 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
   ${BEHIND_OK.has(e.type)?`<label class="tpl-check"><input type="checkbox" ${e.behind?'checked':''} data-tpl-el="behind" data-index="${i}"> Place behind the person</label>`:''}
   <div class="tpl-el-actions"><button type="button" data-tpl-action="seek-element" data-index="${i}">${ico('play')} Preview</button><button type="button" data-tpl-action="delete-element" data-index="${i}">${ico('trash-2')} Remove</button></div>
  </div>`:''}</li>`}
+/* Street Bold editors: the call card's caller, status line and photo; the followers list's handle and starting count; the
+   ghost figure; which 3D icon pops; and up to five of your own pictures for the carousel (upload, drop or pick from the library). */
+const STREET_EDIT=new Set(['scall','slist','sghost','sicon','sreel']);
+const ST_ICONS=[['calendar','Calendar'],['house','House'],['money','Money'],['growth','Growth chart'],['heart','Heart'],['phone','Phone'],['camera','Camera']];
+function streetEditor(e,i){const imgs=(E()?.media?.()||[]).filter(m=>m.kind==='image'),url=id=>imgs.find(m=>m.id===id)?.url||'';
+ const slot=(r,label)=>{const mid=e.images?.[r]||'',u=url(mid),open=ui.gcPick===`${e.id}:${r}`;
+  return `<li class="st-slot"><div class="gc-thumb st-thumb${u?' has-img':''}" data-gc-drop data-index="${i}" data-row="${r}" title="Drop an image here">${u?`<img src="${esc(u)}" alt="">`:`<span>${ico('image')}<small>${esc(label)}</small></span>`}</div>
+   <div class="st-acts"><label class="gc-btn gc-up" title="Upload">${ico('image')}<input type="file" accept="image/*" hidden data-gc-upload data-index="${i}" data-row="${r}"><span class="sr-only">Upload</span></label>
+    <button type="button" class="gc-btn${open?' is-on':''}" data-tpl-action="gc-pick" data-index="${i}" data-row="${r}" ${imgs.length?'title="From the library"':'disabled title="No images in this project yet"'} aria-label="From the library">${ico('grid')}</button>
+    ${mid?`<button type="button" class="gc-btn" data-tpl-action="gc-live" data-index="${i}" data-row="${r}" title="Remove" aria-label="Remove picture">${ico('x')}</button>`:''}</div>
+   ${open?`<div class="gc-lib" role="listbox" aria-label="Images in this project">${imgs.map(m=>`<button type="button" role="option" aria-selected="${m.id===mid}" class="${m.id===mid?'is-on':''}" data-tpl-action="gc-set" data-media="${esc(m.id)}" data-index="${i}" data-row="${r}" title="${esc(m.name||'Image')}"><img src="${esc(m.url)}" alt="${esc(m.name||'')}" loading="lazy"></button>`).join('')}</div>`:''}</li>`};
+ const txt=(label,key,max,ph,val)=>`<label>${label}<input type="text" maxlength="${max}" placeholder="${esc(ph)}" value="${esc(val??e[key]??'')}" data-tpl-el="${key}" data-index="${i}"></label>`;
+ if(e.kind==='scall')return `<div class="st-ed">${txt('Caller','text',18,'New client')}${txt('Status line','sub',24,'Incoming Call')}<p class="st-note">Caller photo</p><ul class="st-slots">${slot(0,'Photo')}</ul></div>`;
+ if(e.kind==='slist')return `<div class="st-ed">${txt('Handle','text',24,'@yourbrand')}${txt('Followers to start from','sub',9,'1248')}</div>`;
+ if(e.kind==='sghost')return `<div class="st-ed">${txt('Big figure','text',14,'4 to 8')}</div>`;
+ if(e.kind==='sicon'){const cur=ST_ICONS.some(([v])=>v===e.text)?e.text:'calendar';return `<div class="st-ed"><div class="st-icons" role="radiogroup" aria-label="Icon">${ST_ICONS.map(([v,l])=>`<button type="button" role="radio" aria-checked="${v===cur}" class="${v===cur?'is-on':''}" data-tpl-action="st-icon" data-value="${v}" data-index="${i}" title="${l}"><canvas class="st-ico" data-st-ico="${v}" width="72" height="72" aria-hidden="true"></canvas><span>${l}</span></button>`).join('')}</div></div>`}
+ if(e.kind==='sreel')return `<div class="st-ed"><p class="st-note">Your shots in the carousel <small>empty ones use painted scenes</small></p><ul class="st-slots st-five">${[0,1,2,3,4].map(r=>slot(r,`Shot ${r+1}`)).join('')}</ul></div>`;
+ return ''}
+// small live previews of each icon in the picker
+function paintStreetIcons(root){root?.querySelectorAll?.('canvas[data-st-ico]').forEach(cv=>{const c=cv.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);c.translate(cv.width/2,cv.height/2);stIcon(c,cv.dataset.stIco,cv.width*.62)})}
 /* Glow cards editor: the search text, the channel name, then one block per row: its image (upload, drop, pick from the library,
    or the live video), its title, the word on its thumbnail and that word's style; rows can be added (up to 3), moved and removed. */
 const GC_LOOKS=[['-1','Auto'],['0','Orange box'],['1','Yellow, black edge'],['2','White, red edge']];
@@ -1749,7 +1781,7 @@ function glowCardsEditor(e,i){const imgs=(E()?.media?.()||[]).filter(m=>m.kind==
   ${e.items.length<3?`<button type="button" class="gc-add" data-tpl-action="gc-add" data-index="${i}">${ico('plus')} Add a ${show?'card':'row'}</button>`:''}
   <p class="gc-tip">${show?'Drop an image on a card to use it as its background (it gets a warm tint so the text stays readable).':'Drop an image on a thumbnail, upload one, or pick from your library. Rows without an image use your live video.'}</p></div>`}
 // keep the per-row arrays in step with the titles
-function gcRows(e){const n=e.items.length;for(const k of ['thumbs','images','looks','tags','badges']){const a=Array.isArray(e[k])?e[k].slice(0,n):[];while(a.length<n)a.push(k==='looks'?-1:'');e[k]=a}return e}
+function gcRows(e){const n=e.kind==='sreel'?5:e.kind==='scall'?1:e.items.length;for(const k of ['thumbs','images','looks','tags','badges']){const a=Array.isArray(e[k])?e[k].slice(0,n):[];while(a.length<n)a.push(k==='looks'?-1:'');e[k]=a}return e}
 function gcSetImage(i,r,id){editTemplate(t=>{const e=t.elements[i];if(!e)return;gcRows(e);e.images[r]=id||'';e.edited=true},{label:id?'Card image':'Card back to live video',final:true});ui.gcPick=null;rerender()}
 async function gcUpload(i,r,file){if(!file)return;if(!/^image\//.test(file.type||'')){E().notify?.('Choose an image file (JPG, PNG, WebP or GIF)');return}
  const th=panelRoot?.querySelector(`.gc-thumb[data-index="${i}"][data-row="${r}"]`);th?.classList.add('is-busy');
@@ -1764,7 +1796,7 @@ function aiMarkup(){const ready=claudeReady(),signedIn=!!Cloud()?.isConnected?.(
   <button class="tpl-ai-go" type="button" data-tpl-action="create" ${ui.busy?'disabled':''} aria-label="Design with AI">${ui.busy==='custom'?'<span class="tpl-spin"></span>':ico('arrow-up')}</button></div>
   ${ui.brief?'':`<div class="tpl-ai-ideas" role="group" aria-label="Ideas">${AI_IDEAS.map(x=>`<button type="button" data-tpl-action="ai-idea" data-value="${esc(x)}">${esc(x)}</button>`).join('')}</div>`}
   <div class="tpl-ai-meta"><label class="tpl-switch" title="When you add a caption style, AI picks the key words and colour for your footage"><input type="checkbox" data-tpl-action="toggle-claude" ${ui.claudeOn?'checked':''}><span></span>AI key words</label></div></section>`}
-function renderPanel(root){panelRoot=root;loadStatus();const t=E()?.template?.get?.();
+function renderPanel(root){panelRoot=root;queueMicrotask(()=>paintStreetIcons(root));loadStatus();const t=E()?.template?.get?.();
  stopHover();disposePreviews(root);
  const active=document.activeElement,refocus=active&&root.contains(active)?(active.dataset.tplBrief?`[data-tpl-brief="${active.dataset.tplBrief}"]`:active.matches?.('.tpl-search input')?'.tpl-search input':null):null;
  root.innerHTML=`<div class="tpl-panel">
@@ -1787,7 +1819,7 @@ function filterMarkup(value,gallery=false){return `<div class="tpl-filters" role
 
 /* ---------- Detail sheet: big preview, what's inside, apply ---------- */
 const VARIANT_LABEL={pill:'Key-word highlight',pillword:'Word-by-word highlight',box:'Box',karaoke:'Karaoke',minimal:'Minimal',outline:'Outline'};
-const SCENE_LABEL={scall:'Incoming call',sreel:'Colour reel',sghost:'Ghost number',slist:'Followers list',sicon:'Calendar pop',swhip:'Whip pan',steps:'Steps card',hero:'Hero word',intro:'Opening sweep',ptitle:'Title card',gzoom:'Punch-in zoom',gfollow:'Follow card',gnumber:'Numbered point',gcards:'Glow cards',gflare:'Orange flare',pcollage:'Cut-out collage',pintro:'Paper opening',pend:'Paper ending',pstamp:'Number stamp',pnote:'News clipping',pstrips:'Word strips',pdoodle:'Question doodle',poutline:'Person outline',ptear:'Torn paper',outro:'Closing sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
+const SCENE_LABEL={srim:'Rim light',scall:'Incoming call',sreel:'Colour reel',sghost:'Ghost number',slist:'Followers list',sicon:'Calendar pop',swhip:'Whip pan',steps:'Steps card',hero:'Hero word',intro:'Opening sweep',ptitle:'Title card',gzoom:'Punch-in zoom',gfollow:'Follow card',gnumber:'Numbered point',gcards:'Glow cards',gflare:'Orange flare',pcollage:'Cut-out collage',pintro:'Paper opening',pend:'Paper ending',pstamp:'Number stamp',pnote:'News clipping',pstrips:'Word strips',pdoodle:'Question doodle',poutline:'Person outline',ptear:'Torn paper',outro:'Closing sweep',player:'Player card',search:'Search card',line:'Time line',list:'List card',carry:'List chips',statement:'Main idea',emph:'Emphasis word',rows:'Stacked rows',question:'Question panel',path:'Dashed path',title:'Closing title'};
 const SCENE_TEXT=new Set(['gfollow','gnumber','ptitle','pstamp','pnote','steps','hero','player','search','list','statement','emph','rows','question','title']),SCENE_SUB=new Set(['player','search','emph','question','hero']),SCENE_ITEMS=new Set(['gcards','list','carry','rows','steps','pstrips','pdoodle','pcollage']);
 const ELEMENT_LABEL={scene:'Scene',headline:'Kinetic headline',keyword:'Beat keyword',glassCard:'Frosted card',phoneCard:'Phone card',captions:'Captions',steps:'Progress steps',counter:'Counter',chips:'Tag chips',streaks:'Light streaks',lowerThird:'Lower third',cta:'Call to action',badge:'Badge',flash:'Beat flash',quote:'Pull quote',dateStamp:'Date stamp'};
 const EL_ICON={scene:'sparkles',headline:'type',keyword:'zap',glassCard:'layout',phoneCard:'monitor-play',captions:'captions',steps:'sliders-horizontal',counter:'grid',chips:'link',streaks:'sparkles',lowerThird:'overlay',cta:'mouse-pointer-2',badge:'plus',flash:'zap',quote:'pencil',dateStamp:'film'};
@@ -2034,6 +2066,7 @@ function onClick(ev){const a=ev.target.closest('[data-tpl-action]');if(!a)return
  switch(act){
   case 'gc-pick':{const k=`${E().template.get()?.elements[idx]?.id}:${a.dataset.row}`;ui.gcPick=ui.gcPick===k?null:k;rerender();break}
   case 'gc-set':gcSetImage(idx,Number(a.dataset.row),a.dataset.media);break;
+  case 'st-icon':editTemplate(t=>{const e=t.elements[idx];if(!e)return;e.text=a.dataset.value;e.edited=true},{label:'Icon',final:true});rerender();break;
   case 'gc-layout':editTemplate(t=>{const e=t.elements[idx];if(!e)return;e.layout=a.dataset.value==='results'?'results':'showcase';e.looks=[];e.edited=true},{label:'Card style',final:true});rerender();break;
   case 'gc-live':gcSetImage(idx,Number(a.dataset.row),'');break;
   case 'gc-move':{const r=Number(a.dataset.row),d=Number(a.dataset.dir);editTemplate(t=>{const e=t.elements[idx];if(!e)return;gcRows(e);const j=r+d;if(j<0||j>=e.items.length)return;for(const k of ['items','thumbs','images','looks','tags','badges','beats'])if(Array.isArray(e[k])&&e[k].length>Math.max(r,j))[e[k][r],e[k][j]]=[e[k][j],e[k][r]];e.edited=true},{label:'Move card row',final:true});ui.gcPick=null;rerender();break}
