@@ -512,24 +512,36 @@ function streetPlace(e,x,m,slot,info,taken){const {w,h}=info,top0=h*.035,bot=h*.
   if(tuck&&sc0===.58){const fg=[{x:w*.28,y:hd-h*.02,w:w*.44,h:h*.24}],all2=[...obs,...fg,...taken],ok2=r=>r.y>=top0-1&&r.y+r.h<=bot+1&&all2.every(q=>stOverlap(r,q)<=1);
    const c2=[top0,...all2.flatMap(q=>[q.y+q.h+gap,q.y-gap-tot])].map(v=>Math.round(clamp(v,top0,bot-tot))).sort((p,q)=>Math.abs(p-pref)-Math.abs(q-pref));for(const y of c2){const r=rect(y,sc);if(ok2(r))return {x:r.x,y,sc,r,o:0,behind:false}}}}
  // nothing free: the spot with the least overlap, at the smallest size
- const sc=.76*m.fit,all=[...obs,...guard(sc),...taken],pref=prefFor(sc);let best=null;for(let y=top0;y<=bot-m.total*sc;y+=h*.02){const r=rect(y,sc),o=all.reduce((s2,q)=>s2+stOverlap(r,q),0)+Math.abs(y-pref)*.01;if(!best||o<best.o)best={x:r.x,y,sc,r,o,behind:tuck&&y+m.total*sc<=hd+lastH*sc*.6+2}}return best}
+ const sc=.76*m.fit,all=[...obs,...guard(sc),...taken],pref=prefFor(sc);let best=null;for(let y=top0;y<=bot-m.total*sc;y+=h*.02){const r=rect(y,sc),ov=all.reduce((s2,q)=>s2+stOverlap(r,q),0),o=ov+Math.abs(y-pref)*.01;if(!best||o<best.o)best={x:r.x,y,sc,r,o,ov,behind:tuck&&y+m.total*sc<=hd+lastH*sc*.6+2}}return best}
 const stPlaceCache=new WeakMap();
 function streetTrack(c,e,info){const t=info.time,settle=!info.playing&&!info.exporting;const P=streetPlan(e);if(!P.length)return;
  let live=P.filter(x=>t>=x.g.start-(x.lead||0)-.02&&t<x.until);
  if(!live.length&&settle){// paused between phrases: show the nearest one, finished
   const n=P.reduce((b,x)=>Math.abs(x.g.start-t)<Math.abs(b.g.start-t)?x:b,P[0]);if(Math.abs(n.g.start-t)<1.2)live=[n]}
  // the top phrase is placed first, then the chest one around it; an older phrase keeps its place and the new one works around it
- live=[...live].sort((p,q)=>p.g.start-q.g.start);const taken=[],placed=[];
+ live=[...live].sort((p,q)=>p.g.start-q.g.start);const taken=[],placed=[];let obsNow=null;
  for(const x of live){const m=streetMeasure(c,e,x,info);if(!m)continue;
   // keep the place a phrase was given (only the head may nudge it a little), so nothing jumps while it is up
-  const hk=info.headY==null?'n':Math.round(info.headY/(info.h*.04));const ck=`${info.w}x${info.h}:${hk}:${stZoneVer}:${taken.map(r=>Math.round(r.y)).join(',')}`;let pl=stPlaceCache.get(x);
-  if(!pl||pl.k!==ck){const p2=streetPlace(e,x,m,x.slot,info,taken);pl={k:ck,p:p2};stPlaceCache.set(x,pl)}
+  const hk=info.headY==null?null:Math.round(info.headY/(info.h*.04)),mode=hk==null?'n':'d',base=`${info.w}x${info.h}:${mode}:${stZoneVer}`,ck=`${base}:${hk}:${taken.map(r=>Math.round(r.y)).join(',')}`;
+  // one remembered place per mode (with and without the speaker cut out), so a frame rendered before the cut-out is ready doesn't move it
+  let ent=stPlaceCache.get(x);if(!ent){ent={};stPlaceCache.set(x,ent)}let pl=ent[mode];
+  // a phrase already up stays where it is: when another leaves, or the head moves a little (the tracking follows it), unless something now sits in its way
+  if(pl&&pl.k!==ck&&pl.base===base&&pl.p&&(hk==null||pl.hk==null||Math.abs(hk-pl.hk)<=2)&&taken.every(r=>stOverlap(pl.p.r,r)<=1)&&(obsNow||(obsNow=streetObstacles(info,t,t+.01))).every(r=>stOverlap(pl.p.r,r)<=1))pl.k=ck;
+  if(!pl||pl.k!==ck){const p2=streetPlace(e,x,m,x.slot,info,taken);pl={k:ck,base,hk,p:p2,hy:info.headY??null};ent[mode]=pl}
   let p=pl.p;if(!p)continue;
   // no clear place left: the newest phrase wins and whatever it would land on gives way
   if(p.o>0&&placed.length){const keep=[];for(const q of placed)if(stOverlap(q.p.r,p.r)<=1)keep.push(q);if(keep.length<placed.length){placed.length=0;placed.push(...keep);taken.length=0;taken.push(...keep.map(q=>q.p.r));
-    const p2=streetPlace(e,x,m,x.slot,info,taken);pl={k:`${info.w}x${info.h}:${hk}:${stZoneVer}:${taken.map(r=>Math.round(r.y)).join(',')}`,p:p2};stPlaceCache.set(x,pl);p=p2;if(!p)continue}}
-  taken.push(p.r);placed.push({x,m,p})}
- if(info.src)stLay={t,w:info.w,h:info.h,pass:info.behindPass?'behind':info.frontPass?'front':'normal',rects:placed.map(q=>({...q.p.r,slot:q.x.slot,behind:!!q.p.behind})),obs:streetObstacles(info,t,t+.01),head:info.headY??stHeadNow(info)};
+    const p2=streetPlace(e,x,m,x.slot,info,taken);pl={k:`${base}:${hk}:${taken.map(r=>Math.round(r.y)).join(',')}`,p:p2,base,hk,hy:info.headY??null};ent[mode]=pl;p=p2;if(!p)continue}}
+  taken.push(p.r);placed.push({x,m,p,hy:pl.hy})}
+ /* tracked to the speaker: the words move with the person across the frame (and the tucked phrase rides with the head up and down),
+    smoothly, as far as they can without touching a card, burnt-in text or the other phrase */
+ if(info.headX!=null&&placed.length){const {w,h}=info,obsNow=streetObstacles(info,t,t+.01),done=[];
+  for(const q of placed){const r0=q.p.r,want=clamp((info.headX-w/2)*.8,-w*.3,w*.3),dy=q.p.behind&&q.hy!=null&&info.headY!=null?clamp(info.headY-q.hy,-h*.05,h*.05):0;let best=null;
+   for(const f of [1,.66,.33,0]){const nx=clamp(r0.x+want*f,w*.03,Math.max(w*.03,w*.97-r0.w)),r={...r0,x:nx,y:r0.y+dy};if([...obsNow,...done].every(o=>stOverlap(r,o)<=1)){best=r;break}}
+   if(!best)best={...r0};done.push(best);if(best.x!==r0.x||best.y!==r0.y)q.p={...q.p,x:q.p.x+(best.x-r0.x),y:q.p.y+(best.y-r0.y),r:best}}}
+ // the frosted plate is decided on what is under the words right now
+ if(placed.length){const on=obsNow||(obsNow=streetObstacles(info,t,t+.01));for(const q of placed){const ov=on.reduce((s2,o)=>s2+stOverlap(q.p.r,o),0);if(ov!==q.p.ov)q.p={...q.p,ov}}}
+ if(info.src)stLay={t,w:info.w,h:info.h,pass:info.behindPass?'behind':info.frontPass?'front':'normal',rects:placed.map(q=>({...q.p.r,slot:q.x.slot,behind:!!q.p.behind,ov:q.p.ov||0})),obs:streetObstacles(info,t,t+.01),head:info.headY??stHeadNow(info)};
  for(const {x,m,p} of placed){// the top phrase goes behind the person, the chest one in front (when the person can be cut out)
   const front=!p.behind;if(front&&info.behindPass)continue;if(!front&&info.frontPass)continue;streetBlock(c,e,x,m,p,info)}}
 const stTexCache=new Map();let stTexScratch=null;
@@ -575,17 +587,34 @@ function stDoodles(c,e,x,m,boxes,info,settle){const d=stDoodleKind(e,x,m);if(!d)
    c.save();c.translate(px,py);c.rotate((t-t0)*.8*(q%2?1:-1)+r);if(q%2===0){c.beginPath();for(let s3=0;s3<4;s3++){const an=s3*Math.PI/2;c.lineTo(Math.cos(an)*sz,Math.sin(an)*sz);c.quadraticCurveTo(Math.cos(an+Math.PI/4)*sz*.16,Math.sin(an+Math.PI/4)*sz*.16,Math.cos(an+Math.PI/2)*sz,Math.sin(an+Math.PI/2)*sz)}c.fill()}
    else{c.lineWidth=Math.max(1.2,S*.005);c.beginPath();c.moveTo(-sz*.8,0);c.lineTo(sz*.8,0);c.moveTo(0,-sz*.8);c.lineTo(0,sz*.8);c.stroke();c.beginPath();c.arc(sz*1.1,-sz*1.1,sz*.12,0,7);c.fill()}c.restore()})}
  c.restore()}
+function stBurst(c,kb,kk,col,S,word){const cx=kb.x+kb.w/2,cy=kb.y+kb.h*.55,ek=easeOut(kk),fade=1-kk,R=stRand(stHash(word)+7);
+ c.save();c.globalCompositeOperation='lighter';const rr=Math.max(kb.w*.62,kb.h)*(.55+.6*ek),gr=c.createRadialGradient(cx,cy,0,cx,cy,rr);gr.addColorStop(0,col);gr.addColorStop(1,'rgba(0,0,0,0)');
+ c.globalAlpha*=.42*fade*fade;c.translate(cx,cy);c.scale(1,.55);c.translate(-cx,-cy);c.fillStyle=gr;c.beginPath();c.arc(cx,cy,rr,0,7);c.fill();c.restore();
+ c.save();c.strokeStyle='#ffffff';c.lineCap='round';c.lineWidth=Math.max(1.2,S*.0055);c.globalAlpha*=fade;
+ for(let q=0;q<12;q++){const an=q/12*Math.PI*2+(R()-.5)*.35,ox=Math.cos(an),oy=Math.sin(an)*.62,r1=kb.w*.5+kb.h*.15+ek*kb.h*(.5+R()*.4),ln=kb.h*(.18+R()*.22)*(1-ek*.7);
+  if(Math.abs(oy)>.45&&q%2)continue;c.beginPath();c.moveTo(cx+ox*r1,cy+oy*r1*(kb.h/kb.w+.6));c.lineTo(cx+ox*(r1+ln),cy+oy*(r1+ln)*(kb.h/kb.w+.6));c.stroke()}
+ c.restore()}
 function streetBlock(c,e,x,m,p,info){const {w,h}=info,t=info.time,settle=!info.playing&&!info.exporting,g=x.g;const {W,a,b2,neg,col,S,lines,bw,total}=m;
  const fresh=x.fresh,oD=x.outDur||.13,outK=settle?0:clamp((t-(x.until-oD))/oD);if(outK>=1)return;const smear=x.smear,wD=x.wDur||.16;
  c.save();
  const life=clamp((t-g.start)/Math.max(.6,x.until-g.start)),drift=settle?0:life*w*.03,grow=p.sc*(1+(settle?0:life*.04));
  const inK=settle||!fresh?1:easeOut(clamp((t-(g.start-(x.lead||0))+.03)/(x.inDur||.22))),slide=(1-inK)*-w*.8;
  const ox=p.x+drift+slide+(smear?outK*outK*w*.3:0),oy=p.y+(smear?outK*outK*h*.06:0);
+ /* nowhere clear to go (a screen recording full of text): the words get a frosted plate, the footage behind them blurred and
+    darkened, sized to the words already up, so they read cleanly instead of tangling with the text underneath */
+ if(p.ov>S*S*.002&&info.src&&info.geom){const vb=[];for(const L of lines){let xx=L.x;L.ws.forEach((k,j)=>{if(fresh||settle||t>=k.x[1]-.06)vb.push({x:xx,y:L.base-L.asc,r:xx+L.wd[j],b:L.base+L.desc});xx+=L.wd[j]+L.sp})}
+  if(vb.length){const G=grow*(1-outK*.12),X=bx=>ox+bw*p.sc/2+(bx-bw/2)*G,Y=by=>oy+by*G,pad=S*.028;
+  const rx=X(Math.min(...vb.map(q=>q.x)))-pad,rr=X(Math.max(...vb.map(q=>q.r)))+pad,ry=Y(Math.min(...vb.map(q=>q.y)))-pad*.7,rb=Y(Math.max(...vb.map(q=>q.b)))+pad*.7;
+  const fa=(settle?1:clamp((t-(g.start-(x.lead||0)))/.18))*(1-outK),g2=info.geom,rw=rr-rx,rh=rb-ry;
+  if(fa>0&&rw>0&&rh>0){c.save();c.globalAlpha*=fa;c.beginPath();c.roundRect?c.roundRect(rx,ry,rw,rh,S*.03):c.rect(rx,ry,rw,rh);c.clip();try{c.filter=`blur(${Math.round(S*.022)}px)`;c.drawImage(info.src,g2.x,g2.y,g2.dw,g2.dh)}catch{}c.filter='none';
+   c.fillStyle='rgba(12,12,14,.5)';c.fillRect(rx,ry,rw,rh);c.restore();c.save();c.globalAlpha*=fa*.5;c.strokeStyle='rgba(255,255,255,.22)';c.lineWidth=1;c.beginPath();c.roundRect?c.roundRect(rx+.5,ry+.5,rw-1,rh-1,S*.03):c.rect(rx,ry,rw,rh);c.stroke();c.restore()}}}
  c.translate(ox+bw*p.sc/2,oy);c.scale(grow*(1-outK*.12),grow*(1-outK*.12));c.translate(-bw/2,0);c.globalAlpha*=clamp(inK*2.5)*(1-outK*(smear?.7:1));
  const shadow=()=>{c.shadowColor='rgba(0,0,0,.28)';c.shadowBlur=S*.016;c.shadowOffsetY=S*.004};
  const speedX=fresh&&inK<1?(1-inK):0,speedO=smear?outK:0;
  const smearCopies=fn=>{if(speedX>.04)for(let k=1;k<=6;k++){c.save();c.globalAlpha*=.12*speedX;c.translate(-k*w*.05*speedX,0);fn();c.restore()}
   if(speedO>.04)for(let k=1;k<=6;k++){c.save();c.globalAlpha*=.12*speedO;c.translate(-k*w*.045*speedO,-k*h*.01*speedO);fn();c.restore()}};
+ // the key word lands with an impact: a bloom of its colour and speed streaks bursting out behind it
+ if(e.doodles!==false&&a>=0&&!settle&&W[a]){const kk=(t-W[a][1]+.03)/.36;if(kk>0&&kk<1){let kb=null;for(const L of lines){let xx=L.x;L.ws.forEach((k,j)=>{if(k.i===a)kb={x:xx,y:L.base-L.asc,w:L.wd[j],h:L.asc+L.desc};xx+=L.wd[j]+L.sp})}if(kb)stBurst(c,kb,kk,col,S,W[a][0])}}
  const boxes=[];
  lines.forEach(L=>{const base=L.base;c.font=L.font;let xx=L.x;
   L.ws.forEach((k,j)=>{const said=settle||t>=k.x[1]-.06,rk=settle?1:clamp((t-k.x[1]+.06)/wD);
@@ -1711,15 +1740,18 @@ function probeHead(cut,info){
  const tx0=Math.round(PW*.06),tx1=Math.round(PW*.94),rows=new Float32Array(PH);let top=null;// rows: share of the text's width the person covers
  for(let y=0;y<PH;y++){let n=0,m=0;for(let x=tx0;x<tx1;x++)if(d[(y*PW+x)*4+3]>140){m++;if(x>=x0&&x<x1)n++}rows[y]=m/(tx1-tx0);if(top==null&&n>=need)top=y/PH*info.h}
  let peak=0;for(let y=0;y<PH;y++)if(rows[y]>peak)peak=rows[y];lastPersonPeak=peak;let sum=0;for(let y=0;y<PH;y++)sum+=rows[y];lastPersonCover=sum/PH;if(peak>.12&&lastPersonCover<.9)Seg.seen=true;
- return top==null||top>=info.h*.72?null:{top,rows}}
+ if(top==null||top>=info.h*.72)return null;
+ // where the head is across the frame: the middle of the person in the rows just under the top of the head
+ const r0=Math.round(top/info.h*PH),r1=Math.min(PH-1,r0+Math.max(2,Math.round(PH*.08)));let sx=0,sn=0;for(let y=r0;y<=r1;y++)for(let x=tx0;x<tx1;x++)if(d[(y*PW+x)*4+3]>140){sx+=x;sn++}
+ return {top,rows,cx:sn?(sx/sn+.5)/PW*info.w:null}}
 /** Share of a horizontal band [y0,y1] (canvas px) the person covers, from the last probe. */
 function bandCover(rows,y0,y1,h){const n=rows.length,a=Math.max(0,Math.floor(y0/h*n)),b=Math.min(n-1,Math.ceil(y1/h*n));let s=0,k=0;for(let i=a;i<=b;i++){s+=rows[i];k++}return k?s/k:0}
 function headY(cut,info){
  const key=info.srcKey?String(info.srcKey).split(':')[0].replace(/\d+$/,''):'clip',st=headState.get(key),t=info.time;
  if(!st||Math.abs(t-st.t)>.5||st.target==null&&st.seg!==Seg.version){const p=probeHead(cut,info),target=p?p.top:null;const near=st&&Math.abs(t-st.t)<1.2&&st.y!=null&&target!=null;
-  const next={t,target,rows:p?p.rows:null,y:near?st.y:target,seg:Seg.version,peak:lastPersonPeak,cover:lastPersonCover};headState.set(key,next);if(headState.size>24)headState.delete(headState.keys().next().value)}
+  const tx=p?p.cx:null,next={t,target,tx,rows:p?p.rows:null,y:near?st.y:target,x:near&&st.x!=null?st.x:tx,seg:Seg.version,peak:lastPersonPeak,cover:lastPersonCover};headState.set(key,next);if(headState.size>24)headState.delete(headState.keys().next().value)}
  const cur=headState.get(key);info.personPeak=cur.peak;info.personCover=cur.cover;if(cur.target==null)return null;
- cur.y=(info.playing||info.exporting)&&cur.y!=null?cur.y+(cur.target-cur.y)*.2:cur.target;return {y:cur.y,rows:cur.rows}}
+ const mv=(info.playing||info.exporting);cur.y=mv&&cur.y!=null?cur.y+(cur.target-cur.y)*.2:cur.target;if(cur.tx!=null)cur.x=mv&&cur.x!=null?cur.x+(cur.tx-cur.x)*.16:cur.tx;return {y:cur.y,x:cur.x,rows:cur.rows}}
 /* Where big text goes: tucked behind the head when the letters stay readable there (the person covers at most about a
    third of the text band), otherwise in front at chest height so the face stays clear. Decided once per element and
    clip, so text never jumps between layers mid-shot. */
@@ -1752,11 +1784,11 @@ function drawUnder(c,info){if(!info.exporting)sceneHits=[];
  // a mask that covers (nearly) the whole frame is a broken cutout (seen in Safari): pasting it back would hide everything behind it
  const bogus=depth&&info.personCover!=null&&info.personCover>.9;
  const behind=depth&&!bogus?els.filter(e=>e.behind&&(BEHIND_OK.has(e.type)||e.type==='scene'&&(e.kind==='hero'||e.kind==='poutline'||e.kind==='ptitle'||e.kind==='gnumber'||e.kind==='sghost'||e.kind==='sreel'||e.kind==='slist'||e.kind==='srim')&&!e.off||e.type==='captions'&&e.design==='street'&&!e.off)&&((e.type!=='headline'&&e.type!=='keyword')||(head?mode(e)==='behind':!tooHidden(e,cut,info)))):[];
-info.hasBehind=behind.length>0;if(head)stHead={t:info.time,y:head.y};
+info.hasBehind=behind.length>0;if(head)stHead={t:info.time,y:head.y,x:head.x};
  // a punch-in while something sits behind the person: zoom the frame first, then paste the person back at the same zoom
  const zm=behind.length&&info.src&&info.geom?els.find(e=>e.kind==='gzoom'&&!e.off):null;let zz=0;const zpx=w/2,zpy=head?clamp(head.y+h*.1,h*.2,h*.55):h*.36;// the zoom centres on the face when we can find it
  if(zm){const lt=info.time-zm.start;zz=Math.min(1.3,Math.max(1.04,+zm.value||1.14))*(1+.012*clamp(lt/Math.max(.5,zm.duration)));const g=info.geom;c.save();c.fillStyle='#000';c.fillRect(0,0,w,h);c.drawImage(info.src,zpx+(g.x-zpx)*zz,zpy+(g.y-zpy)*zz,g.dw*zz,g.dh*zz);c.restore();if(head)head.y=zpy+(head.y-zpy)*zz}
- for(const e of behind){info.headY=head&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero'||e.type==='captions')?head.y:null;info.behindPass=true;R[e.type]?.(c,e,info.time-e.start,info)}info.headY=null;info.behindPass=false;
+ for(const e of behind){info.headY=head&&(e.type==='headline'||e.type==='keyword'||e.kind==='hero'||e.type==='captions')?head.y:null;info.headX=head&&e.type==='captions'?head.x:null;info.behindPass=true;R[e.type]?.(c,e,info.time-e.start,info)}info.headY=null;info.headX=null;info.behindPass=false;
  const rim=depth&&!bogus&&cut?els.find(e=>e.kind==='srim'&&!e.off):null;
  if(rim){const lt=info.time-rim.start,k=clamp(lt/.15)*(1-clamp((lt-(rim.duration-.35))/.35))*(.75+.25*Math.sin(lt*10)),S2=Math.min(w,h);if(k>0){c.save();if(zz){c.translate(zpx,zpy);c.scale(zz,zz);c.translate(-zpx,-zpy)}const m=c.getTransform(),off=w*2;
   const tint=/^#[0-9a-f]{6}$/i.test(s.accent||'')?s.accent:'#e6e21a',rgb=[1,3,5].map(i=>parseInt(tint.slice(i,i+2),16));
@@ -1767,7 +1799,7 @@ info.hasBehind=behind.length>0;if(head)stHead={t:info.time,y:head.y};
  if(depth&&!bogus&&(behind.length||s.backdrop>.01)){c.save();c.globalAlpha=clamp(1-(info.fade||0));if(zz){c.translate(zpx,zpy);c.scale(zz,zz);c.translate(-zpx,-zpy)}c.drawImage(cut,0,0);c.restore()}
  // the near half of things that wrap around the speaker (the title's halo)
  for(const e of behind)if(e.kind==='ptitle'||e.kind==='gnumber'||e.kind==='slist'){info.frontPass=true;R.scene(c,e,info.time-e.start,info);info.frontPass=false}
-  else if(e.type==='captions'){info.frontPass=true;info.headY=head?head.y:null;R.captions(c,e,info.time-e.start,info);info.frontPass=false;info.headY=null}
+  else if(e.type==='captions'){info.frontPass=true;info.headY=head?head.y:null;info.headX=head?head.x:null;R.captions(c,e,info.time-e.start,info);info.frontPass=false;info.headY=null;info.headX=null}
  drawVignette(c,s,w,h);
  const outroOn=els.some(e=>e.kind==='outro'&&!e.off),rank=e=>e.kind==='gzoom'?-1:e.kind==='swhip'?9:e.kind==='sreel'||e.kind==='sghost'||e.kind==='slist'?-.5:e.kind==='intro'?0:e.kind==='outro'?2:outroOn&&e.type==='captions'?3:1;
  for(const e of [...els].sort((x,y)=>rank(x)-rank(y)))if(!behind.includes(e)&&e.type!=='flash'&&!noPerson(e)){info.faceSafeY=head&&e.behind&&mode(e)==='front'?h*.6:null;R[e.type]?.(c,e,info.time-e.start,info)}info.faceSafeY=null;drawEditing(c,info);
@@ -1877,7 +1909,7 @@ function elementMarkup(e,i){const open=ui.selected===e.id;const hasText=!['strea
   <label>Position<select data-tpl-el="position" data-index="${i}">${Catalog.POSITIONS.map(p=>`<option ${p===e.position?'selected':''}>${p}</option>`).join('')}</select></label>
   ${['captions','headline','phoneCard','dateStamp'].includes(e.type)?`<label>Style<select data-tpl-el="variant" data-index="${i}">${Catalog.VARIANTS.map(p=>`<option value="${p}" ${p===e.variant?'selected':''}>${VARIANT_LABEL[p]||p}</option>`).join('')}</select></label>`:''}</div>
   ${BEHIND_OK.has(e.type)||e.type==='captions'&&e.design==='street'?`<label class="tpl-check"><input type="checkbox" ${e.behind?'checked':''} data-tpl-el="behind" data-index="${i}"> Place behind the person</label>`:''}
-  ${e.type==='captions'&&e.design==='street'?`<label class="tpl-check"><input type="checkbox" ${e.doodles!==false?'checked':''} data-tpl-el="doodles" data-index="${i}"> Hand-drawn doodles (house, sparkles, underline)</label><label class="tpl-check"><input type="checkbox" ${e.texture!==false?'checked':''} data-tpl-el="texture" data-index="${i}"> Brushed texture on the key word</label>`:''}
+  ${e.type==='captions'&&e.design==='street'?`<label class="tpl-check"><input type="checkbox" ${e.doodles!==false?'checked':''} data-tpl-el="doodles" data-index="${i}"> Hand-drawn doodles and key-word impact burst</label><label class="tpl-check"><input type="checkbox" ${e.texture!==false?'checked':''} data-tpl-el="texture" data-index="${i}"> Brushed texture on the key word</label>`:''}
   <div class="tpl-el-actions"><button type="button" data-tpl-action="seek-element" data-index="${i}">${ico('play')} Preview</button><button type="button" data-tpl-action="delete-element" data-index="${i}">${ico('trash-2')} Remove</button></div>
  </div>`:''}</li>`}
 /* Street Bold editors: the call card's caller, status line and photo; the followers list's handle and starting count; the
